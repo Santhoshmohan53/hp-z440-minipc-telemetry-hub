@@ -48,7 +48,7 @@ interface ForecastResult {
 interface AiForecastPanelProps {
   machine: MachineId;
   timeWindow: TimeWindow;
-  telemetry: ForecastTelemetryPayload;
+  telemetry: ForecastTelemetryPayload | null;
   onNavigate: (id: NavSectionId) => void;
   compact?: boolean;
   colSpanClass?: string;
@@ -103,6 +103,7 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
   const [forecast, setForecast] = useState<ForecastResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [hasTriggered, setHasTriggered] = useState<boolean>(false);
   const [localExpanded, setLocalExpanded] = useState<boolean>(false);
   const telemetryRef = useRef(telemetry);
   telemetryRef.current = telemetry;
@@ -114,8 +115,20 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
     onExternalExpandChange?.(val);
   };
 
+  // Clear stale forecast output when switching hosts so unverified hosts never show prior host predictions
+  useEffect(() => {
+    setForecast(null);
+    setError(null);
+    setHasTriggered(false);
+  }, [machine]);
+
   const runForecast = useCallback(
     async (selectedHorizon: ForecastHorizon, signal?: AbortSignal) => {
+      if (!telemetryRef.current) {
+        setError('UNAVAILABLE: Host telemetry is unverified; external forecast cannot run.');
+        return;
+      }
+      setHasTriggered(true);
       setLoading(true);
       setError(null);
       try {
@@ -147,16 +160,10 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
     [machine, timeWindow],
   );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    runForecast(horizon, controller.signal);
-    return () => controller.abort();
-  }, [horizon, machine, timeWindow, runForecast]);
-
-  const currentComposite = Math.min(
-    99,
-    Math.round(Math.max(telemetry.gpuVramPct, telemetry.gpuLoad, telemetry.cpuUtil)),
-  );
+  // Disabled by default: never auto-transmit demonstration metrics to Gemini on mount or state change.
+  const currentComposite = telemetry
+    ? Math.min(99, Math.round(Math.max(telemetry.gpuVramPct, telemetry.gpuLoad, telemetry.cpuUtil)))
+    : 0;
   const historicalPoints = [
     Math.max(25, currentComposite - 14),
     Math.max(28, currentComposite - 11),
@@ -285,8 +292,11 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="material-symbols-outlined text-tertiary-container text-[15px] shrink-0">auto_graph</span>
               <h2 className="font-panel-heading text-[11px] leading-none tracking-[0.05em] uppercase text-on-surface truncate">
-                AI Bottleneck Forecast
+                AI Forecast
               </h2>
+              <span className="px-1 py-0.5 rounded bg-tertiary-container/25 text-tertiary-container font-badge-caps text-[8px] uppercase shrink-0">
+                EXP · DEMO
+              </span>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -309,13 +319,15 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
               <button
                 type="button"
                 onClick={() => runForecast(horizon)}
-                disabled={loading}
-                title="Re-run AI bottleneck forecast on demonstration telemetry"
-                className="p-1 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary transition-colors cursor-pointer disabled:opacity-50"
+                disabled={loading || !telemetry}
+                title={
+                  telemetry
+                    ? 'Manually run optional experimental Gemini forecast on current demo snapshot'
+                    : 'Unavailable: MiniPC telemetry is unverified'
+                }
+                className="px-1.5 py-0.5 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary font-badge-caps text-[9px] uppercase transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
               >
-                <span className={`material-symbols-outlined text-[13px] block ${loading ? 'animate-spin' : ''}`}>
-                  {loading ? 'progress_activity' : 'refresh'}
-                </span>
+                {loading ? 'Running…' : hasTriggered ? 'Re-run' : 'Run Demo'}
               </button>
               <button
                 type="button"
@@ -350,17 +362,36 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
             {renderTrajectorySvg(compact ? 'h-[38px]' : 'h-[82px]')}
           </div>
 
+          {/* Disabled-by-default / Manual Opt-in Notice */}
+          {!hasTriggered && !loading && !error && !forecast && (
+            <div className="bg-surface-container-lowest/90 border border-outline-variant/25 rounded-lg px-2 py-1.5 flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2 font-mono-data text-[9.5px]">
+                <span className="text-on-surface-variant uppercase">
+                  {telemetry ? 'DISABLED BY DEFAULT · MANUAL OPT-IN' : 'UNAVAILABLE · UNVERIFIED HOST'}
+                </span>
+                <span className="text-tertiary-container">EXTERNAL API</span>
+              </div>
+              <p className="font-mono-data text-[9.5px] text-on-surface-variant leading-snug">
+                {telemetry
+                  ? 'No data is sent to Gemini automatically. Click "Run Demo" to submit the current demonstration snapshot.'
+                  : 'MiniPC hardware & telemetry are unverified; experimental forecast is disabled.'}
+              </p>
+            </div>
+          )}
+
           {/* Error State */}
           {error && (
             <div className="bg-error-container/30 border border-error/40 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2">
-              <span className="font-mono-data text-[10px] text-on-error-container truncate">{error}</span>
-              <button
-                type="button"
-                onClick={() => runForecast(horizon)}
-                className="px-1.5 py-0.5 rounded bg-error text-on-error font-badge-caps text-[9px] uppercase shrink-0 cursor-pointer"
-              >
-                Retry
-              </button>
+              <span className="font-mono-data text-[9.5px] text-on-error-container leading-snug">{error}</span>
+              {telemetry && (
+                <button
+                  type="button"
+                  onClick={() => runForecast(horizon)}
+                  className="px-1.5 py-0.5 rounded bg-error text-on-error font-badge-caps text-[9px] uppercase shrink-0 cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
             </div>
           )}
 

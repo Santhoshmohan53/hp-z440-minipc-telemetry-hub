@@ -46,124 +46,131 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
   const [imgError, setImgError] = useState(false);
 
   const profile = MACHINE_PROFILES[machine];
+  const isVerified = profile.verifiedInventory;
   const mult = TIME_WINDOW_MULTIPLIER[timeWindow];
-  const jitter = isLiveStream ? ((liveTick % 5) - 2) * 0.4 : 0;
+  const jitter = isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.4 : 0;
 
-  const cpuTemp = +(profile.cpuTemp * (0.95 + mult * 0.05) + jitter * 0.4).toFixed(1);
-  const gpuTemp = +(profile.gpuTemp * (0.95 + mult * 0.05) + jitter * 0.5).toFixed(1);
-  const vrmTemp = +(54.0 + jitter * 0.4).toFixed(1);
-  const nvmeTemp = +(58.2 + jitter * 0.5).toFixed(1);
-  const eccTemp = +(39.8 + jitter * 0.2).toFixed(1);
-  const pchTemp = +(47.5 + jitter * 0.2).toFixed(1);
-  const psuWattage = +((machine === 'z440' ? 384.2 : 68.4) * mult + jitter * 2.1).toFixed(1);
-  const psuCap = machine === 'z440' ? 700 : 120;
-  const psuPct = Math.min(98, Math.round((psuWattage / psuCap) * 100));
+  const cpuTemp = isVerified && profile.cpuTemp !== null ? +(profile.cpuTemp * (0.95 + mult * 0.05) + jitter * 0.4).toFixed(1) : null;
+  const gpuTemp = isVerified && profile.gpuTemp !== null ? +(profile.gpuTemp * (0.95 + mult * 0.05) + jitter * 0.5).toFixed(1) : null;
+  const vrmTemp = isVerified ? +(49.0 + jitter * 0.4).toFixed(1) : null;
+  const diskTemp = isVerified ? +(44.2 + jitter * 0.5).toFixed(1) : null;
+  const eccTemp = isVerified ? +(38.4 + jitter * 0.2).toFixed(1) : null;
+  const pchTemp = isVerified ? +(45.5 + jitter * 0.2).toFixed(1) : null;
+  const psuWattage = isVerified ? +(138.0 * mult + jitter * 2.1).toFixed(1) : null;
+  const psuCap = isVerified ? 700 : null;
+  const psuPct = psuWattage !== null && psuCap !== null ? Math.min(98, Math.round((psuWattage / psuCap) * 100)) : null;
 
   const hotspots: HotspotInfo[] = [
     {
       key: 'cpu',
-      label: `CPU ${Math.round(cpuTemp)}°C`,
+      label: cpuTemp !== null ? `CPU ${Math.round(cpuTemp)}°C` : 'CPU UNAVAIL',
       pos: 'top-[28%] left-[36%]',
       heatPos: 'top-[28%] left-[36%]',
       heatColor: 'rgba(0, 229, 255, 0.38)',
       title: `CPU · ${profile.cpuModel}`,
-      badge: 'DEMO',
-      desc: `${profile.cpuTopology} @ ${profile.cpuClock.toFixed(2)} GHz · Tower fan ${1640 + Math.round(jitter * 20)} RPM`,
-      temp: `${cpuTemp}°C`,
-      power: `${profile.cpuPower}W`,
-      headroom: `+${(84 - cpuTemp).toFixed(0)}°C`,
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified
+        ? `${profile.cpuTopology} @ ${profile.cpuClock?.toFixed(2) ?? '—'} GHz · Tower fan ${1420 + Math.round(jitter * 20)} RPM`
+        : 'CPU telemetry & hardware model unverified for MiniPC Hub.',
+      temp: cpuTemp !== null ? `${cpuTemp}°C` : 'UNAVAIL',
+      power: profile.cpuPower !== null ? `${profile.cpuPower}W` : 'UNAVAIL',
+      headroom: cpuTemp !== null ? `+${(84 - cpuTemp).toFixed(0)}°C` : 'UNAVAIL',
       targetTab: 'cpu-&-gpu',
-      statusColor: 'bg-primary-container',
+      statusColor: isVerified ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
     {
       key: 'vrm',
-      label: `VRM ${Math.round(vrmTemp)}°C`,
+      label: vrmTemp !== null ? `VRM ${Math.round(vrmTemp)}°C` : 'VRM UNAVAIL',
       pos: 'top-[17%] left-[23%]',
       heatPos: 'top-[17%] left-[23%]',
       heatColor: 'rgba(228, 196, 255, 0.35)',
-      title: 'VRM 6+2 PHASE',
-      badge: 'DEMO',
-      desc: '1.184V VCORE output · Passive aluminum fin array',
-      temp: `${vrmTemp}°C`,
-      power: '12.4W',
-      headroom: `+${(105 - vrmTemp).toFixed(0)}°C`,
+      title: isVerified ? 'VRM 6+2 PHASE' : 'VRM · UNAVAILABLE',
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified ? '1.184V VCORE demo output · Passive aluminum fin array' : 'VRM sensor telemetry unavailable.',
+      temp: vrmTemp !== null ? `${vrmTemp}°C` : 'UNAVAIL',
+      power: isVerified ? '9.2W' : 'UNAVAIL',
+      headroom: vrmTemp !== null ? `+${(105 - vrmTemp).toFixed(0)}°C` : 'UNAVAIL',
       targetTab: 'hardware-&-thermal',
-      statusColor: 'bg-tertiary-container',
+      statusColor: isVerified ? 'bg-tertiary-container' : 'bg-on-surface-variant',
     },
     {
       key: 'gpu',
-      label: `GPU ${Math.round(gpuTemp)}°C`,
+      label: gpuTemp !== null ? `GPU ${Math.round(gpuTemp)}°C` : 'GPU UNAVAIL',
       pos: 'top-[58%] left-[41%]',
       heatPos: 'top-[58%] left-[41%]',
-      heatColor: 'rgba(255, 180, 171, 0.44)',
+      heatColor: 'rgba(255, 180, 171, 0.34)',
       title: `GPU · ${profile.gpuModel}`,
-      badge: 'DEMO',
-      desc: `VRAM ${profile.gpuVramUsed.toFixed(1)}/${profile.gpuVramTotal.toFixed(0)}GB · Blower ${2140 + Math.round(jitter * 30)} RPM`,
-      temp: `${gpuTemp}°C`,
-      power: `${profile.gpuPower}W`,
-      headroom: `+${(88 - gpuTemp).toFixed(0)}°C`,
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified
+        ? `VRAM ${profile.gpuVramUsed?.toFixed(1) ?? '—'}/${profile.gpuVramTotal?.toFixed(0) ?? '—'}GB · Fan ${1680 + Math.round(jitter * 30)} RPM`
+        : 'GPU model & VRAM telemetry unverified for MiniPC Hub.',
+      temp: gpuTemp !== null ? `${gpuTemp}°C` : 'UNAVAIL',
+      power: profile.gpuPower !== null ? `${profile.gpuPower}W` : 'UNAVAIL',
+      headroom: gpuTemp !== null ? `+${(88 - gpuTemp).toFixed(0)}°C` : 'UNAVAIL',
       targetTab: 'cpu-&-gpu',
-      statusColor: 'bg-error',
+      statusColor: isVerified ? 'bg-secondary' : 'bg-on-surface-variant',
     },
     {
       key: 'ecc',
-      label: `ECC ${Math.round(eccTemp)}°C`,
+      label: eccTemp !== null ? `ECC ${Math.round(eccTemp)}°C` : 'RAM UNAVAIL',
       pos: 'top-[27%] left-[61%]',
       heatPos: 'top-[27%] left-[61%]',
       heatColor: 'rgba(173, 198, 255, 0.34)',
-      title: `ECC RDIMM (${profile.ramUsedGb}/${profile.ramTotalGb}G)`,
-      badge: 'DEMO',
-      desc: `${profile.ramSpec} · 0 SBE / 0 MBE across B0–B3`,
-      temp: `${eccTemp}°C`,
-      power: '18.6W',
-      headroom: `+${(85 - eccTemp).toFixed(0)}°C`,
+      title: isVerified ? `ECC RDIMM (${profile.ramUsedGb}/${profile.ramTotalGb}G)` : 'MEMORY · UNAVAILABLE',
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified ? `${profile.ramSpec} · 0 SBE / 0 MBE (demo fixture)` : 'Memory capacity & ECC status unverified.',
+      temp: eccTemp !== null ? `${eccTemp}°C` : 'UNAVAIL',
+      power: isVerified ? '11.2W' : 'UNAVAIL',
+      headroom: eccTemp !== null ? `+${(85 - eccTemp).toFixed(0)}°C` : 'UNAVAIL',
       targetTab: 'memory-b0-b5',
-      statusColor: 'bg-secondary',
+      statusColor: isVerified ? 'bg-secondary' : 'bg-on-surface-variant',
     },
     {
       key: 'nvme',
-      label: `NVMe ${Math.round(nvmeTemp)}°C`,
+      label: diskTemp !== null ? `DISK ${Math.round(diskTemp)}°C` : 'DISK UNAVAIL',
       pos: 'top-[47%] left-[66%]',
       heatPos: 'top-[47%] left-[66%]',
-      heatColor: 'rgba(255, 180, 171, 0.36)',
-      title: '980 PRO NVMe-0',
-      badge: 'WARN',
-      desc: `${profile.storageReadMbps}R / ${profile.storageWriteMbps}W MB/s · Wear 4%`,
-      temp: `${nvmeTemp}°C`,
-      power: '6.8W',
-      headroom: `+${(70 - nvmeTemp).toFixed(0)}°C`,
+      heatColor: 'rgba(0, 229, 255, 0.28)',
+      title: isVerified ? 'SanDisk 512GB + Kingston 128GB' : 'STORAGE · UNAVAILABLE',
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified
+        ? `${profile.storageReadMbps}R / ${profile.storageWriteMbps}W MB/s · Demo SMART`
+        : 'Storage drives & SMART telemetry unverified.',
+      temp: diskTemp !== null ? `${diskTemp}°C` : 'UNAVAIL',
+      power: isVerified ? '3.4W' : 'UNAVAIL',
+      headroom: diskTemp !== null ? `+${(70 - diskTemp).toFixed(0)}°C` : 'UNAVAIL',
       targetTab: 'storage-&-disk',
-      statusColor: 'bg-error',
+      statusColor: isVerified ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
     {
       key: 'chipset',
-      label: `PCH ${Math.round(pchTemp)}°C`,
+      label: pchTemp !== null ? `PCH ${Math.round(pchTemp)}°C` : 'PCH UNAVAIL',
       pos: 'top-[69%] left-[59%]',
       heatPos: 'top-[69%] left-[59%]',
       heatColor: 'rgba(5, 102, 217, 0.32)',
-      title: 'X99 / C612 PCH',
-      badge: 'DEMO',
-      desc: 'PCIe 3.0 lane fabric · SATA/USB telemetry',
-      temp: `${pchTemp}°C`,
-      power: '6.5W',
-      headroom: `+${(95 - pchTemp).toFixed(0)}°C`,
+      title: isVerified ? 'Intel C612 PCH' : 'CHIPSET · UNAVAILABLE',
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified ? 'PCIe 3.0 lane fabric · SATA/USB demo telemetry' : 'Chipset telemetry unavailable.',
+      temp: pchTemp !== null ? `${pchTemp}°C` : 'UNAVAIL',
+      power: isVerified ? '6.5W' : 'UNAVAIL',
+      headroom: pchTemp !== null ? `+${(95 - pchTemp).toFixed(0)}°C` : 'UNAVAIL',
       targetTab: 'hardware-&-thermal',
-      statusColor: 'bg-secondary',
+      statusColor: isVerified ? 'bg-secondary' : 'bg-on-surface-variant',
     },
     {
       key: 'psu',
-      label: `PSU ${Math.round(psuWattage)}W`,
+      label: psuWattage !== null ? `PSU ${Math.round(psuWattage)}W` : 'PSU UNAVAIL',
       pos: 'top-[83%] left-[21%]',
       heatPos: 'top-[83%] left-[21%]',
       heatColor: 'rgba(0, 229, 255, 0.28)',
-      title: machine === 'z440' ? 'HP 700W 80+ GOLD' : '120W GaN PSU',
-      badge: 'DEMO',
-      desc: `${psuPct}% load · 91.4% eff · +12V 12.04V`,
-      temp: '36.2°C',
-      power: `${psuWattage}W`,
-      headroom: `${(psuCap - psuWattage).toFixed(0)}W`,
+      title: isVerified ? 'HP 700W 80+ GOLD' : 'PSU · UNAVAILABLE',
+      badge: isVerified ? 'SIMULATED' : 'UNAVAILABLE',
+      desc: isVerified && psuPct !== null ? `${psuPct}% load · 91.4% eff · +12V 12.04V (demo)` : 'PSU telemetry unverified.',
+      temp: isVerified ? '34.2°C' : 'UNAVAIL',
+      power: psuWattage !== null ? `${psuWattage}W` : 'UNAVAIL',
+      headroom: psuWattage !== null && psuCap !== null ? `${(psuCap - psuWattage).toFixed(0)}W` : 'UNAVAIL',
       targetTab: 'hardware-&-thermal',
-      statusColor: 'bg-primary-container',
+      statusColor: isVerified ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
   ];
 
@@ -222,10 +229,10 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
         {/* 3D Cutaway Viewport */}
         <div
           className={`relative w-full ${
-            compact ? 'h-[214px]' : 'h-[320px]'
+            compact ? 'h-[188px]' : 'h-[320px]'
           } rounded-lg overflow-hidden bg-surface-container-lowest border border-outline-variant/20`}
         >
-          {!imgError ? (
+          {!imgError && isVerified ? (
             <img
               src="/src/assets/images/z440_topology_cutaway_1796056049473.jpg"
               alt="3D cutaway hardware digital twin of workstation chassis with thermal sensor overlay"
@@ -235,9 +242,9 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
             />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-surface-container-lowest via-surface-container to-surface-container-low">
-              <span className="material-symbols-outlined text-primary text-[40px]">developer_board</span>
+              <span className="material-symbols-outlined text-on-surface-variant text-[40px]">developer_board</span>
               <span className="font-mono-data text-[11px] text-on-surface-variant mt-1">
-                {profile.shortName} DIGITAL TWIN SCHEMATIC
+                {isVerified ? `${profile.shortName} DIGITAL TWIN SCHEMATIC` : `${profile.shortName} · INVENTORY UNAVAILABLE / UNVERIFIED`}
               </span>
             </div>
           )}
@@ -371,32 +378,42 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between gap-1">
             <SegmentedStatusBar
-              percent={psuPct}
+              percent={psuPct ?? 0}
               segments={10}
               label="PSU"
-              rightText={`${Math.round(psuWattage)}W`}
+              rightText={psuWattage !== null ? `${Math.round(psuWattage)}W` : 'UNAVAIL'}
               tone="auto"
             />
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {psuPct}% · EFF 91.4%
+              {psuPct !== null ? `${psuPct}% · SIMULATED` : 'UNAVAILABLE'}
             </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
             <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">RAILS / VCORE</span>
-            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">12.04V · 1.18V</span>
-            <span className="font-mono-data text-[9px] text-primary truncate">+5V 5.02 · +3.3V 3.31</span>
+            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+              {isVerified ? '12.04V · 1.18V' : 'UNAVAILABLE'}
+            </span>
+            <span className="font-mono-data text-[9px] text-secondary truncate">
+              {isVerified ? '+5V 5.02 · +3.3V 3.31' : 'UNVERIFIED'}
+            </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
             <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">COOLING FANS</span>
             <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
-              {(1640 + Math.round(jitter * 20)).toLocaleString()} RPM
+              {isVerified ? `${(1420 + Math.round(jitter * 20)).toLocaleString()} RPM` : 'UNAVAILABLE'}
             </span>
-            <span className="font-mono-data text-[9px] text-primary truncate">GPU 2,140 · BALANCED</span>
+            <span className="font-mono-data text-[9px] text-secondary truncate">
+              {isVerified ? 'GPU 1,680 · SIMULATED' : 'UNVERIFIED'}
+            </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
             <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">THERMAL Δ</span>
-            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">24.8° → 46.2°C</span>
-            <span className="font-mono-data text-[9px] text-on-surface-variant truncate">CHASSIS NOMINAL</span>
+            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+              {isVerified ? '24.8° → 42.6°C' : 'UNAVAILABLE'}
+            </span>
+            <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
+              {isVerified ? 'DEMO CHASSIS' : 'UNVERIFIED'}
+            </span>
           </div>
         </div>
       </div>

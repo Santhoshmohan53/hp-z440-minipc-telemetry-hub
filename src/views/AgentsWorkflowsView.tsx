@@ -88,7 +88,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-primary',
     level: 'INFO' as const,
     levelColor: 'text-primary',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     duration: '1.12s',
     durationColor: 'text-on-surface',
@@ -101,7 +101,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-error',
     level: 'WARN' as const,
     levelColor: 'text-tertiary',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     duration: '2.95s',
     durationColor: 'text-on-surface',
@@ -127,7 +127,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-error',
     level: 'ERROR' as const,
     levelColor: 'text-error',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     duration: '4.01s',
     durationColor: 'text-error',
@@ -188,7 +188,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span
               className={`w-1.5 h-1.5 rounded-full bg-on-primary-container ${isLiveStream ? 'animate-pulse' : ''}`}
             />
-            LIVE
+            SIMULATED
           </span>
           <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
             CALCULATED
@@ -215,7 +215,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Active Agents
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -263,7 +263,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Step Completion
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-center justify-between gap-space-sm">
@@ -310,7 +310,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Retry Count
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -329,7 +329,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Failure Count
             </span>
             <span className="px-space-xs py-0.5 rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -356,7 +356,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
                 DAG_ID: wf-z440-prod-09
               </span>
               <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-                LIVE
+                SIMULATED
               </span>
             </div>
           </div>
@@ -467,7 +467,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             {
               name: 'coder-v4-alpha',
               nameColor: 'text-primary',
-              badge: 'LIVE',
+              badge: 'SIMULATED',
               badgeClass: 'bg-primary-container text-on-primary-container',
               step: 'Step: AST_REFACTOR',
               pct: 84,

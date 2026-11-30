@@ -10,19 +10,12 @@ interface CpuGpuViewProps {
 }
 
 const CORES = [
-  { id: 'C00', util: 84, ghz: 3.4, temp: 66 },
-  { id: 'C01', util: 76, ghz: 3.35, temp: 65 },
-  { id: 'C02', util: 91, ghz: 3.45, temp: 68 },
-  { id: 'C03', util: 68, ghz: 3.2, temp: 63 },
-  { id: 'C04', util: 54, ghz: 3.1, temp: 60 },
-  { id: 'C05', util: 72, ghz: 3.3, temp: 64 },
-  { id: 'C06', util: 88, ghz: 3.42, temp: 67 },
-  { id: 'C07', util: 45, ghz: 2.95, temp: 58 },
-  { id: 'C08', util: 62, ghz: 3.15, temp: 61 },
-  { id: 'C09', util: 59, ghz: 3.12, temp: 61 },
-  { id: 'C10', util: 48, ghz: 2.98, temp: 59 },
-  { id: 'C11', util: 66, ghz: 3.22, temp: 62 },
-  { id: 'C12', util: 51, ghz: 3.05, temp: 60 },
+  { id: 'C00', util: 48, ghz: 3.60, temp: 58 },
+  { id: 'C01', util: 39, ghz: 3.55, temp: 56 },
+  { id: 'C02', util: 44, ghz: 3.58, temp: 57 },
+  { id: 'C03', util: 36, ghz: 3.50, temp: 55 },
+  { id: 'C04', util: 52, ghz: 3.60, temp: 59 },
+  { id: 'C05', util: 34, ghz: 3.48, temp: 55 },
 ];
 
 export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
@@ -33,10 +26,14 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
 }) => {
   const [coreMode, setCoreMode] = useState<'util' | 'clock'>('util');
   const profile = MACHINE_PROFILES[machine];
+  const isVerified = profile.verifiedInventory;
   const mult = TIME_WINDOW_MULTIPLIER[timeWindow];
-  const jitter = isLiveStream ? ((liveTick % 5) - 2) * 0.3 : 0;
+  const jitter = isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.3 : 0;
 
-  const cpuAggregate = Math.min(99, Math.max(8, +(profile.cpuUtil * mult + jitter).toFixed(1)));
+  const cpuAggregate =
+    isVerified && profile.cpuUtil !== null
+      ? Math.min(99, Math.max(8, +(profile.cpuUtil * mult + jitter).toFixed(1)))
+      : 0;
   const ringCircumference = 251.2;
   const ringOffset = +(ringCircumference * (1 - cpuAggregate / 100)).toFixed(1);
 
@@ -52,12 +49,14 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
             </span>
           </div>
           <span className="font-mono-data text-mono-data text-on-surface-variant">
-            {profile.cpuModel.toUpperCase()} ({profile.cpuTopology}) · {profile.gpuModel.toUpperCase()} ({profile.gpuVramTotal}GB)
+            {isVerified
+              ? `${profile.cpuModel.toUpperCase()} (${profile.cpuTopology}) · ${profile.gpuModel.toUpperCase()} (${profile.gpuVramTotal}GB)`
+              : 'UNAVAILABLE (UNVERIFIED HARDWARE)'}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-space-sm">
-          <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-            LIVE
+          <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
+            {isVerified ? 'SIMULATED' : 'UNAVAILABLE'}
           </span>
           <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
             CALCULATED
@@ -82,7 +81,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 </h2>
               </div>
               <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+                SIMULATED
               </span>
             </div>
 
@@ -115,10 +114,13 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 <div className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">AVG CLOCK</span>
-                    <span className="font-badge-caps text-badge-caps text-primary">LIVE</span>
+                    <span className="font-badge-caps text-badge-caps text-primary">SIMULATED</span>
                   </div>
                   <span className="font-kpi-value text-kpi-value text-on-surface">
-                    {profile.cpuClock.toFixed(2)} <span className="font-mono-data text-mono-data text-on-surface-variant">GHz</span>
+                    {profile.cpuClock !== null ? profile.cpuClock.toFixed(2) : 'UNAVAIL'}{' '}
+                    <span className="font-mono-data text-mono-data text-on-surface-variant">
+                      {profile.cpuClock !== null ? 'GHz' : ''}
+                    </span>
                   </span>
                 </div>
                 <div className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
@@ -133,7 +135,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 <div className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">CTX SWITCHES</span>
-                    <span className="font-badge-caps text-badge-caps text-primary">LIVE</span>
+                    <span className="font-badge-caps text-badge-caps text-primary">SIMULATED</span>
                   </div>
                   <span className="font-kpi-value text-kpi-value text-on-surface">
                     48.2k <span className="font-mono-data text-mono-data text-on-surface-variant">/s</span>
@@ -142,7 +144,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 <div className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">PKG POWER</span>
-                    <span className="font-badge-caps text-badge-caps text-primary">LIVE</span>
+                    <span className="font-badge-caps text-badge-caps text-primary">SIMULATED</span>
                   </div>
                   <span className="font-kpi-value text-kpi-value text-on-surface">
                     {profile.cpuPower} <span className="font-mono-data text-mono-data text-on-surface-variant">/ {profile.cpuTdp}W</span>
@@ -165,7 +167,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 </h2>
               </div>
               <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+                SIMULATED
               </span>
             </div>
 
@@ -204,7 +206,9 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
             <div className="grid grid-cols-3 gap-space-sm">
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">POWER DRAW</span>
-                <span className="font-mono-data text-mono-data text-on-surface">{profile.gpuPower}W / 350W</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.gpuPower !== null ? `${profile.gpuPower}W / 30W` : 'UNAVAILABLE'}
+                </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">FAN SPEED</span>
@@ -230,7 +234,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 Per-Core Utilisation &amp; Clock Distribution ({profile.cpuTopology})
               </h2>
               <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+                SIMULATED
               </span>
             </div>
             <div className="flex items-center bg-surface-container-low rounded-lg p-space-xs gap-space-xs">
@@ -301,7 +305,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                 </h2>
               </div>
               <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+                SIMULATED
               </span>
             </div>
 
@@ -402,7 +406,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
               <div className="flex items-center gap-space-sm">
                 <span className="material-symbols-outlined text-secondary text-[18px]">pie_chart</span>
                 <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                  VRAM Allocation ({profile.gpuVramTotal.toFixed(1)} GB)
+                  VRAM Allocation ({profile.gpuVramTotal !== null ? `${profile.gpuVramTotal.toFixed(1)} GB` : 'UNAVAILABLE'})
                 </h2>
               </div>
               <span className="px-space-sm py-space-xs rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
@@ -457,7 +461,7 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                   <span className="w-2.5 h-0.5 bg-tertiary-container inline-block" /> {profile.gpuTemp}°C TEMP
                 </span>
                 <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                  LIVE
+                  SIMULATED
                 </span>
               </div>
             </div>

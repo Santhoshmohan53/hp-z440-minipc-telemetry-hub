@@ -20,7 +20,7 @@ interface WinServiceRow {
   cpu: string;
   cpuColor: string;
   ram: string;
-  freshness: 'LIVE' | 'CALCULATED' | 'STALE';
+  freshness: 'SIMULATED' | 'CALCULATED' | 'STALE';
   status: 'ok' | 'degraded';
   striped: boolean;
 }
@@ -34,7 +34,7 @@ const WIN_SERVICES: WinServiceRow[] = [
     cpu: '18.4%',
     cpuColor: 'text-primary',
     ram: '11.2 GB',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     status: 'ok',
     striped: false,
   },
@@ -46,7 +46,7 @@ const WIN_SERVICES: WinServiceRow[] = [
     cpu: '6.1%',
     cpuColor: 'text-on-surface',
     ram: '4.8 GB',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     status: 'ok',
     striped: true,
   },
@@ -64,7 +64,7 @@ const WIN_SERVICES: WinServiceRow[] = [
   },
   {
     name: 'NVDisplay.ContainerLocal',
-    desc: 'RTX 3090 Telemetry Hook',
+    desc: 'Quadro P400 2GB Display Hook (Demo)',
     pid: '1120',
     state: 'DEGRADED',
     cpu: '0.4%',
@@ -78,46 +78,46 @@ const WIN_SERVICES: WinServiceRow[] = [
 
 const CONTAINERS = [
   {
-    name: 'ollama-gpu-worker',
-    image: 'ollama/ollama:0.3.12-cuda',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-primary-container/20 text-primary',
-    cpu: '8.2%',
-    ram: '6.4 GB',
-    up: '14d 06h',
-    barPct: 64,
+    name: 'llama-server-8089',
+    image: 'llama.cpp AVX2 · minicpm-v4.6',
+    freshness: 'SIMULATED',
+    freshnessClass: 'bg-secondary-container/35 text-secondary',
+    cpu: '24.2%',
+    ram: '1.8 GB',
+    up: 'DEMO',
+    barPct: 48,
     barColor: 'bg-primary-container',
     status: 'ok' as const,
   },
   {
-    name: 'z440-prometheus',
-    image: 'prom/prometheus:v2.53.0',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-primary-container/20 text-primary',
-    cpu: '2.1%',
-    ram: '1.8 GB',
-    up: '14d 06h',
-    barPct: 28,
+    name: 'z440-monitor-8110',
+    image: 'Z440_Monitor/server.py',
+    freshness: 'SIMULATED',
+    freshnessClass: 'bg-secondary-container/35 text-secondary',
+    cpu: '1.4%',
+    ram: '180 MB',
+    up: 'DEMO',
+    barPct: 22,
     barColor: 'bg-secondary-container',
     status: 'ok' as const,
   },
   {
-    name: 'redis-telemetry-bus',
-    image: 'redis:7.2-alpine',
+    name: 'lan-gateway-8080',
+    image: 'MiniPC_Gateway/lan_gateway.py',
     freshness: 'CALCULATED',
     freshnessClass: 'bg-secondary-container/30 text-secondary',
-    cpu: '0.9%',
-    ram: '312 MB',
-    up: '14d 06h',
+    cpu: '0.8%',
+    ram: '120 MB',
+    up: 'DEMO',
     barPct: 14,
     barColor: 'bg-tertiary-container',
     status: 'ok' as const,
   },
   {
-    name: 'wsl2-ubuntu-24.04',
-    image: 'WSL2 Distro • Build 24.04 LTS',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-primary-container/20 text-primary',
+    name: 'inference-api-8099',
+    image: 'hp_z440_inference_platform',
+    freshness: 'SIMULATED',
+    freshnessClass: 'bg-secondary-container/35 text-secondary',
     cpu: '3.0%',
     ram: '4.2 GB',
     up: '14d 06h',
@@ -199,12 +199,12 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               <span className="font-panel-heading text-panel-heading uppercase text-on-surface">
                 Sector 09 // Applications &amp; Services
               </span>
-              <span className="px-space-sm py-0.5 rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                {isLiveStream ? 'LIVE' : 'PAUSED'}
+              <span className="px-space-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
+                {isLiveStream ? 'DEMO PLAYBACK' : 'PAUSED'}
               </span>
             </div>
             <p className="font-mono-data text-mono-data text-on-surface-variant mt-0.5">
-              HOST: {profile.shortName} • KERNEL: {machine === 'z440' ? '10.0.22631 / WSL2 5.15.153' : '6.8.0-45 / DOCKER 26.1'} • POLL: 2000ms
+              HOST: {profile.shortName} • OS: {profile.osLabel} • DEMO FIXTURE
             </p>
           </div>
         </div>
@@ -259,17 +259,19 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 Windows Services
               </span>
               <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                LIVE
+                SIMULATED
               </span>
             </div>
             <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
-              {profile.servicesUp}{' '}
+              {profile.servicesUp ?? 'UNAVAIL'}{' '}
               <span className="font-mono-data text-mono-data text-on-surface-variant">
-                / {profile.servicesTotal}
+                / {profile.servicesTotal ?? '—'}
               </span>
             </div>
             <div className="font-mono-data text-mono-data text-primary mt-1">
-              98.6% HEALTHY • {profile.servicesTotal - profile.servicesUp} STOPPED
+              {profile.servicesUp !== null && profile.servicesTotal !== null
+                ? `${((profile.servicesUp / profile.servicesTotal) * 100).toFixed(1)}% DEMO • ${profile.servicesTotal - profile.servicesUp} STOPPED`
+                : 'UNAVAILABLE (UNVERIFIED)'}
             </div>
           </div>
           <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
@@ -305,7 +307,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 Docker &amp; WSL2
               </span>
               <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                LIVE
+                SIMULATED
               </span>
             </div>
             <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
@@ -400,7 +402,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               </div>
               <div className="flex items-center gap-space-sm">
                 <span className="px-space-sm py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                  LIVE
+                  SIMULATED
                 </span>
                 <span className="font-mono-data text-mono-data text-on-surface-variant">SCM_HANDLE: 0x004A</span>
               </div>
@@ -524,7 +526,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               </div>
               <div className="flex items-center gap-space-sm">
                 <span className="px-space-sm py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                  LIVE
+                  SIMULATED
                 </span>
                 <span className="font-mono-data text-mono-data text-on-surface-variant">
                   ENGINE: 26.1.4 • WSL2
@@ -690,7 +692,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 </h2>
               </div>
               <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                LIVE
+                SIMULATED
               </span>
             </div>
             <div className="space-y-space-sm font-mono-data text-mono-data">

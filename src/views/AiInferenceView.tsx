@@ -41,24 +41,24 @@ const RUNTIME_CARDS: RuntimeCardData[] = [
   {
     id: 'qwen-vllm',
     runtimeKey: 'vllm',
-    model: 'qwen2.5-coder:32b-instruct-awq',
-    runtimeMeta: 'RUNTIME: vLLM 0.6.3 // PORT 8000 // GPU0',
+    model: 'minicpm-v4.6.gguf (CPU AVX2)',
+    runtimeMeta: 'RUNTIME: llama.cpp :8089 // 4T AVX2 // DEMO',
     dotColor: 'bg-primary-container',
     titleColor: 'text-primary',
-    badgeText: 'LIVE',
-    badgeClass: 'bg-primary-container text-on-primary-container',
+    badgeText: 'SIMULATED',
+    badgeClass: 'bg-secondary-container text-on-secondary-container',
     metric1Label: 'GEN SPEED',
-    metric1Value: '52.4',
+    metric1Value: '18.4',
     metric1Unit: 't/s',
     metric1Color: 'text-primary',
     metric2Label: 'PROMPT EVAL',
-    metric2Value: '1,180',
+    metric2Value: '92',
     metric2Unit: 't/s',
-    metric3Label: 'VRAM / KV',
-    metric3Value: '14.2',
+    metric3Label: 'RAM / KV',
+    metric3Value: '0.84',
     metric3Unit: 'GB',
     metric3Color: 'text-tertiary',
-    footerLeft: 'CTX: 32,768 // QUANT: AWQ-INT4',
+    footerLeft: 'CTX: 16,384 // 0 MB GPU VRAM',
     footerRight: '4 ACTIVE REQ',
     footerRightColor: 'text-primary',
   },
@@ -69,7 +69,7 @@ const RUNTIME_CARDS: RuntimeCardData[] = [
     runtimeMeta: 'RUNTIME: OLLAMA 0.4.7 // PORT 11434 // GPU0',
     dotColor: 'bg-primary-container',
     titleColor: 'text-primary',
-    badgeText: 'LIVE',
+    badgeText: 'SIMULATED',
     badgeClass: 'bg-primary-container text-on-primary-container',
     metric1Label: 'GEN SPEED',
     metric1Value: '118.2',
@@ -148,7 +148,7 @@ const BENCHMARK_ROWS = [
     ttft: '68',
     p95: '142',
     vram: '5.1',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     striped: false,
   },
@@ -168,18 +168,18 @@ const BENCHMARK_ROWS = [
     striped: true,
   },
   {
-    model: 'qwen2.5-coder:32b-instruct',
+    model: 'minicpm-v4.6.gguf',
     modelColor: 'text-primary',
-    runtime: 'vLLM 0.6.3',
-    quant: 'AWQ-INT4',
-    gen: '52.4',
+    runtime: 'llama.cpp :8089',
+    quant: 'AVX2 4T',
+    gen: '18.4',
     genColor: 'text-primary',
-    evalTps: '1,180',
-    ttft: '142',
-    p95: '284',
-    vram: '14.2',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
+    evalTps: '92',
+    ttft: '280',
+    p95: '420',
+    vram: '0.0',
+    freshness: 'SIMULATED',
+    freshnessClass: 'bg-secondary-container text-on-secondary-container',
     striped: false,
   },
   {
@@ -210,11 +210,12 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
   const profile = MACHINE_PROFILES[machine];
   const mult = TIME_WINDOW_MULTIPLIER[timeWindow];
 
-  const tpsJitter = isLiveStream ? ((liveTick % 5) - 2) * 0.7 : 0;
-  const ttftJitter = isLiveStream ? ((liveTick % 4) - 1) * 3 : 0;
-  const baseTps = machine === 'z440' ? 84.6 : 68.4;
-  const displayTps = (baseTps * mult + tpsJitter).toFixed(1);
-  const displayTtft = Math.max(24, Math.round(profile.ttftMs * mult + ttftJitter));
+  const isVerified = profile.verifiedInventory;
+  const tpsJitter = isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.7 : 0;
+  const ttftJitter = isLiveStream && isVerified ? ((liveTick % 4) - 1) * 3 : 0;
+  const baseTps = profile.tokensPerSec ?? 0;
+  const displayTps = isVerified ? (baseTps * mult + tpsJitter).toFixed(1) : 'UNAVAIL';
+  const displayTtft = isVerified && profile.ttftMs !== null ? Math.max(24, Math.round(profile.ttftMs * mult + ttftJitter)) : 'UNAVAIL';
 
   const visibleCards =
     runtimeFilter === 'all'
@@ -238,21 +239,21 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
           </span>
           <span className="font-mono-data text-mono-data text-on-surface-variant">
             HOST: {profile.shortName} // GPU:{' '}
-            {machine === 'z440' ? 'RTX 3090 24GB + P2000 5GB' : 'RADEON 780M 8GB SHARED'}
+            {machine === 'z440' ? 'NVIDIA QUADRO P400 2GB (DISPLAY) · CPU AVX2' : 'UNAVAILABLE (UNVERIFIED)'}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-space-sm">
           <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant mr-space-xs">
-            TELEMETRY FRESHNESS:
-          </span>
-          <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-            LIVE
+            DATA STATE:
           </span>
           <span className="px-space-sm py-space-xs rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-            CALCULATED
+            SIMULATED
           </span>
           <span className="px-space-sm py-space-xs rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
-            SIMULATED
+            CALCULATED
+          </span>
+          <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+            UNAVAILABLE
           </span>
           <button
             type="button"
@@ -260,7 +261,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
             className="ml-space-sm px-space-md py-space-xs rounded-lg bg-surface-container-high text-primary font-button-label text-button-label hover:bg-surface-bright transition-all flex items-center gap-space-xs cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">bolt</span>
-            <span>{isLiveStream ? 'PAUSE STREAM' : 'RESUME STREAM'}</span>
+            <span>{isLiveStream ? 'PAUSE DEMO' : 'RESUME DEMO'}</span>
           </button>
         </div>
       </div>
@@ -275,7 +276,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               TOKEN GENERATION RATE
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -312,7 +313,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               TIME TO FIRST TOKEN (TTFT)
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -328,7 +329,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
             <div className="flex-1 h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
               <div
                 className="h-full bg-primary-container rounded-full transition-all"
-                style={{ width: `${Math.min(100, Math.round((displayTtft / 500) * 100))}%` }}
+                style={{ width: `${typeof displayTtft === 'number' ? Math.min(100, Math.round((displayTtft / 500) * 100)) : 0}%` }}
               />
             </div>
             <span className="font-mono-data text-mono-data text-on-surface-variant">SLA &lt; 500ms</span>
@@ -375,16 +376,16 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               VRAM &amp; KV-CACHE FOOTPRINT
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
             <div className="flex items-baseline gap-space-xs">
               <span className="font-kpi-value-hero text-kpi-value-hero text-tertiary tabular-nums">
-                {machine === 'z440' ? '21.4' : profile.gpuVramUsed.toFixed(1)}
+                {profile.gpuVramUsed !== null ? profile.gpuVramUsed.toFixed(1) : 'UNAVAIL'}
               </span>
               <span className="font-mono-data text-mono-data text-on-surface-variant">
-                / {machine === 'z440' ? '29.0' : profile.gpuVramTotal.toFixed(1)} GB
+                {profile.gpuVramTotal !== null ? `/ ${profile.gpuVramTotal.toFixed(1)} GB` : 'UNVERIFIED'}
               </span>
             </div>
             <span className="font-mono-data text-mono-data text-tertiary">KV: 4.8 GB</span>

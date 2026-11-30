@@ -1,4 +1,11 @@
-import { IncidentItem, MachineId, MachineProfile, TimeWindow } from '../types/telemetry';
+import {
+  DataQualityState,
+  IncidentItem,
+  MachineId,
+  MachineProfile,
+  TelemetryMetric,
+  TimeWindow,
+} from '../types/telemetry';
 
 /**
  * Documented API Contracts for integrating the Z440 Unified Telemetry Command Centre
@@ -13,7 +20,7 @@ export type TelemetryDataSource = 'demonstration-mock' | 'independent-backend';
 export type MonitoringCategoryId =
   | '01-hardware-topology'
   | '02-thermal-power'
-  | '03-cpu-c0-c12'
+  | '03-cpu-cores'
   | '04-gpu-vram'
   | '05-ram-ecc'
   | '06-storage-smart'
@@ -28,38 +35,55 @@ export type MonitoringCategoryId =
   | '15-correlation-incidents';
 
 export interface TelemetryEnvelope<T> {
-  schemaVersion: '1.0.0';
+  schemaVersion: '1.1.0';
   dataSource: TelemetryDataSource;
   machineId: MachineId;
   timeWindow: TimeWindow;
   sampledAtIso: string;
+  lastUpdatedIso: string;
+  freshnessMs: number | null;
+  quality: DataQualityState;
   payload: T;
 }
 
 export interface CoreSample {
-  coreId: string; // C0..C12
-  utilizationPct: number;
-  clockGhz: number;
-  tempC: number;
+  /** Extensible core identifier (e.g. C0..C5 for 6C/12T Xeon E5-1650 v4; never fixed to 13 cores). */
+  coreId: string;
+  logicalThreads: string[];
+  utilizationPct: number | null;
+  clockGhz: number | null;
+  tempC: number | null;
+  quality: DataQualityState;
+  sourceId: string;
+  sampledAtIso: string;
 }
 
 export interface DriveSmartSample {
   device: string;
-  tempC: number;
-  wearPct: number;
-  status: 'nominal' | 'warning' | 'critical';
+  model: string;
+  capacityGb: number | null;
+  tempC: number | null;
+  wearPct: number | null;
+  status: 'nominal' | 'warning' | 'critical' | 'unavailable';
+  quality: DataQualityState;
+  sourceId: string;
+  sampledAtIso: string;
 }
 
 export interface RuntimeEndpointSample {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
-  reqPerSec: number;
-  p99Ms: number;
-  status: 'HEALTHY' | 'DEGRADED' | 'DOWN';
+  reqPerSec: number | null;
+  p99Ms: number | null;
+  status: 'HEALTHY' | 'DEGRADED' | 'DOWN' | 'UNAVAILABLE';
+  quality: DataQualityState;
+  sourceId: string;
+  sampledAtIso: string;
 }
 
 export interface TelemetrySnapshotPayload {
   profile: MachineProfile;
+  metrics: TelemetryMetric[];
   cores: CoreSample[];
   drives: DriveSmartSample[];
   endpoints: RuntimeEndpointSample[];
@@ -71,7 +95,9 @@ export interface TelemetryStreamFrame {
   machineId: MachineId;
   sequence: number;
   timestampIso: string;
+  quality: DataQualityState;
   deltas: Partial<MachineProfile>;
+  metricUpdates?: TelemetryMetric[];
 }
 
 export interface IncidentMutationRequest {
@@ -100,7 +126,7 @@ export const TELEMETRY_API_ENDPOINTS: BackendEndpointSpec[] = [
     categoriesCovered: [
       '01-hardware-topology',
       '02-thermal-power',
-      '03-cpu-c0-c12',
+      '03-cpu-cores',
       '04-gpu-vram',
       '05-ram-ecc',
       '06-storage-smart',
@@ -121,7 +147,7 @@ export const TELEMETRY_API_ENDPOINTS: BackendEndpointSpec[] = [
     path: '/ws/v1/telemetry/stream?machine={machineId}',
     purpose: 'Subscribe to sub-second incremental metric frames for gauges, sparklines, and thermal overlays.',
     responseType: 'TelemetryStreamFrame',
-    categoriesCovered: ['01-hardware-topology', '02-thermal-power', '03-cpu-c0-c12', '04-gpu-vram', '07-ai-inference'],
+    categoriesCovered: ['01-hardware-topology', '02-thermal-power', '03-cpu-cores', '04-gpu-vram', '07-ai-inference'],
   },
   {
     id: 'incidents-list',
@@ -146,7 +172,7 @@ export const TELEMETRY_API_ENDPOINTS: BackendEndpointSpec[] = [
     protocol: 'REST',
     method: 'POST',
     path: '/api/forecast',
-    purpose: 'Submit sanitized rolling telemetry snapshot to generate horizon-based bottleneck forecasts.',
+    purpose: 'Optional, user-triggered experimental forecast endpoint using Gemini when GEMINI_API_KEY is configured.',
     responseType: 'ForecastResult',
     categoriesCovered: ['14-baselines-sigma', '15-correlation-incidents'],
   },

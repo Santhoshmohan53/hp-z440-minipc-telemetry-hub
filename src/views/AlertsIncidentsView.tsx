@@ -79,7 +79,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               Active Criticals
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -146,7 +146,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               Resolved (24h)
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -171,7 +171,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               24h Alert Timeline &amp; Burst Velocity
             </h2>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-center gap-space-lg font-mono-data text-mono-data text-on-surface-variant">

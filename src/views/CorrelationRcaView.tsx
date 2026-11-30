@@ -382,17 +382,17 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                       CRITICAL
                     </span>
                     <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #1 VRAM Bandwidth Saturation
+                      #1 [DEMO] 4-Thread AVX2 Saturation
                     </span>
                   </div>
-                  <span className="font-mono-data text-mono-data text-error shrink-0">IMPACT 94/100</span>
+                  <span className="font-mono-data text-mono-data text-error shrink-0">DEMO IMPACT 88/100</span>
                 </div>
                 <p className="font-body-base text-body-base text-on-surface-variant">
-                  RTX 3090 VRAM at 22.6 / 24.0 GB (94.2%). Causing KV-cache thrashing and +340ms TTFT latency spikes.
+                  Simulated example: Quadro P400 (2GB VRAM) leaves LLM inference CPU-bound on Xeon E5-1650 v4 AVX2; exceeding 4 threads raises TTFT.
                 </p>
                 <div className="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
-                  <span>ROOT: vLLM max_model_len=8192</span>
-                  <span>r = +0.94 → TTFT</span>
+                  <span>DEMO ROOT: llama.cpp -t 4 saturation</span>
+                  <span>r = +0.88 → TTFT</span>
                 </div>
               </button>
 
@@ -407,17 +407,17 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-space-sm">
                   <div className="flex items-center gap-space-sm min-w-0">
-                    <span className="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">
-                      CRITICAL
+                    <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
+                      DEMO WATCH
                     </span>
                     <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #2 CPU Package Thermal Throttling
+                      #2 [DEMO] CPU Package Thermal Headroom
                     </span>
                   </div>
-                  <span className="font-mono-data text-mono-data text-error shrink-0">IMPACT 81/100</span>
+                  <span className="font-mono-data text-mono-data text-tertiary shrink-0">DEMO IMPACT 74/100</span>
                 </div>
                 <p className="font-body-base text-body-base text-on-surface-variant">
-                  Xeon E5-2690 v4 package reached 89°C, asserting PROCHOT# and dropping all-core boost by -650 MHz.
+                  Simulated example: Xeon E5-1650 v4 (6C/12T) sustained AVX2 load raises package temp toward 74°C, trimming all-core boost.
                 </p>
                 <div className="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
                   <span>ROOT: Chassis Intake Fan 42%</span>
@@ -491,14 +491,14 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-error uppercase">ROOT</span>
-                      <span className="font-mono-data text-mono-data text-primary">94.2%</span>
+                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">DEMO ROOT</span>
+                      <span className="font-mono-data text-mono-data text-primary">4T / 12T</span>
                     </div>
                     <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      VRAM Pressure
+                      AVX2 Thread Saturation
                     </div>
                     <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      22.6 / 24.0 GB
+                      0 MB GPU VRAM · CPU Bound
                     </div>
                   </div>
                   <div
@@ -509,8 +509,8 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-error uppercase">ROOT</span>
-                      <span className="font-mono-data text-mono-data text-error">89°C</span>
+                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">DEMO ROOT</span>
+                      <span className="font-mono-data text-mono-data text-primary">58°C</span>
                     </div>
                     <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
                       CPU Package Temp

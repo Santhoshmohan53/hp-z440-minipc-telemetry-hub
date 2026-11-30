@@ -35,7 +35,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'L1 Hot RAM Cache',
     spec: 'HNSW-FP16 // ECC-DIMM',
     tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     progressPct: '100.0%',
     progressColor: 'text-primary',
@@ -52,7 +52,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'Working Episodic',
     spec: 'IVF-PQ // NVMe-0',
     tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     progressPct: '98.4%',
     progressColor: 'text-primary',
@@ -86,7 +86,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'Procedural Graph',
     spec: 'Graph-ANN // ZFS-Pool',
     tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     progressPct: '91.2%',
     progressColor: 'text-primary',
@@ -145,7 +145,7 @@ const TRACE_ROWS = [
     recall: '99.5%',
     cache: 'HIT',
     cacheColor: 'text-primary',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -158,7 +158,7 @@ const TRACE_ROWS = [
     recall: '97.9%',
     cache: 'HIT',
     cacheColor: 'text-primary',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -184,7 +184,7 @@ const TRACE_ROWS = [
     recall: '94.9%',
     cache: 'HIT',
     cacheColor: 'text-primary',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -265,7 +265,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
           </div>
           <div className="flex items-center gap-space-xs">
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
               CALCULATED
@@ -289,7 +289,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               Total Indexed Vectors
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -339,7 +339,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               Global Recall@10
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -362,7 +362,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               Embedding Queue
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -542,7 +542,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               </p>
             </div>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
 

@@ -16,7 +16,7 @@ const NODE_DATA: Record<
 > = {
   cpu: {
     title: 'CPU PACKAGE (XEON E5-1650 V4)',
-    badge: 'LIVE · 1s',
+    badge: 'SIMULATED · 2s',
     desc: '6C/12T @ 3.60 GHz · 140W TDP · TjMax 84°C. Active tower cooler at 1,640 RPM.',
     temp: '61.4 °C',
     power: '94.2 W',
@@ -24,23 +24,23 @@ const NODE_DATA: Record<
   },
   vrm: {
     title: 'VRM MOSFET BANK (6+2 PHASE)',
-    badge: 'LIVE · 2s',
+    badge: 'SIMULATED · 2s',
     desc: 'Core voltage regulator bank · 1.184V VCORE output. Passive aluminum heatsink.',
     temp: '54.0 °C',
     power: '12.4 W',
     headroom: '+51.0 °C',
   },
   gpu: {
-    title: 'NVIDIA QUADRO P4000 (8GB)',
-    badge: 'LIVE · 1s',
-    desc: 'GP104GL · 1792 CUDA Cores · Blower fan at 2,140 RPM (58% duty).',
-    temp: '68.2 °C',
-    power: '105.0 W',
-    headroom: '+23.8 °C',
+    title: 'NVIDIA QUADRO P400 (2GB)',
+    badge: 'SIMULATED · 2s',
+    desc: 'GP107GL · 256 CUDA Cores · Display fan at 1,680 RPM (demo).',
+    temp: '51.0 °C',
+    power: '18.0 W',
+    headroom: '+37.0 °C',
   },
   ecc: {
     title: 'ECC DDR4 RDIMM BANK (B0–B3)',
-    badge: 'LIVE · 5s',
+    badge: 'SIMULATED · 5s',
     desc: '64 GB Quad-Channel @ 2400 MT/s · 0 Single-Bit / 0 Multi-Bit errors.',
     temp: '39.8 °C',
     power: '18.6 W',
@@ -156,7 +156,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 THERMAL OVERLAY: {overlayOn ? 'ON' : 'OFF'}
               </button>
               <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-                LIVE · 1s
+                SIMULATED · 2s
               </span>
             </div>
           </div>
@@ -289,10 +289,10 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
 
           <div className="grid grid-cols-2 gap-space-sm">
             {[
-              { label: '+12V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '12.04 V', sub: '±0.3% · 1s' },
-              { label: '+5.0V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '5.02 V', sub: '±0.4% · 1s' },
-              { label: '+3.3V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '3.31 V', sub: '±0.3% · 1s' },
-              { label: 'CPU VCORE', badge: 'LIVE', badgeClass: 'bg-secondary-container text-on-secondary-container', val: '1.184 V', sub: 'SVID · 1s' },
+              { label: '+12V RAIL', badge: 'SIMULATED', badgeClass: 'bg-primary-container text-on-primary-container', val: '12.04 V', sub: '±0.3% · 1s' },
+              { label: '+5.0V RAIL', badge: 'SIMULATED', badgeClass: 'bg-primary-container text-on-primary-container', val: '5.02 V', sub: '±0.4% · 1s' },
+              { label: '+3.3V RAIL', badge: 'SIMULATED', badgeClass: 'bg-primary-container text-on-primary-container', val: '3.31 V', sub: '±0.3% · 1s' },
+              { label: 'CPU VCORE', badge: 'SIMULATED', badgeClass: 'bg-secondary-container text-on-secondary-container', val: '1.184 V', sub: 'SVID · 1s' },
             ].map((rail) => (
               <div key={rail.label} className="bg-surface-container-low rounded-xl p-space-md">
                 <div className="flex items-center justify-between mb-space-xs">
@@ -382,7 +382,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 <div className="font-kpi-value text-kpi-value text-on-surface mt-space-xs">
                   {(fan.rpm + jitter * 10).toLocaleString()}
                 </div>
-                <div className="font-mono-data text-mono-data text-primary">RPM · LIVE 1s</div>
+                <div className="font-mono-data text-mono-data text-primary">RPM · SIMULATED 2s</div>
               </div>
             ))}
           </div>
@@ -403,12 +403,12 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
             {[
-              { name: 'CPU PACKAGE', badge: 'LIVE · 1s', badgeClass: 'bg-primary-container text-on-primary-container', temp: '61.4 °C', rightTop: 'MAX 84°C', rightBot: 'OK', rightColor: 'text-primary' },
-              { name: 'GPU QUADRO P4000', badge: 'LIVE · 1s', badgeClass: 'bg-primary-container text-on-primary-container', temp: '68.2 °C', rightTop: 'MAX 92°C', rightBot: 'OK', rightColor: 'text-primary' },
-              { name: 'VRM MOSFETS', badge: 'LIVE · 2s', badgeClass: 'bg-primary-container text-on-primary-container', temp: '54.0 °C', rightTop: 'MAX 105°C', rightBot: 'OK', rightColor: 'text-primary' },
-              { name: 'X99 PCH CHIPSET', badge: 'CALCULATED · 5s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '47.5 °C', rightTop: 'MAX 95°C', rightBot: 'OK', rightColor: 'text-primary' },
-              { name: 'CHASSIS AMBIENT', badge: 'SIMULATED · 10s', badgeClass: 'bg-tertiary-container text-on-tertiary-container', temp: '24.8 °C', rightTop: 'INTAKE', rightBot: 'OK', rightColor: 'text-primary' },
-              { name: 'NVME PCIE M.2', badge: 'STALE · 42s', badgeClass: 'bg-error-container text-on-error-container', temp: '44.1 °C', rightTop: 'POLLING', rightBot: 'RETRY', rightColor: 'text-error' },
+              { name: 'CPU PACKAGE', badge: 'SIMULATED · 2s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '58.0 °C', rightTop: 'MAX 84°C', rightBot: 'DEMO', rightColor: 'text-primary' },
+              { name: 'GPU QUADRO P400 (2GB)', badge: 'SIMULATED · 2s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '51.0 °C', rightTop: 'MAX 92°C', rightBot: 'DEMO', rightColor: 'text-primary' },
+              { name: 'VRM MOSFETS', badge: 'SIMULATED · 2s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '49.0 °C', rightTop: 'MAX 105°C', rightBot: 'DEMO', rightColor: 'text-primary' },
+              { name: 'INTEL C612 PCH', badge: 'CALCULATED · 5s', badgeClass: 'bg-tertiary-container text-on-tertiary-container', temp: '45.5 °C', rightTop: 'MAX 95°C', rightBot: 'DEMO', rightColor: 'text-primary' },
+              { name: 'CHASSIS AMBIENT', badge: 'SIMULATED · 10s', badgeClass: 'bg-tertiary-container text-on-tertiary-container', temp: '24.8 °C', rightTop: 'INTAKE', rightBot: 'DEMO', rightColor: 'text-primary' },
+              { name: 'SANDISK 512GB OS', badge: 'STALE · 42s', badgeClass: 'bg-error-container text-on-error-container', temp: '44.2 °C', rightTop: 'POLLING', rightBot: 'STALE', rightColor: 'text-error' },
             ].map((s) => (
               <div key={s.name} className="bg-surface-container-low rounded-xl p-space-md flex items-center justify-between">
                 <div>
@@ -436,25 +436,25 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
           <div className="flex items-center gap-space-sm">
             <span className="material-symbols-outlined text-primary text-[20px]">developer_board</span>
             <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-              ECC Memory Slot Health (DDR4-2400 RDIMM)
+              ECC Memory Slot Health (DDR4-2133 ECC)
             </h2>
           </div>
           <div className="flex items-center gap-space-sm">
             <span className="font-mono-data text-mono-data text-on-surface-variant">
-              TOTAL: 64 GB (4x16GB) · 0 SBE / 0 MBE
+              TOTAL: 32 GB (4x8GB) · 0 SBE / 0 MBE
             </span>
-            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-              LIVE · 5s
+            <span className="px-space-sm py-space-xs rounded-lg bg-secondary-container/40 text-secondary font-badge-caps text-badge-caps uppercase">
+              SIMULATED · 2s
             </span>
           </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-space-sm">
           {[
-            { slot: 'DIMM B0', cap: '16 GB', meta: '39°C · 1.20V', status: '0 ERR · LIVE', populated: true },
-            { slot: 'DIMM B1', cap: '16 GB', meta: '40°C · 1.20V', status: '0 ERR · LIVE', populated: true },
-            { slot: 'DIMM B2', cap: '16 GB', meta: '39°C · 1.20V', status: '0 ERR · LIVE', populated: true },
-            { slot: 'DIMM B3', cap: '16 GB', meta: '41°C · 1.20V', status: '0 ERR · LIVE', populated: true },
+            { slot: 'DIMM B0', cap: '8 GB', meta: '38°C · 1.20V', status: '0 ERR · DEMO', populated: true },
+            { slot: 'DIMM B1', cap: '8 GB', meta: '39°C · 1.20V', status: '0 ERR · DEMO', populated: true },
+            { slot: 'DIMM B2', cap: '8 GB', meta: '38°C · 1.20V', status: '0 ERR · DEMO', populated: true },
+            { slot: 'DIMM B3', cap: '8 GB', meta: '39°C · 1.20V', status: '0 ERR · DEMO', populated: true },
             { slot: 'DIMM B4', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },
             { slot: 'DIMM B5', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },
             { slot: 'DIMM A0', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },

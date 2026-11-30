@@ -61,7 +61,7 @@ const PORT_EXPOSURE = [
     rule: 'ALLOW_LOCAL_LOOPBACK',
     exposure: 'LOOPBACK',
     exposureClass: 'bg-surface-container-high text-primary',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -72,7 +72,7 @@ const PORT_EXPOSURE = [
     rule: 'ALLOW_LAN_SUBNET',
     exposure: 'LAN ONLY',
     exposureClass: 'bg-secondary-container text-on-secondary-container',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -83,7 +83,7 @@ const PORT_EXPOSURE = [
     rule: 'RDP_INBOUND_TCP',
     exposure: 'PUBLIC / ALL',
     exposureClass: 'bg-error-container text-on-error-container',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -144,7 +144,7 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <span
               className={`w-1.5 h-1.5 rounded-full bg-on-primary-container ${isLiveStream ? 'animate-pulse' : ''}`}
             />
-            LIVE
+            SIMULATED
           </span>
           <span className="inline-flex items-center gap-1.5 px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
             CALCULATED
@@ -164,7 +164,7 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               NIC THROUGHPUT (RX / TX)
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline gap-space-sm my-space-xs">
@@ -186,7 +186,7 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               PACKET LOSS &amp; CRC
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline gap-space-sm my-space-xs">
@@ -230,7 +230,7 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               ACTIVE TCP / UDP SOCKETS
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex items-baseline gap-space-sm my-space-xs">
@@ -256,7 +256,7 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
                 INTERFACE THROUGHPUT &amp; PACKET TELEMETRY
               </h2>
               <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+                SIMULATED
               </span>
             </div>
             <div className="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs">
@@ -401,11 +401,11 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <div className="flex items-center gap-space-sm">
               <span className="material-symbols-outlined text-secondary text-[20px]">terminal</span>
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                {machine === 'z440' ? 'WINDOWS OS & KERNEL' : 'UBUNTU OS & KERNEL'}
+                {machine === 'z440' ? 'WINDOWS OS & KERNEL' : 'OS & KERNEL (UNAVAILABLE)'}
               </h2>
             </div>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+            <span className="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
+              {machine === 'z440' ? 'SIMULATED' : 'UNAVAILABLE'}
             </span>
           </div>
 
@@ -415,11 +415,11 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
                 OS BUILD &amp; KERNEL
               </span>
               <span className="font-mono-data text-mono-data text-primary">
-                {machine === 'z440' ? 'NT 10.0.22631' : '6.8.0-45-generic'}
+                {machine === 'z440' ? 'Windows 11 Pro (Demo)' : 'UNAVAILABLE'}
               </span>
             </div>
             <div className="font-body-base text-body-base text-on-surface font-semibold">
-              {machine === 'z440' ? 'Windows 11 Pro for Workstations' : 'Ubuntu 24.04.1 LTS (Server)'}
+              {machine === 'z440' ? 'Windows 11 Pro' : 'UNAVAILABLE (UNVERIFIED OS)'}
             </div>
             <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
               <span>UPTIME: {profile.uptime}</span>
@@ -498,7 +498,7 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               FIREWALL &amp; PORT EXPOSURE SUMMARY
             </h2>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+              SIMULATED
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-space-sm">

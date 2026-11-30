@@ -25,21 +25,23 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavSectionId>('master-command-centre');
   const [machine, setMachine] = useState<MachineId>('z440');
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('1h');
-  const [isLiveStream, setIsLiveStream] = useState<boolean>(true);
-  const [liveTick, setLiveTick] = useState<number>(0);
+  const [isDemoPlayback, setIsDemoPlayback] = useState<boolean>(true);
+  const [demoTick, setDemoTick] = useState<number>(0);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
 
   useEffect(() => {
-    if (!isLiveStream) return;
+    if (!isDemoPlayback) return;
     const timer = window.setInterval(() => {
-      setLiveTick((t) => t + 1);
+      setDemoTick((t) => t + 1);
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [isLiveStream]);
+  }, [isDemoPlayback]);
 
   const activeCriticalCount = incidents.filter(
     (inc) => inc.status === 'active' && inc.severity === 'critical',
   ).length;
+
+  const toggleDemoPlayback = () => setIsDemoPlayback((s) => !s);
 
   const handleToggleAck = (id: string) => {
     setIncidents((prev) =>
@@ -89,8 +91,8 @@ export default function App() {
           <MasterCommandCentreView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
             activeCriticalCount={activeCriticalCount}
             incidents={incidents}
             onNavigate={setActiveNav}
@@ -100,8 +102,8 @@ export default function App() {
         return (
           <HardwareThermalView
             machine={machine}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'cpu-&-gpu':
@@ -109,16 +111,16 @@ export default function App() {
           <CpuGpuView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'storage-&-disk':
         return (
           <StorageDiskView
             machine={machine}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'ai-inference':
@@ -126,9 +128,9 @@ export default function App() {
           <AiInferenceView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
-            onToggleLiveStream={() => setIsLiveStream((s) => !s)}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
+            onToggleLiveStream={toggleDemoPlayback}
           />
         );
       case 'runtime-&-api':
@@ -136,8 +138,8 @@ export default function App() {
           <RuntimeApiView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'agents-&-workflows':
@@ -145,8 +147,8 @@ export default function App() {
           <AgentsWorkflowsView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'memory-b0-b5':
@@ -154,8 +156,8 @@ export default function App() {
           <MemoryRetrievalView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'network-&-os':
@@ -163,8 +165,8 @@ export default function App() {
           <NetworkOsView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'apps-&-services':
@@ -172,8 +174,8 @@ export default function App() {
           <AppsServicesView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'baselines-&-history':
@@ -181,8 +183,8 @@ export default function App() {
           <BaselinesHistoryView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'correlation-&-rca':
@@ -190,8 +192,8 @@ export default function App() {
           <CorrelationRcaView
             machine={machine}
             timeWindow={timeWindow}
-            liveTick={liveTick}
-            isLiveStream={isLiveStream}
+            liveTick={demoTick}
+            isLiveStream={isDemoPlayback}
           />
         );
       case 'alerts-&-incidents':
@@ -203,7 +205,7 @@ export default function App() {
             onToggleResolve={handleToggleResolve}
             onAddNote={handleAddNote}
             onSilenceAllInfo={handleSilenceAllInfo}
-            isLiveStream={isLiveStream}
+            isLiveStream={isDemoPlayback}
           />
         );
     }
@@ -217,8 +219,8 @@ export default function App() {
       onMachineChange={setMachine}
       timeWindow={timeWindow}
       onTimeWindowChange={setTimeWindow}
-      isLiveStream={isLiveStream}
-      onToggleLiveStream={() => setIsLiveStream((s) => !s)}
+      isDemoPlayback={isDemoPlayback}
+      onToggleDemoPlayback={toggleDemoPlayback}
       activeCriticalCount={activeCriticalCount}
     >
       {renderActiveView()}

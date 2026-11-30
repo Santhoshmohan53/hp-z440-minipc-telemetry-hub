@@ -225,7 +225,7 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
               <span
                 className={`w-2 h-2 rounded-full bg-primary-container ${isLiveStream ? 'animate-pulse' : ''}`}
               />
-              {isLiveStream ? 'TELEMETRY FRESH • 1.0s CADENCE' : 'STREAM PAUSED'}
+              {isLiveStream ? 'DEMO PLAYBACK • 2.0s CADENCE' : 'STREAM PAUSED'}
             </span>
           </div>
         </div>
@@ -605,7 +605,7 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
           </div>
           <div className="flex items-center gap-space-md font-mono-data text-mono-data text-on-surface-variant">
             <span>BUFFER: LAST 50 TRACES</span>
-            <span className="text-primary">FRESHNESS: LIVE (0.4s AGO)</span>
+            <span className="text-primary">DATA STATE: SIMULATED (DEMO)</span>
           </div>
         </div>
         <div className="overflow-x-auto max-h-[320px]">

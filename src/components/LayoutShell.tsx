@@ -10,8 +10,8 @@ interface LayoutShellProps {
   onMachineChange: (machine: MachineId) => void;
   timeWindow: TimeWindow;
   onTimeWindowChange: (win: TimeWindow) => void;
-  isLiveStream: boolean;
-  onToggleLiveStream: () => void;
+  isDemoPlayback: boolean;
+  onToggleDemoPlayback: () => void;
   activeCriticalCount: number;
   children: React.ReactNode;
 }
@@ -25,8 +25,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   onMachineChange,
   timeWindow,
   onTimeWindowChange,
-  isLiveStream,
-  onToggleLiveStream,
+  isDemoPlayback,
+  onToggleDemoPlayback,
   activeCriticalCount,
   children,
 }) => {
@@ -34,7 +34,10 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   const [profileOpen, setProfileOpen] = useState(false);
 
   const profile = MACHINE_PROFILES[machine];
-  const dynamicHealth = Math.max(72, Math.min(99, profile.healthScore - activeCriticalCount * 4));
+  const dynamicHealth =
+    profile.healthScore === null
+      ? null
+      : Math.max(72, Math.min(99, profile.healthScore - activeCriticalCount * 4));
 
   return (
     <div className="min-h-screen bg-surface font-body-base text-body-base text-on-surface">
@@ -143,24 +146,29 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 <SystemPulseWidget
                   healthScore={dynamicHealth}
                   activeCriticalCount={activeCriticalCount}
-                  isLiveStream={isLiveStream}
+                  isDemoPlayback={isDemoPlayback}
+                  isVerifiedHost={profile.verifiedInventory}
                   onInspectAlerts={() => onNavigate('alerts-&-incidents')}
                 />
               </div>
               <span className="hidden 2xl:inline font-mono-data text-mono-data text-on-surface-variant whitespace-nowrap">
-                UP {profile.uptime}
+                {profile.verifiedInventory ? profile.uptime : 'UPTIME: UNAVAILABLE'}
               </span>
               <button
                 type="button"
-                onClick={onToggleLiveStream}
-                title={isLiveStream ? 'Pause simulated demonstration telemetry ticks' : 'Resume simulated demonstration telemetry ticks'}
+                onClick={onToggleDemoPlayback}
+                title={
+                  isDemoPlayback
+                    ? 'Pause simulated demonstration playback animation'
+                    : 'Resume simulated demonstration playback animation'
+                }
                 className={`px-space-sm py-space-xs rounded-lg font-badge-caps text-badge-caps uppercase cursor-pointer transition-colors whitespace-nowrap ${
-                  isLiveStream
-                    ? 'bg-surface-container-high text-primary hover:bg-surface-bright'
+                  isDemoPlayback
+                    ? 'bg-secondary-container/40 text-secondary border border-secondary/35 hover:bg-secondary-container/60'
                     : 'bg-tertiary-container text-on-tertiary-container'
                 }`}
               >
-                {isLiveStream ? 'DEMO TICK' : 'PAUSED'}
+                {isDemoPlayback ? 'DEMO PLAYBACK' : 'DEMO PAUSED'}
               </button>
               <button
                 type="button"
@@ -168,10 +176,10 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 className={`px-space-sm py-space-xs rounded-full font-badge-caps text-badge-caps uppercase cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap ${
                   activeCriticalCount > 0
                     ? 'bg-error-container text-on-error-container'
-                    : 'bg-surface-container-high text-primary'
+                    : 'bg-surface-container-high text-secondary'
                 }`}
               >
-                {activeCriticalCount} {activeCriticalCount === 1 ? 'ALERT' : 'ALERTS'}
+                {activeCriticalCount} DEMO {activeCriticalCount === 1 ? 'ALERT' : 'ALERTS'}
               </button>
 
               {/* Time Window Selector */}
@@ -217,9 +225,10 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                     </div>
                     <div className="font-mono-data text-mono-data text-on-surface-variant space-y-1">
                       <div>NODE: {profile.shortName}</div>
+                      <div>INVENTORY: {profile.verifiedInventory ? 'VERIFIED' : 'UNVERIFIED'}</div>
                       <div>WINDOW: {timeWindow} ROLLING</div>
                       <div>SOURCE: DEMO MOCK ADAPTER</div>
-                      <div>TICK: {isLiveStream ? 'SIMULATED 2s' : 'PAUSED'}</div>
+                      <div>PLAYBACK: {isDemoPlayback ? 'DEMO 2s' : 'PAUSED'}</div>
                     </div>
                     <button
                       type="button"

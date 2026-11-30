@@ -1,9 +1,10 @@
 import React, { useId } from 'react';
 
 interface SystemPulseWidgetProps {
-  healthScore: number;
+  healthScore: number | null;
   activeCriticalCount: number;
-  isLiveStream: boolean;
+  isDemoPlayback: boolean;
+  isVerifiedHost: boolean;
   onInspectAlerts: () => void;
 }
 
@@ -70,40 +71,56 @@ function getPulseProfile(activeCriticalCount: number): PulseProfile {
 export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
   healthScore,
   activeCriticalCount,
-  isLiveStream,
+  isDemoPlayback,
+  isVerifiedHost,
   onInspectAlerts,
 }) => {
   const gradId = useId().replace(/:/g, '');
   const pulse = getPulseProfile(activeCriticalCount);
   const pulseStyle = {
     '--pulse-duration': `${pulse.durationSec}s`,
-    animationPlayState: isLiveStream ? 'running' : 'paused',
+    animationPlayState: isDemoPlayback && isVerifiedHost ? 'running' : 'paused',
   } as React.CSSProperties;
+
+  const scoreDisplay = healthScore === null || !isVerifiedHost ? 'N/A' : String(healthScore);
+  const stateDisplay = !isVerifiedHost ? 'UNAVAILABLE' : `${pulse.stateLabel} · DEMO`;
 
   return (
     <div className="relative group/pulse shrink-0">
       <button
         type="button"
         onClick={onInspectAlerts}
-        aria-label={`System Pulse: ${pulse.stateLabel}, aggregate health ${healthScore} out of 100, ${activeCriticalCount} critical alerts`}
-        className={`flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface-container-lowest/95 border transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(195,245,255,0.06)] ${pulse.borderClass}`}
+        aria-label={`Demo System Pulse: ${stateDisplay}, demo score ${scoreDisplay}, ${activeCriticalCount} demo critical alerts`}
+        className={`flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface-container-lowest/95 border transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(195,245,255,0.06)] ${
+          isVerifiedHost ? pulse.borderClass : 'border-outline-variant/40 hover:border-outline-variant/75'
+        }`}
       >
         {/* Left status beacon + label */}
         <div className="flex flex-col items-start leading-none">
           <div className="flex items-center gap-1.5">
             <span className="relative flex h-2 w-2 shrink-0">
+              {isVerifiedHost && (
+                <span
+                  className={`animate-system-beacon absolute inline-flex h-full w-full rounded-full ${pulse.dotClass}`}
+                  style={pulseStyle}
+                />
+              )}
               <span
-                className={`animate-system-beacon absolute inline-flex h-full w-full rounded-full ${pulse.dotClass}`}
-                style={pulseStyle}
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  isVerifiedHost ? pulse.dotClass : 'bg-on-surface-variant'
+                }`}
               />
-              <span className={`relative inline-flex rounded-full h-2 w-2 ${pulse.dotClass}`} />
             </span>
             <span className="font-kpi-label text-[9px] tracking-[0.07em] uppercase text-on-surface-variant whitespace-nowrap">
-              PULSE
+              DEMO PULSE
             </span>
           </div>
-          <span className={`font-badge-caps text-[9px] uppercase mt-0.5 whitespace-nowrap ${pulse.textClass}`}>
-            {pulse.stateLabel}
+          <span
+            className={`font-badge-caps text-[9px] uppercase mt-0.5 whitespace-nowrap ${
+              isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'
+            }`}
+          >
+            {stateDisplay}
           </span>
         </div>
 
@@ -164,45 +181,57 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
           </svg>
         </div>
 
-        {/* Aggregate Health Score */}
+        {/* Aggregate Health Score (Demo-Derived) */}
         <div className="flex flex-col items-end leading-none pl-0.5 border-l border-outline-variant/25">
-          <span className={`font-mono-data text-[12px] font-bold tabular-nums ${pulse.textClass}`}>
-            {healthScore}
+          <span
+            className={`font-mono-data text-[12px] font-bold tabular-nums ${
+              isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'
+            }`}
+          >
+            {scoreDisplay}
           </span>
-          <span className="font-mono-data text-[8px] text-on-surface-variant tabular-nums">/100</span>
+          <span className="font-mono-data text-[8px] text-on-surface-variant tabular-nums">
+            {isVerifiedHost ? '/100' : 'UNVER'}
+          </span>
         </div>
       </button>
 
       {/* Hover Diagnostic Tooltip (drops below header so it never clips) */}
       <div
         role="tooltip"
-        className="pointer-events-none opacity-0 scale-95 group-hover/pulse:opacity-100 group-hover/pulse:scale-100 group-focus-within/pulse:opacity-100 group-focus-within/pulse:scale-100 transition-all duration-150 absolute top-full right-0 mt-1.5 z-50 w-56 rounded-lg bg-surface-container-lowest/98 backdrop-blur-xl border border-primary-container/35 shadow-[0_12px_28px_rgba(0,0,0,0.68)] p-2.5"
+        className="pointer-events-none opacity-0 scale-95 group-hover/pulse:opacity-100 group-hover/pulse:scale-100 group-focus-within/pulse:opacity-100 group-focus-within/pulse:scale-100 transition-all duration-150 absolute top-full right-0 mt-1.5 z-50 w-64 rounded-lg bg-surface-container-lowest/98 backdrop-blur-xl border border-primary-container/35 shadow-[0_12px_28px_rgba(0,0,0,0.68)] p-2.5"
       >
         <div className="flex items-center justify-between gap-2 pb-1 mb-1.5 border-b border-outline-variant/25">
-          <span className="font-kpi-label text-[9.5px] uppercase text-primary">System Pulse</span>
-          <span className={`font-badge-caps text-[9.5px] uppercase ${pulse.textClass}`}>
-            {pulse.stateLabel}
+          <span className="font-kpi-label text-[9.5px] uppercase text-primary">Demo System Pulse</span>
+          <span
+            className={`font-badge-caps text-[9.5px] uppercase ${
+              isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'
+            }`}
+          >
+            {stateDisplay}
           </span>
         </div>
         <div className="flex flex-col gap-1 font-mono-data text-[10px]">
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Aggregate Health</span>
-            <span className={`tabular-nums font-bold ${pulse.textClass}`}>{healthScore} / 100</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Critical Alerts</span>
-            <span className={`tabular-nums ${activeCriticalCount > 0 ? 'text-error font-bold' : 'text-primary'}`}>
-              {activeCriticalCount} ACTIVE
+            <span className="text-on-surface-variant">Demo Fixture Score</span>
+            <span className={`tabular-nums font-bold ${isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'}`}>
+              {isVerifiedHost ? `${scoreDisplay} / 100` : 'UNAVAILABLE'}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Pulse Cadence</span>
+            <span className="text-on-surface-variant">Demo Alerts</span>
+            <span className={`tabular-nums ${activeCriticalCount > 0 ? 'text-error font-bold' : 'text-primary'}`}>
+              {activeCriticalCount} SIMULATED
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-on-surface-variant">Playback Cadence</span>
             <span className="text-on-surface tabular-nums">
-              {isLiveStream ? pulse.cadenceLabel : 'PAUSED'}
+              {!isVerifiedHost ? 'UNAVAILABLE' : isDemoPlayback ? pulse.cadenceLabel : 'PAUSED'}
             </span>
           </div>
           <div className="pt-1 mt-0.5 border-t border-outline-variant/15 text-[9px] text-on-surface-variant">
-            0 alerts = Cyan · 1 = Amber · 2+ = Red · Click to inspect
+            Derived from static demo fixtures — not measured hardware health.
           </div>
         </div>
       </div>

@@ -33,8 +33,8 @@ interface MasterCommandCentreViewProps {
   onNavigate: (id: NavSectionId) => void;
 }
 
-// 13 physical cores: C0 through C12
-const BASE_CORES = [88, 74, 81, 52, 91, 44, 63, 49, 77, 18, 68, 39, 86];
+// 6 physical cores (C0–C5) / 12 logical processors on Intel Xeon E5-1650 v4
+const BASE_CORES = [48, 39, 44, 36, 52, 34];
 
 const ANOMALY_TIMELINE_SLOTS = [
   { id: 't00', label: '00h', sigma: 0.4, event: 'Baseline nominal' },
@@ -68,47 +68,51 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const [forecastModalOpen, setForecastModalOpen] = useState(false);
 
   const profile = MACHINE_PROFILES[machine];
+  const isVerified = profile.verifiedInventory;
   const mult = TIME_WINDOW_MULTIPLIER[timeWindow];
-  const jitter = isLiveStream ? ((liveTick % 5) - 2) * 0.4 : 0;
+  const jitter = isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.4 : 0;
   const machineSeedOffset = machine === 'z440' ? 0 : 17;
 
-  // Derived simulated telemetry values (demonstration fixture data)
-  const cpuUtil = Math.min(99.5, Math.max(5, +(profile.cpuUtil * mult + jitter).toFixed(1)));
-  const cpuTemp = Math.max(32, Math.round(profile.cpuTemp * (0.94 + mult * 0.06) + jitter * 0.6));
-  const cpuPower = Math.max(18, Math.round(profile.cpuPower * mult + jitter * 1.8));
-  const cpuClock = +(profile.cpuClock * (0.98 + mult * 0.02)).toFixed(2);
+  // Derived simulated telemetry values (demonstration fixture data; null when host is unverified)
+  const cpuUtil = isVerified && profile.cpuUtil !== null ? Math.min(99.5, Math.max(5, +(profile.cpuUtil * mult + jitter).toFixed(1))) : 0;
+  const cpuTemp = isVerified && profile.cpuTemp !== null ? Math.max(32, Math.round(profile.cpuTemp * (0.94 + mult * 0.06) + jitter * 0.6)) : 0;
+  const cpuPower = isVerified && profile.cpuPower !== null ? Math.max(18, Math.round(profile.cpuPower * mult + jitter * 1.8)) : 0;
+  const cpuClock = isVerified && profile.cpuClock !== null ? +(profile.cpuClock * (0.98 + mult * 0.02)).toFixed(2) : 0;
 
-  const gpuLoad = Math.min(99, Math.max(8, Math.round(profile.gpuLoad * mult + jitter * 1.5)));
-  const gpuTemp = Math.max(34, Math.round(profile.gpuTemp * (0.95 + mult * 0.05) + jitter * 0.5));
-  const gpuPower = Math.max(14, Math.round(profile.gpuPower * mult + jitter * 3.2));
-  const vramPct = Math.round((profile.gpuVramUsed / profile.gpuVramTotal) * 100);
+  const gpuLoad = isVerified && profile.gpuLoad !== null ? Math.min(99, Math.max(4, Math.round(profile.gpuLoad * mult + jitter * 1.5))) : 0;
+  const gpuTemp = isVerified && profile.gpuTemp !== null ? Math.max(34, Math.round(profile.gpuTemp * (0.95 + mult * 0.05) + jitter * 0.5)) : 0;
+  const gpuPower = isVerified && profile.gpuPower !== null ? Math.max(10, Math.round(profile.gpuPower * mult + jitter * 2.0)) : 0;
+  const vramPct =
+    isVerified && profile.gpuVramUsed !== null && profile.gpuVramTotal
+      ? Math.round((profile.gpuVramUsed / profile.gpuVramTotal) * 100)
+      : 0;
 
-  const ramPct = Math.min(98, Math.max(12, +(profile.ramPct * (0.96 + mult * 0.04) + jitter * 0.25).toFixed(1)));
-  const storageRead = Math.max(120, Math.round(profile.storageReadMbps * mult + jitter * 18));
-  const storageWrite = Math.max(80, Math.round(profile.storageWriteMbps * mult + jitter * 10));
-  const storageLat = Math.max(0.12, +(profile.storageLatMs * (2 - mult) + Math.abs(jitter) * 0.02).toFixed(2));
+  const ramPct = isVerified && profile.ramPct !== null ? Math.min(98, Math.max(12, +(profile.ramPct * (0.96 + mult * 0.04) + jitter * 0.25).toFixed(1))) : 0;
+  const storageRead = isVerified && profile.storageReadMbps !== null ? Math.max(80, Math.round(profile.storageReadMbps * mult + jitter * 12)) : 0;
+  const storageWrite = isVerified && profile.storageWriteMbps !== null ? Math.max(40, Math.round(profile.storageWriteMbps * mult + jitter * 8)) : 0;
+  const storageLat = isVerified && profile.storageLatMs !== null ? Math.max(0.12, +(profile.storageLatMs * (2 - mult) + Math.abs(jitter) * 0.02).toFixed(2)) : 0;
 
-  const tokensPerSec = Math.max(8, +(profile.tokensPerSec * mult + jitter * 0.8).toFixed(1));
-  const promptEval = Math.max(60, Math.round(profile.promptEvalTps * mult + jitter * 4));
-  const ttftMs = Math.max(18, Math.round(profile.ttftMs * (2 - mult) - jitter * 1.5));
-  const e2eLatencyS = Math.max(0.25, +(profile.e2eLatencyS * (2 - mult) - jitter * 0.03).toFixed(2));
-  const kvCachePct = Math.min(96, Math.max(24, Math.round((machine === 'z440' ? 68 : 49) * mult + jitter)));
+  const tokensPerSec = isVerified && profile.tokensPerSec !== null ? Math.max(4, +(profile.tokensPerSec * mult + jitter * 0.5).toFixed(1)) : 0;
+  const promptEval = isVerified && profile.promptEvalTps !== null ? Math.max(30, Math.round(profile.promptEvalTps * mult + jitter * 3)) : 0;
+  const ttftMs = isVerified && profile.ttftMs !== null ? Math.max(18, Math.round(profile.ttftMs * (2 - mult) - jitter * 1.5)) : 0;
+  const e2eLatencyS = isVerified && profile.e2eLatencyS !== null ? Math.max(0.25, +(profile.e2eLatencyS * (2 - mult) - jitter * 0.03).toFixed(2)) : 0;
+  const kvCachePct = isVerified ? Math.min(96, Math.max(18, Math.round(38 * mult + jitter))) : 0;
 
-  const apiRps = Math.max(240, Math.round((machine === 'z440' ? 1275 : 842) * mult + jitter * 14));
-  const apiP95Ms = Math.max(6.2, +(24.8 * (2 - mult) + Math.abs(jitter) * 0.6).toFixed(1));
-  const apiErrPct = Math.max(0.02, +(0.18 * (2 - mult)).toFixed(2));
-  const activeStreams = Math.max(8, Math.round((machine === 'z440' ? 42 : 28) * mult));
+  const apiRps = isVerified ? Math.max(120, Math.round(420 * mult + jitter * 8)) : 0;
+  const apiP95Ms = isVerified ? Math.max(6.2, +(24.8 * (2 - mult) + Math.abs(jitter) * 0.6).toFixed(1)) : 0;
+  const apiErrPct = isVerified ? Math.max(0.02, +(0.12 * (2 - mult)).toFixed(2)) : 0;
+  const activeStreams = isVerified ? Math.max(2, Math.round(8 * mult)) : 0;
 
-  const activeWorkloads = Math.max(2, Math.round((machine === 'z440' ? 7 : 5) * mult));
-  const queueDepth = Math.max(1, Math.round((machine === 'z440' ? 4 : 2) * (2 - mult)));
-  const completionPct = Math.min(99.8, Math.max(82, +(94.2 + (mult - 1) * 18).toFixed(1)));
+  const activeWorkloads = isVerified ? Math.max(1, Math.round(4 * mult)) : 0;
+  const queueDepth = isVerified ? Math.max(0, Math.round(2 * (2 - mult))) : 0;
+  const completionPct = isVerified ? Math.min(99.8, Math.max(82, +(96.2 + (mult - 1) * 12).toFixed(1))) : 0;
 
-  const queryLatMs = Math.max(4.5, +(14.2 * (2 - mult) + jitter * 0.2).toFixed(1));
-  const recallAt10 = Math.min(0.99, Math.max(0.78, +(0.94 + (mult - 1) * 0.18).toFixed(2)));
+  const queryLatMs = isVerified ? Math.max(4.5, +(14.2 * (2 - mult) + jitter * 0.2).toFixed(1)) : 0;
+  const recallAt10 = isVerified ? Math.min(0.99, Math.max(0.78, +(0.96 + (mult - 1) * 0.1).toFixed(2))) : 0;
 
-  const netRx = Math.max(12, Math.round(profile.netRxMbps * mult + jitter * 6));
-  const netTx = Math.max(4, Math.round(profile.netTxMbps * mult + jitter * 2));
-  const pagefilePct = machine === 'z440' ? 18 : 11;
+  const netRx = isVerified && profile.netRxMbps !== null ? Math.max(8, Math.round(profile.netRxMbps * mult + jitter * 4)) : 0;
+  const netTx = isVerified && profile.netTxMbps !== null ? Math.max(4, Math.round(profile.netTxMbps * mult + jitter * 2)) : 0;
+  const pagefilePct = isVerified ? 14 : 0;
 
   // Window-over-window trends & sparklines
   const cpuUtilTrend = computeMetricTrend({ current: cpuUtil, timeWindow, liveTick, isLiveStream, seed: 2 + machineSeedOffset, baseBias: 0.028, volatility: 0.075 });
@@ -137,93 +141,97 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const netRxTrend = computeMetricTrend({ current: netRx, timeWindow, liveTick, isLiveStream, seed: 30 + machineSeedOffset, baseBias: 0.052, volatility: 0.12 });
   const netTxTrend = computeMetricTrend({ current: netTx, timeWindow, liveTick, isLiveStream, seed: 32 + machineSeedOffset, baseBias: 0.03, volatility: 0.09 });
 
-  // Category 03: 13-Core Heatmap C0..C12
-  const coreHeatmapCells: HeatmapCellItem[] = BASE_CORES.map((base, idx) => {
-    const val = Math.min(99, Math.max(8, Math.round(base * (machine === 'z440' ? 1 : 0.72) * mult + ((liveTick + idx) % 3 - 1) * 2)));
-    const coreClk = +(cpuClock - (idx % 3) * 0.05 + (val > 80 ? 0.08 : -0.04)).toFixed(2);
-    const coreTmp = Math.round(cpuTemp - 4 + (val / 100) * 9);
-    const status: HeatmapCellItem['status'] = val >= 88 ? 'crit' : val >= 74 ? 'warn' : 'ok';
-    return {
-      id: `core-c${idx}`,
-      label: `C${idx}`,
-      valueText: `${val}%`,
-      intensity: val,
-      status,
-      tooltipRows: [
-        { label: 'Core Utilization', value: `${val}%`, tone: val >= 88 ? 'error' : 'primary' },
-        { label: 'Clock Freq', value: `${coreClk} GHz`, tone: 'muted' },
-        { label: 'Die Thermal', value: `${coreTmp}°C`, tone: coreTmp >= 75 ? 'error' : 'tertiary' },
-        { label: 'SMT Threads', value: `T${idx * 2} / T${idx * 2 + 1}`, tone: 'muted' },
-      ],
-    };
-  });
+  // Category 03: 6-Core Heatmap C0..C5 (6C/12T Xeon E5-1650 v4; UNAVAILABLE on unverified host)
+  const coreHeatmapCells: HeatmapCellItem[] = isVerified
+    ? BASE_CORES.map((base, idx) => {
+        const val = Math.min(99, Math.max(8, Math.round(base * mult + ((liveTick + idx) % 3 - 1) * 2)));
+        const coreClk = +(cpuClock - (idx % 3) * 0.05 + (val > 80 ? 0.08 : -0.04)).toFixed(2);
+        const coreTmp = Math.round(cpuTemp - 4 + (val / 100) * 9);
+        const status: HeatmapCellItem['status'] = val >= 88 ? 'crit' : val >= 74 ? 'warn' : 'ok';
+        return {
+          id: `core-c${idx}`,
+          label: `C${idx}`,
+          valueText: `${val}%`,
+          intensity: val,
+          status,
+          tooltipRows: [
+            { label: 'Core Utilization (Demo)', value: `${val}%`, tone: val >= 88 ? 'error' : 'primary' },
+            { label: 'Clock Freq', value: `${coreClk} GHz`, tone: 'muted' },
+            { label: 'Die Thermal', value: `${coreTmp}°C`, tone: coreTmp >= 75 ? 'error' : 'tertiary' },
+            { label: 'SMT Threads', value: `T${idx * 2} / T${idx * 2 + 1}`, tone: 'muted' },
+          ],
+        };
+      })
+    : [
+        {
+          id: 'core-unavail',
+          label: 'CORES',
+          valueText: 'UNAVAIL',
+          intensity: 0,
+          status: 'ok',
+          tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }],
+        },
+      ];
 
-  // Category 05: ECC DIMM Slot Heatmap B0..B3
-  const eccSlotCells: HeatmapCellItem[] = [
-    { id: 'dimm-b0', label: 'B0', valueText: '32G', intensity: 68, status: 'ok', tooltipRows: [{ label: 'Rank', value: 'DDR4-2400 ECC', tone: 'primary' }, { label: 'Temp', value: '39.4°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0', tone: 'primary' }] },
-    { id: 'dimm-b1', label: 'B1', valueText: '32G', intensity: 72, status: 'ok', tooltipRows: [{ label: 'Rank', value: 'DDR4-2400 ECC', tone: 'primary' }, { label: 'Temp', value: '40.1°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0', tone: 'primary' }] },
-    { id: 'dimm-b2', label: 'B2', valueText: '32G', intensity: 64, status: 'ok', tooltipRows: [{ label: 'Rank', value: 'DDR4-2400 ECC', tone: 'primary' }, { label: 'Temp', value: '39.8°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0', tone: 'primary' }] },
-    { id: 'dimm-b3', label: 'B3', valueText: '32G', intensity: 70, status: 'ok', tooltipRows: [{ label: 'Rank', value: 'DDR4-2400 ECC', tone: 'primary' }, { label: 'Temp', value: '39.9°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0', tone: 'primary' }] },
-  ];
+  // Category 05: ECC DIMM Slot Heatmap B0..B3 (32GB = 4 x 8GB ECC DDR4-2133)
+  const eccSlotCells: HeatmapCellItem[] = isVerified
+    ? [
+        { id: 'dimm-b0', label: 'B0', valueText: '8G', intensity: 54, status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Temp', value: '38.4°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0 (Demo)', tone: 'primary' }] },
+        { id: 'dimm-b1', label: 'B1', valueText: '8G', intensity: 56, status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Temp', value: '39.0°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0 (Demo)', tone: 'primary' }] },
+        { id: 'dimm-b2', label: 'B2', valueText: '8G', intensity: 52, status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Temp', value: '38.2°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0 (Demo)', tone: 'primary' }] },
+        { id: 'dimm-b3', label: 'B3', valueText: '8G', intensity: 55, status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Temp', value: '38.8°C', tone: 'muted' }, { label: 'ECC SBE/MBE', value: '0 / 0 (Demo)', tone: 'primary' }] },
+      ]
+    : [
+        { id: 'dimm-unavail', label: 'RAM', valueText: 'UNAVAIL', intensity: 0, status: 'ok', tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }] },
+      ];
 
-  // Category 06: 4-Drive SMART & Thermal Heatmap
-  const driveCells: HeatmapCellItem[] = [
-    {
-      id: 'nvme0',
-      label: 'nvme0',
-      valueText: `${Math.round(58 + jitter * 0.5)}°C`,
-      intensity: 86,
-      status: 'warn',
-      tooltipRows: [
-        { label: 'Model', value: '980 PRO 2TB', tone: 'muted' },
-        { label: 'Wear / SMART', value: '4% · WARN', tone: 'tertiary' },
-        { label: 'Queue / IOPS', value: 'QD32 · 142K', tone: 'primary' },
-      ],
-    },
-    {
-      id: 'nvme1',
-      label: 'nvme1',
-      valueText: '44°C',
-      intensity: 52,
-      status: 'ok',
-      tooltipRows: [
-        { label: 'Model', value: 'SN850X 2TB', tone: 'muted' },
-        { label: 'Wear / SMART', value: '2% · PASS', tone: 'primary' },
-        { label: 'Queue / IOPS', value: 'QD16 · 88K', tone: 'primary' },
-      ],
-    },
-    {
-      id: 'sda',
-      label: 'sda',
-      valueText: '38°C',
-      intensity: 34,
-      status: 'ok',
-      tooltipRows: [
-        { label: 'Model', value: '870 EVO 4TB', tone: 'muted' },
-        { label: 'Wear / SMART', value: '6% · PASS', tone: 'primary' },
-        { label: 'Role', value: 'Model Archive', tone: 'muted' },
-      ],
-    },
-    {
-      id: 'sdb',
-      label: 'sdb',
-      valueText: '36°C',
-      intensity: 26,
-      status: 'ok',
-      tooltipRows: [
-        { label: 'Model', value: 'Exos X16 8TB', tone: 'muted' },
-        { label: 'SMART Status', value: '0 Realloc · PASS', tone: 'primary' },
-        { label: 'Role', value: 'Cold Backup', tone: 'muted' },
-      ],
-    },
-  ];
+  // Category 06: Verified Z440 2-Drive Storage & SMART Heatmap
+  const driveCells: HeatmapCellItem[] = isVerified
+    ? [
+        {
+          id: 'disk-os',
+          label: 'C: 512G',
+          valueText: `${Math.round(44 + jitter * 0.5)}°C`,
+          intensity: 58,
+          status: 'ok',
+          tooltipRows: [
+            { label: 'Model', value: 'SanDisk 512GB OS', tone: 'muted' },
+            { label: 'Wear / SMART', value: '3% · DEMO PASS', tone: 'primary' },
+            { label: 'Role', value: 'Windows 11 Pro OS', tone: 'muted' },
+          ],
+        },
+        {
+          id: 'disk-backup',
+          label: 'D: 128G',
+          valueText: '36°C',
+          intensity: 34,
+          status: 'ok',
+          tooltipRows: [
+            { label: 'Model', value: 'Kingston 128GB Backup', tone: 'muted' },
+            { label: 'Wear / SMART', value: '2% · DEMO PASS', tone: 'primary' },
+            { label: 'Role', value: 'Backup Volume', tone: 'muted' },
+          ],
+        },
+      ]
+    : [
+        {
+          id: 'disk-unavail',
+          label: 'DISK',
+          valueText: 'UNAVAIL',
+          intensity: 0,
+          status: 'ok',
+          tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }],
+        },
+      ];
 
-  // Category 07: AI Runtime Matrix
-  const aiRuntimes = [
-    { name: 'OLLAMA', model: profile.activeModel.split(':')[0], tps: `${tokensPerSec} t/s`, queue: `${profile.concurrentReq} req`, quant: 'Q4_K_M', state: 'ACTIVE' as const },
-    { name: 'vLLM', model: 'qwen2.5-32b', tps: `${+(tokensPerSec * 1.18).toFixed(1)} t/s`, queue: '2 req', quant: 'AWQ-4b', state: 'ACTIVE' as const },
-    { name: 'LLAMA.CPP', model: 'bge-m3-embed', tps: `${promptEval} t/s`, queue: '1 req', quant: 'FP16', state: 'IDLE' as const },
-  ];
+  // Category 07: AI Runtime Matrix (Demo Fixtures)
+  const aiRuntimes = isVerified
+    ? [
+        { name: 'LLAMA.CPP', model: 'minicpm-v4.6', tps: `${tokensPerSec} t/s`, queue: `${profile.concurrentReq} req`, quant: 'AVX2 4T', state: 'ACTIVE' as const },
+        { name: 'INFER-API', model: ':8099 lifecycle', tps: `${promptEval} t/s`, queue: '1 req', quant: 'CPU', state: 'ACTIVE' as const },
+        { name: 'EMBED', model: 'nomic-embed', tps: '0 t/s', queue: '0 req', quant: 'STOPPED', state: 'IDLE' as const },
+      ]
+    : [{ name: 'UNAVAIL', model: 'UNVERIFIED HOST', tps: 'UNAVAIL', queue: '—', quant: '—', state: 'IDLE' as const }];
 
   // Category 08: API Gateway Routes
   const apiRoutes = [
@@ -252,73 +260,86 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     { id: 'mem-b5', label: 'B5', valueText: 'STALE', intensity: 95, status: 'crit', tooltipRows: [{ label: 'Tier', value: 'L5 Cold Sync', tone: 'error' }, { label: 'Drift', value: '18m behind', tone: 'error' }, { label: 'Vectors', value: '362K', tone: 'muted' }] },
   ];
 
-  // Category 13: Services & Containers
-  const servicesList = [
-    { name: 'vLLM-Svc', kind: 'CTR', cpu: '18.4%', mem: '14.2G', state: 'UP' as const },
-    { name: 'ollama-worker', kind: 'SVC', cpu: '12.1%', mem: '9.8G', state: 'UP' as const },
-    { name: 'prometheus', kind: 'CTR', cpu: '2.4%', mem: '1.9G', state: 'UP' as const },
-    { name: 'NVDisplay', kind: 'SYS', cpu: '4.8%', mem: '0.6G', state: 'DEG' as const },
-  ];
+  // Category 13: Services & Containers (Demo Fixtures)
+  const servicesList = isVerified
+    ? [
+        { name: 'llama-server', kind: 'AI', cpu: '24.2%', mem: '1.8G', state: 'UP' as const },
+        { name: 'z440-monitor', kind: 'SVC', cpu: '1.4%', mem: '0.2G', state: 'UP' as const },
+        { name: 'lan-gateway', kind: 'SVC', cpu: '0.8%', mem: '0.1G', state: 'UP' as const },
+        { name: 'infer-api', kind: 'API', cpu: '1.1%', mem: '0.3G', state: 'UP' as const },
+      ]
+    : [{ name: 'UNAVAILABLE', kind: '—', cpu: '—', mem: '—', state: 'DEG' as const }];
 
-  // Category 14: 7D Sigma Drift Baselines
+  // Category 14: 7D Sigma Drift Baselines (Demo Fixtures)
   const sigmaDrifts = [
-    { label: 'CPU', sigma: '+1.8σ', pct: 62, tone: 'cyan' as const },
-    { label: 'VRAM', sigma: '+2.4σ', pct: 80, tone: 'violet' as const },
-    { label: 'RAM', sigma: '+0.6σ', pct: 28, tone: 'blue' as const },
-    { label: 'NVMe', sigma: '+2.9σ', pct: 92, tone: 'auto' as const },
+    { label: 'CPU', sigma: isVerified ? '+1.1σ' : 'UNAVAIL', pct: isVerified ? 48 : 0, tone: 'cyan' as const },
+    { label: 'VRAM', sigma: isVerified ? '+0.8σ' : 'UNAVAIL', pct: isVerified ? 35 : 0, tone: 'violet' as const },
+    { label: 'RAM', sigma: isVerified ? '+0.6σ' : 'UNAVAIL', pct: isVerified ? 28 : 0, tone: 'blue' as const },
+    { label: 'DISK', sigma: isVerified ? '+1.4σ' : 'UNAVAIL', pct: isVerified ? 56 : 0, tone: 'auto' as const },
   ];
 
-  // Category 15: Correlation Pearson r Matrix
-  const correlationCells: HeatmapCellItem[] = [
-    {
-      id: 'corr-vram-ttft',
-      label: 'VRAM↔TTFT',
-      valueText: '+0.94',
-      intensity: 94,
-      status: 'crit',
-      tooltipRows: [
-        { label: 'Pearson r', value: '+0.94 (Strong)', tone: 'error' },
-        { label: 'Causal Chain', value: 'VRAM > 80% → KV Evict', tone: 'tertiary' },
-        { label: 'Impact', value: '+42ms TTFT spike', tone: 'error' },
-      ],
-    },
-    {
-      id: 'corr-temp-clk',
-      label: 'TMP↔CLK',
-      valueText: '-0.87',
-      intensity: 87,
-      status: 'warn',
-      tooltipRows: [
-        { label: 'Pearson r', value: '-0.87 (Inverse)', tone: 'tertiary' },
-        { label: 'Causal Chain', value: 'GPU > 76°C → Boost Step', tone: 'muted' },
-        { label: 'Impact', value: '-95 MHz sustained', tone: 'tertiary' },
-      ],
-    },
-    {
-      id: 'corr-nvme-lat',
-      label: 'NVMe↔LAT',
-      valueText: '+0.84',
-      intensity: 84,
-      status: 'warn',
-      tooltipRows: [
-        { label: 'Pearson r', value: '+0.84 (Strong)', tone: 'tertiary' },
-        { label: 'Causal Chain', value: 'nvme0 58°C → QD32 wait', tone: 'muted' },
-        { label: 'Impact', value: 'B4/B5 sync lag', tone: 'tertiary' },
-      ],
-    },
-    {
-      id: 'corr-vram-pcie',
-      label: 'VRAM↔PCIe',
-      valueText: '+0.72',
-      intensity: 72,
-      status: 'ok',
-      tooltipRows: [
-        { label: 'Pearson r', value: '+0.72 (Mod)', tone: 'primary' },
-        { label: 'Causal Chain', value: 'Tensor offload transfers', tone: 'muted' },
-        { label: 'Bandwidth', value: '11.4 GB/s PCIe 3.0', tone: 'primary' },
-      ],
-    },
-  ];
+  // Category 15: Correlation Pearson r Matrix (Demo Examples)
+  const correlationCells: HeatmapCellItem[] = isVerified
+    ? [
+        {
+          id: 'corr-cpu-ttft',
+          label: 'CPU↔TTFT',
+          valueText: '+0.88',
+          intensity: 88,
+          status: 'warn',
+          tooltipRows: [
+            { label: 'Demo Pearson r', value: '+0.88 (Simulated)', tone: 'tertiary' },
+            { label: 'Causal Chain', value: '4T AVX2 saturation → TTFT', tone: 'tertiary' },
+            { label: 'Scope', value: 'Static demo fixture', tone: 'muted' },
+          ],
+        },
+        {
+          id: 'corr-ram-page',
+          label: 'RAM↔PGFLT',
+          valueText: '+0.71',
+          intensity: 71,
+          status: 'ok',
+          tooltipRows: [
+            { label: 'Demo Pearson r', value: '+0.71 (Simulated)', tone: 'primary' },
+            { label: 'Causal Chain', value: 'Index warmup → soft faults', tone: 'muted' },
+            { label: 'Scope', value: 'Static demo fixture', tone: 'muted' },
+          ],
+        },
+        {
+          id: 'corr-disk-lat',
+          label: 'DISK↔LAT',
+          valueText: '+0.76',
+          intensity: 76,
+          status: 'warn',
+          tooltipRows: [
+            { label: 'Demo Pearson r', value: '+0.76 (Simulated)', tone: 'tertiary' },
+            { label: 'Causal Chain', value: 'SanDisk C: write queue → lat', tone: 'muted' },
+            { label: 'Scope', value: 'Static demo fixture', tone: 'muted' },
+          ],
+        },
+        {
+          id: 'corr-vram-ui',
+          label: 'VRAM↔UI',
+          valueText: '+0.64',
+          intensity: 64,
+          status: 'ok',
+          tooltipRows: [
+            { label: 'Demo Pearson r', value: '+0.64 (Simulated)', tone: 'primary' },
+            { label: 'Causal Chain', value: 'Quadro P400 2GB display load', tone: 'muted' },
+            { label: 'Scope', value: 'Static demo fixture', tone: 'muted' },
+          ],
+        },
+      ]
+    : [
+        {
+          id: 'corr-unavail',
+          label: 'CORR',
+          valueText: 'UNAVAIL',
+          intensity: 0,
+          status: 'ok',
+          tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }],
+        },
+      ];
 
   const prioritizedIncidents = [...incidents]
     .sort((a, b) => {
@@ -329,21 +350,23 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     .slice(0, 3);
 
   return (
-    <div className="w-full max-w-[1920px] mx-auto flex flex-col gap-2.5 pb-3">
-      {/* Unboxed Micro Provenance & Context Strip (~26px) */}
+    <div className="w-full max-w-[1920px] mx-auto flex flex-col gap-2 pb-2">
+      {/* Unboxed Micro Provenance & Context Strip (~24px) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-data text-[10.5px] text-on-surface-variant">
-          <span className="inline-flex items-center gap-1.5 text-tertiary-container font-bold uppercase">
-            <span className="w-1.5 h-1.5 rounded-full bg-tertiary-container" />
-            DEMO DATA · SIMULATED PROTOTYPE
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-data text-[10px] text-on-surface-variant">
+          <span className="inline-flex items-center gap-1.5 text-secondary font-bold uppercase">
+            <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+            {isVerified ? 'SIMULATED · DEMO FIXTURES' : 'UNAVAILABLE · UNVERIFIED HOST'}
           </span>
           <span className="text-outline-variant" aria-hidden="true">·</span>
           <span className="uppercase">15 MONITORING CATEGORIES</span>
           <span className="text-outline-variant hidden sm:inline" aria-hidden="true">·</span>
-          <span className="hidden sm:inline uppercase">13-COL C0–C12 GRID</span>
+          <span className="hidden sm:inline uppercase">
+            {isVerified ? `${profile.cpuTopology} · ${profile.ramTotalGb}GB ECC · ${profile.gpuModel}` : 'INVENTORY UNVERIFIED'}
+          </span>
           <span className="text-outline-variant hidden md:inline" aria-hidden="true">·</span>
           <span className="hidden md:inline text-primary">
-            DELTA VS PREV {timeWindow.toUpperCase()}
+            WINDOW {timeWindow.toUpperCase()}
           </span>
           <span className="text-outline-variant hidden xl:inline" aria-hidden="true">·</span>
           <span className="hidden xl:inline text-on-surface-variant/80">
@@ -464,9 +487,9 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                 hoverDetail={{
                   title: 'CPU Power Envelope',
                   rows: [
-                    { label: 'TDP Limit', value: `${profile.cpuTdp}W`, tone: 'muted' },
-                    { label: 'VCORE Rail', value: '1.184V', tone: 'primary' },
-                    { label: 'Power Share', value: `${Math.round((cpuPower / profile.cpuTdp) * 100)}%`, tone: 'tertiary' },
+                    { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
+                    { label: 'VCORE Rail', value: isVerified ? '1.184V' : 'UNAVAILABLE', tone: 'primary' },
+                    { label: 'Power Share', value: profile.cpuTdp ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'UNAVAILABLE', tone: 'tertiary' },
                   ],
                 }}
               />
@@ -495,13 +518,21 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               />
             </div>
 
-            {/* 13-Core Heatmap C0..C12 */}
+            {/* 6-Core Heatmap C0..C5 (6C/12T) */}
             <div className="bg-surface-container-lowest/85 rounded-lg px-2 py-1.5 border border-outline-variant/15">
               <div className="flex items-center justify-between mb-1 font-mono-data text-[8.5px] text-on-surface-variant">
-                <span className="uppercase">PER-CORE LOAD MATRIX (C0–C12)</span>
-                <span className="text-primary tabular-nums">13 PHYSICAL CORES</span>
+                <span className="uppercase">
+                  {isVerified ? 'PER-CORE LOAD MATRIX (C0–C5)' : 'PER-CORE LOAD MATRIX'}
+                </span>
+                <span className="text-primary tabular-nums">
+                  {isVerified ? `${profile.physicalCores}C / ${profile.logicalProcessors}T` : 'UNAVAILABLE'}
+                </span>
               </div>
-              <MiniHeatmap cells={coreHeatmapCells} columnsClass="grid-cols-13" compactBars />
+              <MiniHeatmap
+                cells={coreHeatmapCells}
+                columnsClass={isVerified ? 'grid-cols-6' : 'grid-cols-1'}
+                compactBars
+              />
             </div>
           </CockpitPanel>
 
@@ -520,18 +551,18 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                 title={`${profile.gpuModel} Compute`}
                 align="left"
                 rows={[
-                  { label: 'CUDA Compute', value: `${profile.gpuComputeLoad}%`, tone: 'primary' },
-                  { label: 'Mem Controller', value: `${profile.gpuMemCtrlLoad}%`, tone: 'tertiary' },
-                  { label: 'PCIe Link', value: 'Gen3 x16', tone: 'muted' },
-                  { label: 'Driver State', value: 'P0 Active', tone: 'primary' },
+                  { label: 'CUDA Compute', value: isVerified ? `${profile.gpuComputeLoad}%` : 'UNAVAILABLE', tone: 'primary' },
+                  { label: 'Mem Controller', value: isVerified ? `${profile.gpuMemCtrlLoad}%` : 'UNAVAILABLE', tone: 'tertiary' },
+                  { label: 'PCIe Link', value: isVerified ? 'Gen3 x16' : 'UNAVAILABLE', tone: 'muted' },
+                  { label: 'State', value: isVerified ? 'SIMULATED' : 'UNAVAILABLE', tone: 'primary' },
                 ]}
               >
                 <CircularGauge
                   value={gpuLoad}
                   label="GPU"
-                  size={54}
+                  size={52}
                   strokeColor="#e4c4ff"
-                  valueText={`${gpuLoad}%`}
+                  valueText={isVerified ? `${gpuLoad}%` : 'N/A'}
                 />
               </HoverDetailPanel>
 
@@ -540,51 +571,63 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   percent={vramPct}
                   segments={14}
                   label="VRAM ALLOC"
-                  rightText={`${profile.gpuVramUsed.toFixed(1)}/${profile.gpuVramTotal.toFixed(0)}G (${vramPct}%)`}
+                  rightText={
+                    isVerified && profile.gpuVramUsed !== null && profile.gpuVramTotal !== null
+                      ? `${profile.gpuVramUsed.toFixed(1)}/${profile.gpuVramTotal.toFixed(0)}G (${vramPct}%)`
+                      : 'UNAVAILABLE'
+                  }
                   tone="auto"
                 />
                 <div className="grid grid-cols-3 gap-1.5">
                   <MicroKpiCard
                     label="TEMP"
-                    value={gpuTemp}
-                    unit="°C"
+                    value={isVerified ? gpuTemp : 'N/A'}
+                    unit={isVerified ? '°C' : ''}
                     valueColor={gpuTemp >= 78 ? 'text-error' : 'text-on-surface'}
                     sparkData={gpuTempTrend.series}
                     sparkColor={getTrendPalette(gpuTempTrend.direction, 'lower-good').strokeColor}
-                    trend={{
-                      direction: gpuTempTrend.direction,
-                      polarity: 'lower-good',
-                      deltaText: formatSignedDelta(gpuTempTrend.deltaAbs, '°', 0),
-                      timeWindow,
-                      metricName: 'GPU Core Temp',
-                    }}
+                    trend={
+                      isVerified
+                        ? {
+                            direction: gpuTempTrend.direction,
+                            polarity: 'lower-good',
+                            deltaText: formatSignedDelta(gpuTempTrend.deltaAbs, '°', 0),
+                            timeWindow,
+                            metricName: 'GPU Core Temp (Demo)',
+                          }
+                        : undefined
+                    }
                   />
                   <MicroKpiCard
                     label="PWR"
-                    value={gpuPower}
-                    unit="W"
+                    value={isVerified ? gpuPower : 'N/A'}
+                    unit={isVerified ? 'W' : ''}
                     sparkData={gpuPowerTrend.series}
                     sparkColor={getTrendPalette(gpuPowerTrend.direction, 'lower-good').strokeColor}
-                    trend={{
-                      direction: gpuPowerTrend.direction,
-                      polarity: 'lower-good',
-                      deltaText: formatSignedDelta(gpuPowerTrend.deltaAbs, 'W', 0),
-                      timeWindow,
-                      metricName: 'GPU Board Power',
-                    }}
+                    trend={
+                      isVerified
+                        ? {
+                            direction: gpuPowerTrend.direction,
+                            polarity: 'lower-good',
+                            deltaText: formatSignedDelta(gpuPowerTrend.deltaAbs, 'W', 0),
+                            timeWindow,
+                            metricName: 'GPU Board Power (Demo)',
+                          }
+                        : undefined
+                    }
                   />
                   <MicroKpiCard
                     label="CUDA / MC"
-                    value={`${profile.gpuComputeLoad}`}
-                    unit="%"
+                    value={isVerified && profile.gpuComputeLoad !== null ? `${profile.gpuComputeLoad}` : 'N/A'}
+                    unit={isVerified ? '%' : ''}
                     valueColor="text-tertiary-container"
-                    sublabel={`MC ${profile.gpuMemCtrlLoad}% · P0`}
+                    sublabel={isVerified ? `MC ${profile.gpuMemCtrlLoad}% · DEMO` : 'UNAVAILABLE'}
                     hoverDetail={{
-                      title: 'Tensor & Memory Bus',
+                      title: 'Compute & Memory Bus',
                       rows: [
-                        { label: 'Tensor Cores', value: `${profile.gpuComputeLoad}%`, tone: 'tertiary' },
-                        { label: 'Memory Ctrl', value: `${profile.gpuMemCtrlLoad}%`, tone: 'primary' },
-                        { label: 'Blower RPM', value: '2,140 RPM', tone: 'muted' },
+                        { label: 'CUDA Cores', value: isVerified ? `${profile.gpuComputeLoad}%` : 'UNAVAILABLE', tone: 'tertiary' },
+                        { label: 'Memory Ctrl', value: isVerified ? `${profile.gpuMemCtrlLoad}%` : 'UNAVAILABLE', tone: 'primary' },
+                        { label: 'Fan RPM', value: isVerified ? '1,680 RPM (Demo)' : 'UNAVAILABLE', tone: 'muted' },
                       ],
                     }}
                   />
@@ -613,29 +656,29 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   label="RAM"
                   size={48}
                   strokeColor="#adc6ff"
-                  valueText={`${Math.round(ramPct)}%`}
+                  valueText={isVerified ? `${Math.round(ramPct)}%` : 'N/A'}
                 />
                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                   <SegmentedStatusBar
                     percent={ramPct}
                     segments={10}
                     label="ALLOC"
-                    rightText={`${profile.ramUsedGb}/${profile.ramTotalGb}G`}
+                    rightText={isVerified ? `${profile.ramUsedGb}/${profile.ramTotalGb}G` : 'UNAVAILABLE'}
                     tone="blue"
                   />
                   <span className="font-mono-data text-[9px] text-primary truncate">
-                    FREE {profile.ramFreeGb}G · 0 SBE/MBE
+                    {isVerified ? `FREE ${profile.ramFreeGb}G · 0 SBE/MBE` : 'UNAVAILABLE (UNVERIFIED)'}
                   </span>
                 </div>
               </div>
-              <MiniHeatmap cells={eccSlotCells} columnsClass="grid-cols-4" />
+              <MiniHeatmap cells={eccSlotCells} columnsClass={isVerified ? 'grid-cols-4' : 'grid-cols-1'} />
             </CockpitPanel>
 
             {/* Category 06: Storage & SMART */}
             <CockpitPanel
               id="section-storage"
               code="06"
-              title="Storage & SMART"
+              title="Storage"
               icon="hard_drive"
               accent="cyan"
               onDrillDown={() => onNavigate('storage-&-disk')}
@@ -644,28 +687,32 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               <div className="grid grid-cols-2 gap-1.5">
                 <MicroKpiCard
                   label="R/W MB/S"
-                  value={`${(storageRead / 1000).toFixed(1)}k`}
+                  value={isVerified ? `${storageRead}` : 'N/A'}
                   valueColor="text-primary"
-                  sublabel={`W ${storageWrite} · ${profile.storagePct}%`}
+                  sublabel={isVerified ? `W ${storageWrite} · ${profile.storagePct}%` : 'UNAVAILABLE'}
                   sparkData={storageIoTrend.series}
                   sparkColor={getTrendPalette(storageIoTrend.direction, 'neutral').strokeColor}
                 />
                 <MicroKpiCard
                   label="IO LAT"
-                  value={storageLat}
-                  unit="ms"
+                  value={isVerified ? storageLat : 'N/A'}
+                  unit={isVerified ? 'ms' : ''}
                   sparkData={storageLatTrend.series}
                   sparkColor={getTrendPalette(storageLatTrend.direction, 'lower-good').strokeColor}
-                  trend={{
-                    direction: storageLatTrend.direction,
-                    polarity: 'lower-good',
-                    deltaText: formatSignedDelta(storageLatTrend.deltaAbs, 'ms', 2),
-                    timeWindow,
-                    metricName: 'NVMe Latency',
-                  }}
+                  trend={
+                    isVerified
+                      ? {
+                          direction: storageLatTrend.direction,
+                          polarity: 'lower-good',
+                          deltaText: formatSignedDelta(storageLatTrend.deltaAbs, 'ms', 2),
+                          timeWindow,
+                          metricName: 'Disk Latency (Demo)',
+                        }
+                      : undefined
+                  }
                 />
               </div>
-              <MiniHeatmap cells={driveCells} columnsClass="grid-cols-4" />
+              <MiniHeatmap cells={driveCells} columnsClass={isVerified ? 'grid-cols-2' : 'grid-cols-1'} />
             </CockpitPanel>
           </div>
 
@@ -676,23 +723,27 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             compact
             externalExpandOpen={forecastModalOpen}
             onExternalExpandChange={setForecastModalOpen}
-            telemetry={{
-              cpuUtil,
-              cpuTemp,
-              cpuPower,
-              gpuLoad,
-              gpuVramPct: vramPct,
-              gpuTemp,
-              gpuPower,
-              ramPct,
-              storagePct: profile.storagePct,
-              storageLatMs: storageLat,
-              tokensPerSec,
-              ttftMs,
-              queryLatMs,
-              netRxMbps: netRx,
-              activeCriticalCount,
-            }}
+            telemetry={
+              isVerified
+                ? {
+                    cpuUtil,
+                    cpuTemp,
+                    cpuPower,
+                    gpuLoad,
+                    gpuVramPct: vramPct,
+                    gpuTemp,
+                    gpuPower,
+                    ramPct,
+                    storagePct: profile.storagePct ?? 0,
+                    storageLatMs: storageLat,
+                    tokensPerSec,
+                    ttftMs,
+                    queryLatMs,
+                    netRxMbps: netRx,
+                    activeCriticalCount,
+                  }
+                : null
+            }
             onNavigate={onNavigate}
           />
         </div>
@@ -1112,10 +1163,18 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           drillLabel="Apps"
         >
           <SegmentedStatusBar
-            percent={(profile.servicesUp / profile.servicesTotal) * 100}
+            percent={
+              profile.servicesUp !== null && profile.servicesTotal
+                ? (profile.servicesUp / profile.servicesTotal) * 100
+                : 0
+            }
             segments={14}
             label="SERVICES ONLINE"
-            rightText={`${profile.servicesUp}/${profile.servicesTotal} UP`}
+            rightText={
+              profile.servicesUp !== null && profile.servicesTotal !== null
+                ? `${profile.servicesUp}/${profile.servicesTotal} UP`
+                : 'UNAVAILABLE'
+            }
             tone="cyan"
           />
 

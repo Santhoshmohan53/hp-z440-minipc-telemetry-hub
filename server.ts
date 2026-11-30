@@ -136,12 +136,16 @@ async function startServer() {
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets.',
+        error:
+          'Optional Gemini forecasting is not configured (GEMINI_API_KEY missing). Core telemetry UI runs without an API key.',
       });
       return;
     }
 
-    const machineName = machine === 'z440' ? 'HP Z440 Workstation (Xeon E5-2690 v4 + RTX 3090 24GB)' : 'MiniPC Hub (Ryzen 9 7940HS + Radeon 780M 8GB)';
+    const machineName =
+      machine === 'z440'
+        ? 'HP Z440 Workstation (Intel Xeon E5-1650 v4 6C/12T + NVIDIA Quadro P400 2GB + 32GB ECC DDR4-2133, Windows 11 Pro)'
+        : 'MiniPC Hub (UNVERIFIED HARDWARE)';
 
     const prompt = [
       `Analyze the live & historical telemetry snapshot for ${machineName} over the recent ${timeWindow} window and forecast potential resource bottlenecks over the next +${horizon}.`,

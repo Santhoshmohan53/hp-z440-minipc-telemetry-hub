@@ -68,7 +68,7 @@ const ANOMALY_EVENTS = [
     metric: 'GPU VRAM',
     deviation: '+2.84σ',
     devClass: 'bg-error-container text-on-error-container',
-    freshness: 'LIVE',
+    freshness: 'SIMULATED',
     freshnessKey: 'live' as const,
     freshClass: 'bg-primary-container text-on-primary-container',
     severity: 'critical' as const,
@@ -139,11 +139,11 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low rounded-xl p-space-lg shadow-md">
         <div className="flex flex-col gap-space-xs min-w-0">
           <div className="flex items-center gap-space-sm">
-            <span className="font-badge-caps text-badge-caps uppercase text-primary-container">
+            <h1 className="font-panel-heading text-panel-heading uppercase text-primary-container">
               SECTOR 10 // BASELINES &amp; HISTORY
-            </span>
-            <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+            </h1>
+            <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
+              SIMULATED
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
               CALCULATED 7D
@@ -362,7 +362,7 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
               <div className="flex items-center gap-space-md">
                 <div className="flex items-center gap-space-xs">
                   <span className="w-3 h-0.5 bg-primary-container inline-block" />
-                  <span className="font-badge-caps text-badge-caps text-primary-container">CURRENT (LIVE)</span>
+                  <span className="font-badge-caps text-badge-caps text-primary-container">CURRENT (SIMULATED)</span>
                 </div>
                 <div className="flex items-center gap-space-xs">
                   <span className="w-3 h-0.5 bg-tertiary-container inline-block" />
