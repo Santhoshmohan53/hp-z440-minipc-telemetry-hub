@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><title>Z440 Unified Telemetry Command Centre</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-primary-container":"#00626e","error-container":"#93000a","surface-container-low":"#151b2b","on-tertiary-container":"#7e22cc","outline":"#849396","on-secondary-fixed":"#001a42","secondary-container":"#0566d9","on-secondary-container":"#e6ecff","on-primary-fixed-variant":"#004f58","on-surface":"#dce2f8","primary-fixed":"#9cf0ff","on-surface-variant":"#bac9cc","surface-container-high":"#232a3a","on-primary-fixed":"#001f24","surface-bright":"#32394a","surface-dim":"#0c1322","surface-tint":"#00daf3","secondary":"#adc6ff","secondary-fixed-dim":"#adc6ff","on-error-container":"#ffdad6","tertiary-fixed-dim":"#ddb7ff","on-tertiary":"#490080","on-secondary-fixed-variant":"#004395","error":"#ffb4ab","inverse-on-surface":"#293041","on-background":"#dce2f8","tertiary":"#f7e7ff","primary":"#c3f5ff","surface-container-lowest":"#070e1d","secondary-fixed":"#d8e2ff","on-secondary":"#002e6a","outline-variant":"#3b494c","primary-fixed-dim":"#00daf3","inverse-primary":"#006875","background":"#0c1322","surface-variant":"#2e3545","surface-container":"#191f2f","surface":"#0c1322","on-tertiary-fixed-variant":"#6900b3","tertiary-container":"#e4c4ff","on-primary":"#00363d","inverse-surface":"#dce2f8","primary-container":"#00e5ff","on-error":"#690005","on-tertiary-fixed":"#2c0051","surface-container-highest":"#2e3545","tertiary-fixed":"#f0dbff"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-lg":"1rem","gutter":"0.875rem","space-xs":"0.25rem","space-md":"0.75rem","space-xl":"1.25rem","margin":"1.25rem","space-sm":"0.5rem"},"fontFamily":{"panel-heading":["Inter"],"body-base":["Inter"],"kpi-label":["Inter"],"badge-caps":["JetBrains Mono"],"button-label":["Inter"],"mono-data":["JetBrains Mono"],"kpi-value-hero":["Inter"],"topbar-brand":["Inter"],"kpi-value":["JetBrains Mono"]},"fontSize":{"panel-heading":["13.5px",{"lineHeight":"18px","letterSpacing":"0.04em","fontWeight":"700"}],"body-base":["13.5px",{"lineHeight":"19.5px","letterSpacing":"0","fontWeight":"400"}],"kpi-label":["10.5px",{"lineHeight":"14px","letterSpacing":"0.06em","fontWeight":"700"}],"badge-caps":["11px",{"lineHeight":"14px","letterSpacing":"0.04em","fontWeight":"700"}],"button-label":["11.5px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"600"}],"mono-data":["12px",{"lineHeight":"16px","letterSpacing":"0","fontWeight":"600"}],"kpi-value-hero":["24px",{"lineHeight":"26px","letterSpacing":"-0.02em","fontWeight":"800"}],"topbar-brand":["14.5px",{"lineHeight":"20px","letterSpacing":"0.04em","fontWeight":"700"}],"kpi-value":["20px",{"lineHeight":"24px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script></head><body class="bg-surface font-body-base text-body-base text-on-surface"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col pt-space-lg pb-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="px-space-xl mb-space-lg flex items-center gap-space-sm"><span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span><span class="font-topbar-brand text-topbar-brand uppercase text-primary tracking-wider">NOC // Z440</span></div><div class="px-space-xl mb-space-sm"><span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Command &amp; Diagnostics</span></div><nav class="flex-1 px-space-md space-y-space-xs overflow-y-auto" data-active-classes="bg-primary-container text-on-primary-container font-bold rounded-lg"><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="master-command-centre" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">dashboard</span>Master Command Centre</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="hardware-&amp;-thermal" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">thermostat</span>Hardware &amp; Thermal</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="cpu-&amp;-gpu" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">memory</span>CPU &amp; GPU</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="storage-&amp;-disk" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hard_drive</span>Storage &amp; Disk</a><a aria-current="page" class="flex items-center px-space-md py-space-sm transition-all bg-primary-container text-on-primary-container font-bold rounded-lg" data-path="ai-inference" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">neurology</span>AI Inference</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="runtime-&amp;-api" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">api</span>Runtime &amp; API</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="agents-&amp;-workflows" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">account_tree</span>Agents &amp; Workflows</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="memory-b0-b5" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">developer_board</span>Memory B0-B5</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="network-&amp;-os" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">lan</span>Network &amp; OS</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="apps-&amp;-services" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">apps</span>Apps &amp; Services</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="baselines-&amp;-history" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">history</span>Baselines &amp; History</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="correlation-&amp;-rca" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hub</span>Correlation &amp; RCA</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="alerts-&amp;-incidents" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">warning</span>Alerts &amp; Incidents</a></nav></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40"><div class="w-full h-full px-margin flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md"><span class="font-topbar-brand text-topbar-brand uppercase text-on-surface">Z440 Unified Telemetry Command Centre</span><select aria-label="Machine Selector" class="bg-surface-container-high text-on-surface font-mono-data text-mono-data px-space-sm py-space-xs rounded-lg focus:outline-none"><option value="z440">HP Z440 Workstation</option><option value="minipc">MiniPC Hub</option></select></div><div class="flex items-center gap-space-md"><span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">HEALTH 98/100</span><span class="font-mono-data text-mono-data text-on-surface-variant">UP 14d 06h 22m</span><span class="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">LIVE</span><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">2 ALERTS</span><div class="flex items-center bg-surface-container-low rounded-lg p-space-xs gap-space-xs"><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">15m</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data bg-secondary-container text-on-secondary-container" type="button">1h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">6h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">24h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">7d</button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 w-full px-margin bg-surface"><div class="flex flex-col w-full gap-gutter pb-space-xl">
+<!-- Top Tactical Sub-Header & Quick-Jump / Freshness Legend -->
+<div class="flex flex-wrap items-center justify-between gap-space-md pt-space-md">
+<div class="flex items-center gap-space-md">
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded bg-surface-container-high text-primary">SEC-04 // AI INFERENCE</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">HOST: HP-Z440-WS // GPU: RTX 3090 24GB + P2000 5GB</span>
+</div>
+<div class="flex flex-wrap items-center gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant mr-space-xs">TELEMETRY FRESHNESS:</span>
+<span class="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span>
+<span class="px-space-sm py-space-xs rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">CALCULATED</span>
+<span class="px-space-sm py-space-xs rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">SIMULATED</span>
+<button class="ml-space-sm px-space-md py-space-xs rounded-lg bg-surface-container-high text-primary font-button-label text-button-label hover:bg-surface-bright transition-all flex items-center gap-space-xs" id="toggle-stream-btn" type="button">
+<span class="material-symbols-outlined text-[16px]">bolt</span>
+<span>PAUSE STREAM</span>
+</button>
+</div>
+</div>
+<!-- Row 1: Hero Telemetry KPI Strip (4-column Bento) -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<!-- KPI 1: Aggregate Generation Speed -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col justify-between gap-space-sm">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TOKEN GENERATION RATE</span>
+<span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-kpi-value-hero text-kpi-value-hero text-primary tabular-nums" id="kpi-tps">84.6</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">tok/s</span>
+</div>
+<span class="font-mono-data text-mono-data text-primary">+6.4% vs 1h</span>
+</div>
+<div class="w-full h-10">
+<svg class="w-full h-full text-primary-container" preserveaspectratio="none" viewbox="0 0 200 40">
+<polyline fill="none" points="0,32 20,28 40,30 60,22 80,25 100,18 120,20 140,12 160,15 180,10 200,14" stroke="currentColor" stroke-width="2"></polyline>
+<polygon fill="currentColor" fill-opacity="0.12" points="0,40 0,32 20,28 40,30 60,22 80,25 100,18 120,20 140,12 160,15 180,10 200,14 200,40"></polygon>
+</svg>
+</div>
+</div>
+<!-- KPI 2: Prompt Eval & TTFT -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col justify-between gap-space-sm">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-secondary-container to-transparent"></div>
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TIME TO FIRST TOKEN (TTFT)</span>
+<span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums" id="kpi-ttft">142</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">ms</span>
+</div>
+<span class="font-mono-data text-mono-data text-secondary">EVAL: 1,420 tok/s</span>
+</div>
+<div class="flex items-center gap-space-xs pt-space-xs">
+<div class="flex-1 h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 28%"></div>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant">SLA &lt; 500ms</span>
+</div>
+</div>
+<!-- KPI 3: Concurrent Requests & Queue -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col justify-between gap-space-sm">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-tertiary-container to-transparent"></div>
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">CONCURRENT REQUESTS</span>
+<span class="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">CALCULATED</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-kpi-value-hero text-kpi-value-hero text-secondary tabular-nums" id="kpi-conc">7</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">/ 16 slots</span>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant">QUEUE: 0</span>
+</div>
+<div class="grid grid-cols-8 gap-1 pt-space-xs">
+<span class="h-2 rounded bg-primary-container"></span>
+<span class="h-2 rounded bg-primary-container"></span>
+<span class="h-2 rounded bg-primary-container"></span>
+<span class="h-2 rounded bg-primary-container"></span>
+<span class="h-2 rounded bg-secondary-container"></span>
+<span class="h-2 rounded bg-secondary-container"></span>
+<span class="h-2 rounded bg-secondary-container"></span>
+<span class="h-2 rounded bg-surface-container-highest"></span>
+</div>
+</div>
+<!-- KPI 4: VRAM & KV-Cache Footprint -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col justify-between gap-space-sm">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">VRAM &amp; KV-CACHE FOOTPRINT</span>
+<span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<div class="flex items-baseline gap-space-xs">
+<span class="font-kpi-value-hero text-kpi-value-hero text-tertiary tabular-nums">21.4</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">/ 29.0 GB</span>
+</div>
+<span class="font-mono-data text-mono-data text-tertiary">KV: 4.8 GB</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden flex">
+<div class="h-full bg-primary-container" style="width: 57%"></div>
+<div class="h-full bg-tertiary-container" style="width: 17%"></div>
+</div>
+</div>
+</div>
+<!-- Row 2: Active Inference Runtimes & Loaded Models + Latency Percentiles -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter">
+<!-- Left 8 cols: Active Runtimes & Loaded Models -->
+<div class="lg:col-span-8 relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">neurology</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">ACTIVE INFERENCE RUNTIMES &amp; LOADED MODELS</h2>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="runtime-tab px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase" data-runtime-filter="all" type="button">ALL (3)</button>
+<button class="runtime-tab px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase hover:text-on-surface" data-runtime-filter="ollama" type="button">OLLAMA</button>
+<button class="runtime-tab px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase hover:text-on-surface" data-runtime-filter="vllm" type="button">vLLM</button>
+<button class="runtime-tab px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase hover:text-on-surface" data-runtime-filter="llamacpp" type="button">LLAMA.CPP</button>
+</div>
+</div>
+<!-- Model Cards Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md" id="runtime-cards-grid">
+<!-- Model Card 1: vLLM -->
+<div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-space-sm hover:bg-surface-container-high transition-all" data-runtime="vllm">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-mono-data text-mono-data text-primary truncate">qwen2.5-coder:32b-instruct-awq</span>
+</div>
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">RUNTIME: vLLM 0.6.3 // PORT 8000 // GPU0</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase shrink-0">LIVE</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs bg-surface-container-lowest rounded p-space-sm">
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">GEN SPEED</span>
+<span class="font-kpi-value text-kpi-value text-primary tabular-nums">52.4</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">t/s</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">PROMPT EVAL</span>
+<span class="font-kpi-value text-kpi-value text-on-surface tabular-nums">1,180</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">t/s</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">VRAM / KV</span>
+<span class="font-kpi-value text-kpi-value text-tertiary tabular-nums">14.2</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">GB</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>CTX: 32,768 // QUANT: AWQ-INT4</span>
+<span class="text-primary">4 ACTIVE REQ</span>
+</div>
+</div>
+<!-- Model Card 2: Ollama -->
+<div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-space-sm hover:bg-surface-container-high transition-all" data-runtime="ollama">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-mono-data text-mono-data text-primary truncate">llama3.1:8b-instruct-q8_0</span>
+</div>
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">RUNTIME: OLLAMA 0.4.7 // PORT 11434 // GPU0</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase shrink-0">LIVE</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs bg-surface-container-lowest rounded p-space-sm">
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">GEN SPEED</span>
+<span class="font-kpi-value text-kpi-value text-primary tabular-nums">118.2</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">t/s</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">PROMPT EVAL</span>
+<span class="font-kpi-value text-kpi-value text-on-surface tabular-nums">2,340</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">t/s</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">VRAM / KV</span>
+<span class="font-kpi-value text-kpi-value text-tertiary tabular-nums">5.1</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">GB</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>CTX: 16,384 // QUANT: Q8_0</span>
+<span class="text-primary">2 ACTIVE REQ</span>
+</div>
+</div>
+<!-- Model Card 3: llama.cpp Embedding -->
+<div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-space-sm hover:bg-surface-container-high transition-all" data-runtime="llamacpp">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-secondary-container"></span>
+<span class="font-mono-data text-mono-data text-secondary truncate">nomic-embed-text-v1.5.Q8_0</span>
+</div>
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">RUNTIME: LLAMA.CPP b4102 // PORT 8081 // GPU1</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase shrink-0">CALCULATED</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs bg-surface-container-lowest rounded p-space-sm">
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">EMBED RATE</span>
+<span class="font-kpi-value text-kpi-value text-secondary tabular-nums">412</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">vec/s</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">BATCH SIZE</span>
+<span class="font-kpi-value text-kpi-value text-on-surface tabular-nums">64</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">docs</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">VRAM / KV</span>
+<span class="font-kpi-value text-kpi-value text-tertiary tabular-nums">2.1</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">GB</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>DIM: 768 // QUANT: Q8_0</span>
+<span class="text-secondary">1 ACTIVE REQ</span>
+</div>
+</div>
+<!-- Model Card 4: Simulated / Warm Standby -->
+<div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-space-sm hover:bg-surface-container-high transition-all" data-runtime="vllm">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-tertiary-container"></span>
+<span class="font-mono-data text-mono-data text-tertiary truncate">deepseek-r1:14b-distill-q4_k_m</span>
+</div>
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">RUNTIME: OLLAMA (WARM STANDBY) // CPU+GPU</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase shrink-0">SIMULATED</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs bg-surface-container-lowest rounded p-space-sm">
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">EST. SPEED</span>
+<span class="font-kpi-value text-kpi-value text-tertiary tabular-nums">64.0</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">t/s</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">EST. TTFT</span>
+<span class="font-kpi-value text-kpi-value text-on-surface tabular-nums">195</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">ms</span>
+</div>
+<div>
+<span class="block font-kpi-label text-kpi-label uppercase text-on-surface-variant">VRAM REQ</span>
+<span class="font-kpi-value text-kpi-value text-on-surface-variant tabular-nums">9.4</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">GB</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>CTX: 32,768 // QUANT: Q4_K_M</span>
+<span class="text-tertiary">PINNED IN RAM</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Right 4 cols: Latency Percentiles & KV-Cache Breakdown -->
+<div class="lg:col-span-4 relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col justify-between gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[20px]">speed</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">LATENCY PERCENTILES</h2>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">CALCULATED</span>
+</div>
+<!-- p50 / p95 / p99 Bars -->
+<div class="flex flex-col gap-space-sm bg-surface-container-low rounded-lg p-space-md">
+<div class="flex flex-col gap-1">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">p50 MEDIAN</span>
+<span class="text-primary tabular-nums">138 ms</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 34%"></div>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">p95 TAIL</span>
+<span class="text-secondary tabular-nums">284 ms</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-secondary-container rounded-full" style="width: 62%"></div>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">p99 SPIKE</span>
+<span class="text-error tabular-nums">412 ms</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-error rounded-full" style="width: 84%"></div>
+</div>
+</div>
+</div>
+<!-- KV-Cache & VRAM Ring -->
+<div class="flex items-center gap-space-md bg-surface-container-low rounded-lg p-space-md">
+<div class="relative w-20 h-20 shrink-0 flex items-center justify-center">
+<svg class="w-full h-full -rotate-90" viewbox="0 0 36 36">
+<circle class="stroke-surface-container-lowest" cx="18" cy="18" fill="none" r="15.9" stroke-width="3.5"></circle>
+<circle class="stroke-primary-container" cx="18" cy="18" fill="none" r="15.9" stroke-dasharray="74, 100" stroke-linecap="round" stroke-width="3.5"></circle>
+</svg>
+<span class="absolute font-mono-data text-mono-data text-primary tabular-nums">74%</span>
+</div>
+<div class="flex flex-col gap-1 min-w-0">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">KV-CACHE ALLOCATION</span>
+<span class="font-kpi-value text-kpi-value text-on-surface tabular-nums">4.8 / 6.5 GB</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant truncate">PREFIX CACHE HIT: 68.2%</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Row 3: Model Comparison Benchmark Table -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-secondary-container to-tertiary-container"></div>
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">analytics</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">MODEL COMPARISON BENCHMARK MATRIX</h2>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant">SORTED BY: TOKENS/SEC (DESC) // BATCH=1, CTX=4096</span>
+</div>
+<div class="overflow-x-auto rounded-lg bg-surface-container-low">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-high text-on-surface-variant font-kpi-label text-kpi-label uppercase">
+<th class="py-space-sm px-space-md">MODEL IDENTIFIER</th>
+<th class="py-space-sm px-space-md">RUNTIME</th>
+<th class="py-space-sm px-space-md">QUANT</th>
+<th class="py-space-sm px-space-md text-right">GEN (TOK/S)</th>
+<th class="py-space-sm px-space-md text-right">EVAL (TOK/S)</th>
+<th class="py-space-sm px-space-md text-right">TTFT (MS)</th>
+<th class="py-space-sm px-space-md text-right">P95 (MS)</th>
+<th class="py-space-sm px-space-md text-right">VRAM (GB)</th>
+<th class="py-space-sm px-space-md text-center">FRESHNESS</th>
+</tr>
+</thead>
+<tbody class="font-mono-data text-mono-data text-on-surface">
+<tr class="hover:bg-surface-container-high transition-colors">
+<td class="py-space-sm px-space-md text-primary">llama3.1:8b-instruct</td>
+<td class="py-space-sm px-space-md text-on-surface-variant">Ollama 0.4.7</td>
+<td class="py-space-sm px-space-md">Q8_0</td>
+<td class="py-space-sm px-space-md text-right text-primary tabular-nums">118.2</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">2,340</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">68</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">142</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">5.1</td>
+<td class="py-space-sm px-space-md text-center"><span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span></td>
+</tr>
+<tr class="bg-surface-container/40 hover:bg-surface-container-high transition-colors">
+<td class="py-space-sm px-space-md text-tertiary">deepseek-r1:14b-distill</td>
+<td class="py-space-sm px-space-md text-on-surface-variant">Ollama 0.4.7</td>
+<td class="py-space-sm px-space-md">Q4_K_M</td>
+<td class="py-space-sm px-space-md text-right text-tertiary tabular-nums">64.0</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">1,490</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">195</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">310</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">9.4</td>
+<td class="py-space-sm px-space-md text-center"><span class="px-space-xs py-0.5 rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">SIMULATED</span></td>
+</tr>
+<tr class="hover:bg-surface-container-high transition-colors">
+<td class="py-space-sm px-space-md text-primary">qwen2.5-coder:32b-instruct</td>
+<td class="py-space-sm px-space-md text-on-surface-variant">vLLM 0.6.3</td>
+<td class="py-space-sm px-space-md">AWQ-INT4</td>
+<td class="py-space-sm px-space-md text-right text-primary tabular-nums">52.4</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">1,180</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">142</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">284</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">14.2</td>
+<td class="py-space-sm px-space-md text-center"><span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span></td>
+</tr>
+<tr class="bg-surface-container/40 hover:bg-surface-container-high transition-colors">
+<td class="py-space-sm px-space-md text-secondary">mistral-nemo:12b-instruct</td>
+<td class="py-space-sm px-space-md text-on-surface-variant">llama.cpp</td>
+<td class="py-space-sm px-space-md">Q6_K</td>
+<td class="py-space-sm px-space-md text-right text-secondary tabular-nums">71.8</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">1,620</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">112</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">228</td>
+<td class="py-space-sm px-space-md text-right tabular-nums">10.6</td>
+<td class="py-space-sm px-space-md text-center"><span class="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">CALCULATED</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<script>
+  (function () {
+    const tabs = document.querySelectorAll('.runtime-tab');
+    const cards = document.querySelectorAll('#runtime-cards-grid > div');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const filter = tab.getAttribute('data-runtime-filter');
+        tabs.forEach((t) => {
+          t.classList.remove('bg-primary-container', 'text-on-primary-container');
+          t.classList.add('bg-surface-container-high', 'text-on-surface-variant');
+        });
+        tab.classList.remove('bg-surface-container-high', 'text-on-surface-variant');
+        tab.classList.add('bg-primary-container', 'text-on-primary-container');
+        cards.forEach((card) => {
+          if (filter === 'all' || card.getAttribute('data-runtime') === filter) {
+            card.classList.remove('hidden');
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    let streaming = true;
+    const streamBtn = document.getElementById('toggle-stream-btn');
+    const tpsEl = document.getElementById('kpi-tps');
+    const ttftEl = document.getElementById('kpi-ttft');
+
+    if (streamBtn) {
+      streamBtn.addEventListener('click', () => {
+        streaming = !streaming;
+        streamBtn.querySelector('span:last-child').textContent = streaming ? 'PAUSE STREAM' : 'RESUME STREAM';
+      });
+    }
+
+    setInterval(() => {
+      if (!streaming) return;
+      if (tpsEl) {
+        const nextTps = (82 + Math.random() * 6).toFixed(1);
+        tpsEl.textContent = nextTps;
+      }
+      if (ttftEl) {
+        const nextTtft = Math.floor(134 + Math.random() * 18);
+        ttftEl.textContent = nextTtft;
+      }
+    }, 2200);
+  })();
+</script></main></div></body></html>

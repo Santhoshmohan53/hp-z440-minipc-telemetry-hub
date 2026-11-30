@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><title>Z440 Unified Telemetry Command Centre</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-primary-container":"#00626e","error-container":"#93000a","surface-container-low":"#151b2b","on-tertiary-container":"#7e22cc","outline":"#849396","on-secondary-fixed":"#001a42","secondary-container":"#0566d9","on-secondary-container":"#e6ecff","on-primary-fixed-variant":"#004f58","on-surface":"#dce2f8","primary-fixed":"#9cf0ff","on-surface-variant":"#bac9cc","surface-container-high":"#232a3a","on-primary-fixed":"#001f24","surface-bright":"#32394a","surface-dim":"#0c1322","surface-tint":"#00daf3","secondary":"#adc6ff","secondary-fixed-dim":"#adc6ff","on-error-container":"#ffdad6","tertiary-fixed-dim":"#ddb7ff","on-tertiary":"#490080","on-secondary-fixed-variant":"#004395","error":"#ffb4ab","inverse-on-surface":"#293041","on-background":"#dce2f8","tertiary":"#f7e7ff","primary":"#c3f5ff","surface-container-lowest":"#070e1d","secondary-fixed":"#d8e2ff","on-secondary":"#002e6a","outline-variant":"#3b494c","primary-fixed-dim":"#00daf3","inverse-primary":"#006875","background":"#0c1322","surface-variant":"#2e3545","surface-container":"#191f2f","surface":"#0c1322","on-tertiary-fixed-variant":"#6900b3","tertiary-container":"#e4c4ff","on-primary":"#00363d","inverse-surface":"#dce2f8","primary-container":"#00e5ff","on-error":"#690005","on-tertiary-fixed":"#2c0051","surface-container-highest":"#2e3545","tertiary-fixed":"#f0dbff"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-lg":"1rem","gutter":"0.875rem","space-xs":"0.25rem","space-md":"0.75rem","space-xl":"1.25rem","margin":"1.25rem","space-sm":"0.5rem"},"fontFamily":{"panel-heading":["Inter"],"body-base":["Inter"],"kpi-label":["Inter"],"badge-caps":["JetBrains Mono"],"button-label":["Inter"],"mono-data":["JetBrains Mono"],"kpi-value-hero":["Inter"],"topbar-brand":["Inter"],"kpi-value":["JetBrains Mono"]},"fontSize":{"panel-heading":["13.5px",{"lineHeight":"18px","letterSpacing":"0.04em","fontWeight":"700"}],"body-base":["13.5px",{"lineHeight":"19.5px","letterSpacing":"0","fontWeight":"400"}],"kpi-label":["10.5px",{"lineHeight":"14px","letterSpacing":"0.06em","fontWeight":"700"}],"badge-caps":["11px",{"lineHeight":"14px","letterSpacing":"0.04em","fontWeight":"700"}],"button-label":["11.5px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"600"}],"mono-data":["12px",{"lineHeight":"16px","letterSpacing":"0","fontWeight":"600"}],"kpi-value-hero":["24px",{"lineHeight":"26px","letterSpacing":"-0.02em","fontWeight":"800"}],"topbar-brand":["14.5px",{"lineHeight":"20px","letterSpacing":"0.04em","fontWeight":"700"}],"kpi-value":["20px",{"lineHeight":"24px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script></head><body class="bg-surface font-body-base text-body-base text-on-surface"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col pt-space-lg pb-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="px-space-xl mb-space-lg flex items-center gap-space-sm"><span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span><span class="font-topbar-brand text-topbar-brand uppercase text-primary tracking-wider">NOC // Z440</span></div><div class="px-space-xl mb-space-sm"><span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Command &amp; Diagnostics</span></div><nav class="flex-1 px-space-md space-y-space-xs overflow-y-auto" data-active-classes="bg-primary-container text-on-primary-container font-bold rounded-lg"><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="master-command-centre" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">dashboard</span>Master Command Centre</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="hardware-&amp;-thermal" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">thermostat</span>Hardware &amp; Thermal</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="cpu-&amp;-gpu" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">memory</span>CPU &amp; GPU</a><a aria-current="page" class="flex items-center px-space-md py-space-sm transition-all bg-primary-container text-on-primary-container font-bold rounded-lg" data-path="storage-&amp;-disk" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hard_drive</span>Storage &amp; Disk</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="ai-inference" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">neurology</span>AI Inference</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="runtime-&amp;-api" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">api</span>Runtime &amp; API</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="agents-&amp;-workflows" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">account_tree</span>Agents &amp; Workflows</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="memory-b0-b5" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">developer_board</span>Memory B0-B5</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="network-&amp;-os" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">lan</span>Network &amp; OS</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="apps-&amp;-services" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">apps</span>Apps &amp; Services</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="baselines-&amp;-history" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">history</span>Baselines &amp; History</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="correlation-&amp;-rca" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hub</span>Correlation &amp; RCA</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="alerts-&amp;-incidents" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">warning</span>Alerts &amp; Incidents</a></nav></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40"><div class="w-full h-full px-margin flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md"><span class="font-topbar-brand text-topbar-brand uppercase text-on-surface">Z440 Unified Telemetry Command Centre</span><select aria-label="Machine Selector" class="bg-surface-container-high text-on-surface font-mono-data text-mono-data px-space-sm py-space-xs rounded-lg focus:outline-none"><option value="z440">HP Z440 Workstation</option><option value="minipc">MiniPC Hub</option></select></div><div class="flex items-center gap-space-md"><span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">HEALTH 98/100</span><span class="font-mono-data text-mono-data text-on-surface-variant">UP 14d 06h 22m</span><span class="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">LIVE</span><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">2 ALERTS</span><div class="flex items-center bg-surface-container-low rounded-lg p-space-xs gap-space-xs"><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">15m</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data bg-secondary-container text-on-secondary-container" type="button">1h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">6h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">24h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">7d</button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 w-full px-margin bg-surface"><div class="flex flex-col w-full gap-space-xl pb-space-xl">
+<!-- Top Sector Bar & Quick-Jump -->
+<div class="flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low rounded-xl px-space-lg py-space-md shadow-sm">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container">SECTOR 03 // STORAGE</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant truncate">NVMe / SATA / HDD / LVM2 / SMARTCTL</span>
+</div>
+<div class="flex flex-wrap items-center gap-space-sm">
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-primary-container/20 text-primary">LIVE</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-secondary-container/30 text-secondary">CALCULATED</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-tertiary-container/25 text-tertiary">SIMULATED</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant">STALE</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-error-container/40 text-error">UNAVAILABLE</span>
+</div>
+</div>
+<!-- 4-Column Storage Summary KPI Strip -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<!-- KPI 1: Total Raw Capacity -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="flex items-center justify-between gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Total Raw Capacity</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-secondary-container/30 text-secondary">CALCULATED</span>
+</div>
+<div class="flex items-end justify-between gap-space-sm">
+<div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-on-surface">11.48 TB</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">6.82 TB Used // 4.66 TB Free</div>
+</div>
+<svg class="w-12 h-12 shrink-0 text-primary-container" viewbox="0 0 48 48">
+<circle cx="24" cy="24" fill="none" r="19" stroke="currentColor" stroke-opacity="0.18" stroke-width="5"></circle>
+<circle cx="24" cy="24" fill="none" r="19" stroke="currentColor" stroke-dasharray="119.38" stroke-dashoffset="48.5" stroke-linecap="round" stroke-width="5" transform="rotate(-90 24 24)"></circle>
+</svg>
+</div>
+<div class="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 59.4%"></div>
+</div>
+</div>
+<!-- KPI 2: Aggregate IOPS -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-secondary-container to-transparent"></div>
+<div class="flex items-center justify-between gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Aggregate IOPS (R/W)</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">LIVE</span>
+</div>
+<div class="flex items-end justify-between gap-space-sm">
+<div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-primary" id="kpi-total-iops">48,920</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">34.1k Read // 14.8k Write</div>
+</div>
+<svg class="w-20 h-8 shrink-0 text-primary-container" viewbox="0 0 80 32">
+<polyline fill="none" points="2,24 14,18 26,22 38,10 50,15 62,7 78,12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></polyline>
+</svg>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>Queue Depth: <strong class="text-on-surface">12</strong></span>
+<span>Peak: <strong class="text-primary">64.2k</strong></span>
+</div>
+</div>
+<!-- KPI 3: Aggregate Throughput -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Throughput (MB/s)</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">LIVE</span>
+</div>
+<div class="flex items-end justify-between gap-space-sm">
+<div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-secondary" id="kpi-total-mbps">1,842 MB/s</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">1,290 R // 552 W MB/s</div>
+</div>
+<svg class="w-20 h-8 shrink-0 text-secondary" viewbox="0 0 80 32">
+<polyline fill="none" points="2,26 14,20 26,14 38,19 50,9 62,13 78,6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></polyline>
+</svg>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>Avg Latency: <strong class="text-on-surface" id="kpi-avg-lat">0.42 ms</strong></span>
+<span>PCIe Bus: <strong class="text-secondary">4.0 x4</strong></span>
+</div>
+</div>
+<!-- KPI 4: Thermal & Wear Health -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Thermal &amp; Wear Index</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">LIVE</span>
+</div>
+<div class="flex items-end justify-between gap-space-sm">
+<div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-on-surface">41.5 °C</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">Max: 52°C (nvme0n1)</div>
+</div>
+<div class="flex items-center gap-space-xs px-space-sm py-space-xs rounded-lg bg-surface-container-high">
+<span class="material-symbols-outlined text-primary-container text-[18px]">verified_user</span>
+<span class="font-mono-data text-mono-data text-primary">96% HEALTH</span>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
+<span>Total TBW: <strong class="text-on-surface">142.8 TB</strong></span>
+<span>SMART Errors: <strong class="text-primary">0</strong></span>
+</div>
+</div>
+</div>
+<!-- Physical Drive Inventory Grid -->
+<div class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">hard_drive</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">01 // Physical Drive Inventory &amp; Wear Matrix</h2>
+</div>
+<span class="font-mono-data text-mono-data text-on-surface-variant">4 Physical Devices Detected</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<!-- Drive 1: nvme0n1 -->
+<div class="relative overflow-hidden bg-surface-container-low rounded-xl p-space-lg shadow-md flex flex-col gap-space-md hover:bg-surface-container transition-colors">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container to-transparent"></div>
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-mono-data text-mono-data text-primary">/dev/nvme0n1</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant">NVMe</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface truncate mt-space-xs">Samsung 990 PRO 2TB</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">PCIe 4.0 x4 // S/N: S6Z2NJ0T</div>
+</div>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary shrink-0">LIVE</span>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-sm flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">Capacity: 2.00 TB</span>
+<span class="text-primary">640 GB Free</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 68%"></div>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-space-xs text-center">
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TEMP</div>
+<div class="font-mono-data text-mono-data text-error">52 °C</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">WEAR</div>
+<div class="font-mono-data text-mono-data text-primary">4%</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TBW</div>
+<div class="font-mono-data text-mono-data text-on-surface">48.2 TB</div>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
+<span>IOPS: <strong class="text-on-surface">38.4k</strong></span>
+<span>Lat: <strong class="text-primary">0.18 ms</strong></span>
+<span>QD: <strong class="text-on-surface">8</strong></span>
+</div>
+</div>
+<!-- Drive 2: nvme1n1 -->
+<div class="relative overflow-hidden bg-surface-container-low rounded-xl p-space-lg shadow-md flex flex-col gap-space-md hover:bg-surface-container transition-colors">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container to-transparent"></div>
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-mono-data text-mono-data text-secondary">/dev/nvme1n1</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant">NVMe</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface truncate mt-space-xs">Intel Optane 900P 480GB</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">PCIe 3.0 x4 // S/N: PHMB7482</div>
+</div>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary shrink-0">LIVE</span>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-sm flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">Capacity: 480 GB</span>
+<span class="text-secondary">210 GB Free</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-secondary rounded-full" style="width: 56%"></div>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-space-xs text-center">
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TEMP</div>
+<div class="font-mono-data text-mono-data text-on-surface">41 °C</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">WEAR</div>
+<div class="font-mono-data text-mono-data text-primary">1%</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TBW</div>
+<div class="font-mono-data text-mono-data text-on-surface">61.4 TB</div>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
+<span>IOPS: <strong class="text-on-surface">8.2k</strong></span>
+<span>Lat: <strong class="text-primary">0.09 ms</strong></span>
+<span>QD: <strong class="text-on-surface">2</strong></span>
+</div>
+</div>
+<!-- Drive 3: sda -->
+<div class="relative overflow-hidden bg-surface-container-low rounded-xl p-space-lg shadow-md flex flex-col gap-space-md hover:bg-surface-container transition-colors">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container to-transparent"></div>
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-mono-data text-mono-data text-tertiary">/dev/sda</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant">SATA SSD</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface truncate mt-space-xs">Crucial MX500 1TB</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">SATA III 6Gb/s // S/N: 2114E59A</div>
+</div>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-tertiary-container/25 text-tertiary shrink-0">SIMULATED</span>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-sm flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">Capacity: 1.00 TB</span>
+<span class="text-tertiary">190 GB Free</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-tertiary-container rounded-full" style="width: 81%"></div>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-space-xs text-center">
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TEMP</div>
+<div class="font-mono-data text-mono-data text-on-surface">38 °C</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">WEAR</div>
+<div class="font-mono-data text-mono-data text-tertiary">12%</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TBW</div>
+<div class="font-mono-data text-mono-data text-on-surface">33.2 TB</div>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
+<span>IOPS: <strong class="text-on-surface">1.9k</strong></span>
+<span>Lat: <strong class="text-on-surface">0.64 ms</strong></span>
+<span>QD: <strong class="text-on-surface">1</strong></span>
+</div>
+</div>
+<!-- Drive 4: sdb -->
+<div class="relative overflow-hidden bg-surface-container-low rounded-xl p-space-lg shadow-md flex flex-col gap-space-md hover:bg-surface-container transition-colors">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-outline to-transparent"></div>
+<div class="flex items-start justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-mono-data text-mono-data text-on-surface">/dev/sdb</span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant">HDD 7200</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface truncate mt-space-xs">WD Red Pro 8TB</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">SATA III 6Gb/s // S/N: VAG82K1L</div>
+</div>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant shrink-0">STALE</span>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-sm flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">Capacity: 8.00 TB</span>
+<span class="text-on-surface">3.62 TB Free</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-on-surface-variant rounded-full" style="width: 54.7%"></div>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-space-xs text-center">
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">TEMP</div>
+<div class="font-mono-data text-mono-data text-on-surface">35 °C</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">WEAR</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">N/A</div>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">POH</div>
+<div class="font-mono-data text-mono-data text-on-surface">18.4k h</div>
+</div>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
+<span>IOPS: <strong class="text-on-surface">420</strong></span>
+<span>Lat: <strong class="text-error">4.85 ms</strong></span>
+<span>QD: <strong class="text-on-surface">1</strong></span>
+</div>
+</div>
+</div>
+</div>
+<!-- Split Panel: Real-Time I/O & Latency Telemetry + SMART Inspector -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter">
+<!-- Left 7 Cols: Real-Time IOPS, Throughput & Latency -->
+<div class="xl:col-span-7 relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col gap-space-lg">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-secondary-container to-transparent"></div>
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">speed</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">02 // Real-Time I/O &amp; Latency Stream</h2>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="flex items-center gap-space-xs font-mono-data text-mono-data text-primary">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>Read MB/s
+          </span>
+<span class="flex items-center gap-space-xs font-mono-data text-mono-data text-secondary">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>Write MB/s
+          </span>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">LIVE</span>
+</div>
+</div>
+<!-- Dual-Line SVG Throughput Chart -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md">
+<svg class="w-full h-40" viewbox="0 0 600 160">
+<!-- Subtle horizontal grid -->
+<line stroke="#2e3545" stroke-dasharray="4 4" stroke-width="1" x1="0" x2="600" y1="30" y2="30"></line>
+<line stroke="#2e3545" stroke-dasharray="4 4" stroke-width="1" x1="0" x2="600" y1="75" y2="75"></line>
+<line stroke="#2e3545" stroke-dasharray="4 4" stroke-width="1" x1="0" x2="600" y1="120" y2="120"></line>
+<!-- Read MB/s Line -->
+<polyline fill="none" points="10,110 60,95 110,102 160,65 210,72 260,40 310,55 360,32 410,48 460,28 510,42 560,35 590,38" stroke="#00e5ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></polyline>
+<!-- Write MB/s Line -->
+<polyline fill="none" points="10,135 60,128 110,132 160,115 210,118 260,96 310,104 360,88 410,98 460,82 510,92 560,85 590,89" stroke="#adc6ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></polyline>
+</svg>
+<div class="flex justify-between font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
+<span>-60s</span>
+<span>-45s</span>
+<span>-30s</span>
+<span>-15s</span>
+<span class="text-primary">NOW</span>
+</div>
+</div>
+<!-- Per-Drive Latency & Queue Depth Breakdown -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+<div class="bg-surface-container-low rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-primary">/dev/nvme0n1</div>
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">R: 0.14 ms // W: 0.22 ms</div>
+</div>
+<div class="text-right">
+<div class="font-kpi-value text-kpi-value text-on-surface">1,420 MB/s</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">QD: 8</div>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-secondary">/dev/nvme1n1</div>
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">R: 0.08 ms // W: 0.10 ms</div>
+</div>
+<div class="text-right">
+<div class="font-kpi-value text-kpi-value text-on-surface">285 MB/s</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">QD: 2</div>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-tertiary">/dev/sda</div>
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">R: 0.52 ms // W: 0.76 ms</div>
+</div>
+<div class="text-right">
+<div class="font-kpi-value text-kpi-value text-on-surface">98 MB/s</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">QD: 1</div>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface">/dev/sdb</div>
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">R: 4.10 ms // W: 5.60 ms</div>
+</div>
+<div class="text-right">
+<div class="font-kpi-value text-kpi-value text-on-surface">39 MB/s</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant">QD: 1</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right 5 Cols: SMART Attribute & Health Inspector -->
+<div class="xl:col-span-5 relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[20px]">fact_check</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">03 // SMART Attributes</h2>
+</div>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary" id="smart-freshness">LIVE</span>
+</div>
+<!-- Interactive Drive Selector Tabs -->
+<div class="flex flex-wrap gap-space-xs bg-surface-container-lowest p-space-xs rounded-lg">
+<button class="smart-tab flex-1 px-space-sm py-space-xs rounded font-mono-data text-mono-data bg-primary-container text-on-primary-container transition-colors" data-drive="nvme0n1" type="button">nvme0n1</button>
+<button class="smart-tab flex-1 px-space-sm py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high transition-colors" data-drive="nvme1n1" type="button">nvme1n1</button>
+<button class="smart-tab flex-1 px-space-sm py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high transition-colors" data-drive="sda" type="button">sda</button>
+<button class="smart-tab flex-1 px-space-sm py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high transition-colors" data-drive="sdb" type="button">sdb</button>
+</div>
+<!-- SMART Attributes List -->
+<div class="flex flex-col gap-space-xs" id="smart-list">
+<div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+<span class="font-body-base text-body-base text-on-surface-variant">Available Spare</span>
+<span class="font-mono-data text-mono-data text-primary">100%</span>
+</div>
+<div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+<span class="font-body-base text-body-base text-on-surface-variant">Percentage Used (Wear)</span>
+<span class="font-mono-data text-mono-data text-on-surface">4%</span>
+</div>
+<div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+<span class="font-body-base text-body-base text-on-surface-variant">Media &amp; Data Integrity Errors</span>
+<span class="font-mono-data text-mono-data text-primary">0</span>
+</div>
+<div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+<span class="font-body-base text-body-base text-on-surface-variant">Power-On Hours</span>
+<span class="font-mono-data text-mono-data text-on-surface">4,128 hrs</span>
+</div>
+<div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+<span class="font-body-base text-body-base text-on-surface-variant">Unsafe Shutdowns</span>
+<span class="font-mono-data text-mono-data text-on-surface">3</span>
+</div>
+<div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+<span class="font-body-base text-body-base text-on-surface-variant">Temperature Sensor 2</span>
+<span class="font-mono-data text-mono-data text-error">58 °C (Controller)</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Logical Volume & Mountpoint Inventory -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col gap-space-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[20px]">folder_managed</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">04 // Logical Volume &amp; Mountpoint Inventory</h2>
+</div>
+<span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-secondary-container/30 text-secondary">CALCULATED</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-high text-on-surface-variant font-kpi-label text-kpi-label uppercase">
+<th class="px-space-md py-space-sm rounded-l-lg">Logical Volume / Device</th>
+<th class="px-space-md py-space-sm">Mountpoint</th>
+<th class="px-space-md py-space-sm">FS Type</th>
+<th class="px-space-md py-space-sm">Capacity</th>
+<th class="px-space-md py-space-sm">Used %</th>
+<th class="px-space-md py-space-sm">Free Space</th>
+<th class="px-space-md py-space-sm rounded-r-lg text-right">Freshness</th>
+</tr>
+</thead>
+<tbody class="font-mono-data text-mono-data">
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="px-space-md py-space-sm text-primary">/dev/nvme0n1p2</td>
+<td class="px-space-md py-space-sm text-on-surface">/</td>
+<td class="px-space-md py-space-sm text-on-surface-variant">ext4</td>
+<td class="px-space-md py-space-sm text-on-surface">1.82 TB</td>
+<td class="px-space-md py-space-sm text-primary">68.0%</td>
+<td class="px-space-md py-space-sm text-on-surface">582 GB</td>
+<td class="px-space-md py-space-sm text-right"><span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">LIVE</span></td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="px-space-md py-space-sm text-secondary">/dev/nvme1n1p1</td>
+<td class="px-space-md py-space-sm text-on-surface">/var/lib/ai-cache</td>
+<td class="px-space-md py-space-sm text-on-surface-variant">xfs</td>
+<td class="px-space-md py-space-sm text-on-surface">447 GB</td>
+<td class="px-space-md py-space-sm text-secondary">56.2%</td>
+<td class="px-space-md py-space-sm text-on-surface">196 GB</td>
+<td class="px-space-md py-space-sm text-right"><span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">LIVE</span></td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="px-space-md py-space-sm text-tertiary">/dev/sda1</td>
+<td class="px-space-md py-space-sm text-on-surface">/var/lib/docker</td>
+<td class="px-space-md py-space-sm text-on-surface-variant">ext4</td>
+<td class="px-space-md py-space-sm text-on-surface">931 GB</td>
+<td class="px-space-md py-space-sm text-tertiary">81.0%</td>
+<td class="px-space-md py-space-sm text-on-surface">177 GB</td>
+<td class="px-space-md py-space-sm text-right"><span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-tertiary-container/25 text-tertiary">SIMULATED</span></td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="px-space-md py-space-sm text-on-surface">/dev/sdb1</td>
+<td class="px-space-md py-space-sm text-on-surface">/mnt/archive</td>
+<td class="px-space-md py-space-sm text-on-surface-variant">btrfs</td>
+<td class="px-space-md py-space-sm text-on-surface">7.28 TB</td>
+<td class="px-space-md py-space-sm text-on-surface">54.7%</td>
+<td class="px-space-md py-space-sm text-on-surface">3.30 TB</td>
+<td class="px-space-md py-space-sm text-right"><span class="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant">STALE</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<script>
+  (function () {
+    const smartData = {
+      nvme0n1: {
+        freshness: 'LIVE',
+        badgeClass: 'bg-primary-container/20 text-primary',
+        rows: [
+          ['Available Spare', '100%', 'text-primary'],
+          ['Percentage Used (Wear)', '4%', 'text-on-surface'],
+          ['Media & Data Integrity Errors', '0', 'text-primary'],
+          ['Power-On Hours', '4,128 hrs', 'text-on-surface'],
+          ['Unsafe Shutdowns', '3', 'text-on-surface'],
+          ['Temperature Sensor 2', '58 °C (Controller)', 'text-error']
+        ]
+      },
+      nvme1n1: {
+        freshness: 'LIVE',
+        badgeClass: 'bg-primary-container/20 text-primary',
+        rows: [
+          ['Available Spare', '100%', 'text-primary'],
+          ['Percentage Used (Wear)', '1%', 'text-primary'],
+          ['Media & Data Integrity Errors', '0', 'text-primary'],
+          ['Power-On Hours', '11,240 hrs', 'text-on-surface'],
+          ['Unsafe Shutdowns', '1', 'text-on-surface'],
+          ['Temperature Sensor 2', '44 °C (Controller)', 'text-on-surface']
+        ]
+      },
+      sda: {
+        freshness: 'SIMULATED',
+        badgeClass: 'bg-tertiary-container/25 text-tertiary',
+        rows: [
+          ['Reallocated Sector Count', '0', 'text-primary'],
+          ['Wear Leveling Count', '12%', 'text-tertiary'],
+          ['Program Fail Count', '0', 'text-primary'],
+          ['Power-On Hours', '9,812 hrs', 'text-on-surface'],
+          ['Unexpected Power Loss', '5', 'text-on-surface'],
+          ['Airflow Temperature', '38 °C', 'text-on-surface']
+        ]
+      },
+      sdb: {
+        freshness: 'STALE',
+        badgeClass: 'bg-surface-container-high text-on-surface-variant',
+        rows: [
+          ['Reallocated Sector Count', '0', 'text-primary'],
+          ['Spin Retry Count', '0', 'text-primary'],
+          ['Seek Error Rate', '0', 'text-primary'],
+          ['Power-On Hours', '18,420 hrs', 'text-on-surface'],
+          ['Load Cycle Count', '4,102', 'text-on-surface'],
+          ['Drive Temperature', '35 °C', 'text-on-surface']
+        ]
+      }
+    };
+
+    const tabs = document.querySelectorAll('.smart-tab');
+    const listEl = document.getElementById('smart-list');
+    const badgeEl = document.getElementById('smart-freshness');
+
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const drive = tab.getAttribute('data-drive');
+        const data = smartData[drive];
+        if (!data) return;
+
+        tabs.forEach(t => {
+          t.classList.remove('bg-primary-container', 'text-on-primary-container');
+          t.classList.add('text-on-surface-variant');
+        });
+        tab.classList.add('bg-primary-container', 'text-on-primary-container');
+        tab.classList.remove('text-on-surface-variant');
+
+        badgeEl.textContent = data.freshness;
+        badgeEl.className = 'font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded ' + data.badgeClass;
+
+        listEl.innerHTML = data.rows.map(([label, val, color]) => `
+          <div class="bg-surface-container-low rounded-lg px-space-md py-space-sm flex items-center justify-between">
+            <span class="font-body-base text-body-base text-on-surface-variant">${label}</span>
+            <span class="font-mono-data text-mono-data ${color}">${val}</span>
+          </div>
+        `).join('');
+      });
+    });
+
+    const iopsEl = document.getElementById('kpi-total-iops');
+    const mbpsEl = document.getElementById('kpi-total-mbps');
+    const latEl = document.getElementById('kpi-avg-lat');
+
+    setInterval(() => {
+      const iops = 47500 + Math.floor(Math.random() * 3200);
+      const mbps = 1780 + Math.floor(Math.random() * 140);
+      const lat = (0.38 + Math.random() * 0.09).toFixed(2);
+      if (iopsEl) iopsEl.textContent = iops.toLocaleString();
+      if (mbpsEl) mbpsEl.textContent = mbps.toLocaleString() + ' MB/s';
+      if (latEl) latEl.textContent = lat + ' ms';
+    }, 2500);
+  })();
+</script></main></div></body></html>
