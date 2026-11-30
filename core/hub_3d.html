@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini PC Unified 3D Telemetry Hub</title>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg: #05080f;
+      --panel: rgba(11, 18, 30, 0.84);
+      --border: rgba(56, 189, 248, 0.24);
+      --cyan: #00f0ff;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --purple: #a855f7;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #0c1628 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    #viewport { position: fixed; inset: 0; z-index: 1; cursor: grab; }
+    #viewport:active { cursor: grabbing; }
+
+    header#topbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 18px;
+      background: linear-gradient(180deg, rgba(5,8,15,0.94), rgba(5,8,15,0.65));
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      padding: 4px 10px; border-radius: 6px; font-family: var(--mono);
+      font-size: 12px; font-weight: 800; color: var(--cyan);
+      border: 1px solid var(--cyan);
+      background: linear-gradient(135deg, rgba(0,240,255,0.18), rgba(168,85,247,0.18));
+    }
+    .title-main { font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .title-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button.btn {
+      background: rgba(15, 23, 42, 0.85); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    button.btn:hover, button.btn.active {
+      border-color: var(--cyan); background: rgba(0, 240, 255, 0.14); color: var(--cyan);
+    }
+
+    .health-pill {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 12px; border-radius: 999px; font-family: var(--mono); font-size: 12px;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45);
+      color: var(--emerald);
+    }
+
+    /* Container-query aware side & bottom HUD */
+    #hud-left, #hud-right {
+      position: fixed; top: 68px; bottom: 16px; width: min(340px, 28vw); z-index: 15;
+      display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+      pointer-events: none;
+    }
+    #hud-left { left: 16px; }
+    #hud-right { right: 16px; }
+
+    .card-wrap { container-type: inline-size; pointer-events: auto; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; backdrop-filter: blur(10px);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .card h2 {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em;
+      color: var(--cyan); font-family: var(--mono);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .metrics-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @container (min-width: 260px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .metric {
+      background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px; padding: 8px 10px;
+    }
+    .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .metric-val { font-size: 16px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+
+    .svc-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .svc-chip {
+      font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(15, 23, 42, 0.7);
+    }
+    .svc-chip.up { border-color: rgba(16, 185, 129, 0.5); color: var(--emerald); }
+    .svc-chip.down { border-color: rgba(244, 63, 94, 0.45); color: var(--rose); }
+
+    #history-drawer {
+      position: fixed; inset: 68px 16px 16px 16px; z-index: 25;
+      background: rgba(7, 11, 20, 0.95); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px; display: none; flex-direction: column; gap: 14px;
+      backdrop-filter: blur(14px); view-transition-name: main-panel;
+    }
+    body.show-history #history-drawer { display: flex; }
+    #history-heading { font-size: 16px; color: var(--cyan); font-family: var(--mono); }
+    .chart-box {
+      flex: 1; background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    svg.spark { width: 100%; height: 100%; min-height: 120px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport" aria-label="3D Hardware Digital Twin"></div>
+
+  <header id="topbar">
+    <div class="brand">
+      <div class="badge">MINIPC · 3D HUB</div>
+      <div>
+        <div class="title-main" id="twin-heading" tabindex="-1">Unified Z440 + Mini PC Digital Twin</div>
+        <div class="title-sub" id="conn-sub">Connecting to :8085 stream...</div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn active" id="btn-3d">3D Twin</button>
+      <button class="btn" id="btn-history">History &amp; Charts</button>
+      <button class="btn" id="btn-explode">Explode</button>
+      <button class="btn active" id="btn-tour">Auto-Tour</button>
+      <div class="health-pill" id="health-pill">HEALTH --/100</div>
+    </div>
+  </header>
+
+  <aside id="hud-left">
+    <div class="card-wrap">
+      <section class="card">
+        <h2><span>HP Z440 Workstation</span><span id="ws-state">--</span></h2>
+        <div class="metrics-grid">
+          <div class="metric"><div class="metric-label">CPU Load</div><div class="metric-val" id="ws-cpu">--%</div></div>
+          <div class="metric"><div class="metric-label">RAM Used</div><div class="metric-val" id="ws-ram">--%</div></div>
+          <div class="metric"><div class="metric-label">GPU Temp</div><div class="metric-val" id="ws-gpu-t">--°C</div></div>
+          <div class="metric"><div class="metric-label">GPU Util</div><div class="metric-val" id="ws-gpu-u">--%</div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="card-wrap">
+      <section class="card">
+        <h2><span>Workstation Network</span><span>LIVE</span></h2>
+        <div class="metrics-grid">
+          <div class="metric"><div class="metric-label">Wi-Fi 6 Down/Up</div><div class="metric-val" id="ws-wifi">--</div></div>
+          <div class="metric"><div class="metric-label">Ethernet Down/Up</div><div class="metric-val" id="ws-eth">--</div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="card-wrap">
+      <section class="card">
+        <h2><span>Selected Component</span><span id="sel-tag">CLICK 3D</span></h2>
+        <div id="sel-detail" style="font-size:12px;color:var(--muted);line-height:1.45;">
+          Click any component in the 3D scene (CPU, RAM, Quadro P400, Storage, or Mini PC) to inspect live telemetry.
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <aside id="hud-right">
+    <div class="card-wrap">
+      <section class="card">
+        <h2><span>Debian Mini PC Hub</span><span>192.168.137.50</span></h2>
+        <div class="metrics-grid">
+          <div class="metric"><div class="metric-label">CPU / Temp</div><div class="metric-val" id="mini-cpu">--</div></div>
+          <div class="metric"><div class="metric-label">RAM / Disk</div><div class="metric-val" id="mini-ram">--</div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="card-wrap">
+      <section class="card">
+        <h2><span>AI &amp; MCP Stack</span><span id="exp-cpu">Exporter --%</span></h2>
+        <div class="svc-list" id="svc-list"></div>
+      </section>
+    </div>
+
+    <div class="card-wrap">
+      <section class="card">
+        <h2><span>HWiNFO &amp; Alerts</span><span id="hw-state">--</span></h2>
+        <div id="alert-box" style="font-size:12px;color:var(--muted);line-height:1.45;">No active alerts.</div>
+      </section>
+    </div>
+  </aside>
+
+  <section id="history-drawer" aria-label="Telemetry History">
+    <h2 id="history-heading" tabindex="-1">60-Minute Bounded History (SQLite WAL on Mini PC)</h2>
+    <div class="chart-box">
+      <div style="font-size:12px;color:var(--muted);font-family:var(--mono);">Workstation CPU % (cyan) vs. GPU Temp °C (amber) vs. Mini PC Temp °C (purple)</div>
+      <svg class="spark" id="spark-svg" viewBox="0 0 800 220" preserveAspectRatio="none"></svg>
+    </div>
+  </section>
+
+  <script>
+    const state = { latest: null, exploded: false, tour: true, selected: null };
+
+    // --- Three.js 3D Digital Twin ---
+    const container = document.getElementById("viewport");
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(6.5, 4.4, 8.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+
+    scene.add(new THREE.AmbientLight(0x64748b, 1.1));
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.4);
+    keyLight.position.set(6, 10, 6);
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight(0xa855f7, 1.3, 25);
+    rimLight.position.set(-5, 4, -4);
+    scene.add(rimLight);
+
+    const grid = new THREE.GridHelper(18, 24, 0x0ea5e9, 0x1e293b);
+    grid.position.y = -1.6;
+    scene.add(grid);
+
+    const parts = [];
+    function addPart(name, geo, color, pos, explodeOffset) {
+      const mat = new THREE.MeshStandardMaterial({
+        color, roughness: 0.35, metalness: 0.65, emissive: color, emissiveIntensity: 0.14
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(...pos);
+      mesh.userData = {
+        name,
+        basePos: new THREE.Vector3(...pos),
+        explodePos: new THREE.Vector3(pos[0] + explodeOffset[0], pos[1] + explodeOffset[1], pos[2] + explodeOffset[2])
+      };
+      scene.add(mesh);
+      parts.push(mesh);
+      return mesh;
+    }
+
+    // HP Z440 Workstation Node (left/center)
+    addPart("Z440 Chassis", new THREE.BoxGeometry(2.8, 3.0, 2.2), 0x1e293b, [-1.6, 0.0, 0], [-0.4, 0, -0.5]);
+    const cpuMesh = addPart("Broadwell-EP CPU", new THREE.BoxGeometry(0.9, 0.55, 0.9), 0x00f0ff, [-1.6, 0.55, 0.2], [0, 1.2, 0.6]);
+    addPart("Quad-Channel DDR4 ECC", new THREE.BoxGeometry(0.18, 0.9, 1.1), 0x10b981, [-0.85, 0.55, 0.2], [0.7, 0.9, 0.4]);
+    const gpuMesh = addPart("Quadro P400 GPU", new THREE.BoxGeometry(1.5, 0.25, 0.85), 0xf59e0b, [-1.6, -0.35, 0.35], [0, -0.2, 1.3]);
+    addPart("NVMe / Storage Bay", new THREE.BoxGeometry(1.1, 0.45, 1.0), 0x38bdf8, [-1.6, -1.05, 0.1], [0, -0.8, 0.8]);
+
+    // Debian Mini PC Node (right)
+    const miniMesh = addPart("Debian Mini PC Hub", new THREE.BoxGeometry(1.3, 0.42, 1.3), 0xa855f7, [2.4, -0.9, 0], [0.7, 0.4, 0]);
+
+    // 1 Gbps LAN Link Beam
+    const linkGeo = new THREE.CylinderGeometry(0.035, 0.035, 2.7, 12);
+    linkGeo.rotateZ(Math.PI / 2);
+    const linkMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.75 });
+    const linkMesh = new THREE.Mesh(linkGeo, linkMat);
+    linkMesh.position.set(0.65, -0.9, 0);
+    scene.add(linkMesh);
+
+    // Raycaster for component inspection
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    renderer.domElement.addEventListener("pointerdown", (ev) => {
+      pointer.x = (ev.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(ev.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(parts);
+      if (hits.length) {
+        state.selected = hits[0].object.userData.name;
+        renderSelected();
+      }
+    });
+
+    function renderSelected() {
+      const tag = document.getElementById("sel-tag");
+      const box = document.getElementById("sel-detail");
+      if (!state.selected) return;
+      tag.textContent = state.selected;
+      const d = state.latest || {};
+      const ws = d.workstation || {};
+      const mini = d.minipc || {};
+      if (state.selected.includes("CPU")) {
+        box.textContent = `CPU Usage: ${(ws.cpu || {}).usage_pct ?? "--"}% | Freq: ${(ws.cpu || {}).freq_mhz ?? "--"} MHz | Cores: ${(ws.cpu || {}).logical_cores ?? "--"}`;
+      } else if (state.selected.includes("GPU")) {
+        const g = ws.gpu || {};
+        box.textContent = `${g.name || "Quadro P400"} | Temp: ${g.temp_c ?? "--"}°C | Util: ${g.util_pct ?? "--"}% | VRAM: ${g.vram_used_mb ?? "--"}/${g.vram_total_mb ?? "--"} MB | PCIe Gen${g.pcie_gen ?? "?"} x${g.pcie_width ?? "?"}`;
+      } else if (state.selected.includes("DDR4")) {
+        const m = ws.memory || {};
+        box.textContent = `RAM Used: ${m.used_gb ?? "--"} / ${m.total_gb ?? "--"} GB (${m.used_pct ?? "--"}%) | Swap: ${m.swap_pct ?? "--"}%`;
+      } else if (state.selected.includes("Storage")) {
+        const s = ws.storage || {};
+        box.textContent = `C: Used ${s.c_used_pct ?? "--"}% (${s.c_free_gb ?? "--"} GB free) | R/W: ${s.read_mbps ?? 0}/${s.write_mbps ?? 0} MB/s`;
+      } else if (state.selected.includes("Mini PC")) {
+        box.textContent = `Mini PC CPU: ${mini.cpu_pct ?? "--"}% | Temp: ${mini.cpu_temp_c ?? "--"}°C | RAM: ${(mini.memory || {}).used_pct ?? "--"}% | Disk Free: ${(mini.storage || {}).free_gb ?? "--"} GB`;
+      } else {
+        box.textContent = `HP Z440 Host: ${ws.host || "--"} | Uptime: ${Math.floor((ws.uptime_sec || 0) / 3600)}h | Health: ${d.health_score ?? "--"}/100`;
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (document.visibilityState === "hidden") return;
+      if (state.tour) {
+        const t = performance.now() * 0.00018;
+        camera.position.x = Math.cos(t) * 8.4;
+        camera.position.z = Math.sin(t) * 8.4;
+        camera.lookAt(0.2, -0.2, 0);
+      }
+      parts.forEach((p) => {
+        const target = state.exploded ? p.userData.explodePos : p.userData.basePos;
+        p.position.lerp(target, 0.08);
+      });
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- UI Controls & View Transitions ---
+    function switchMode(showHistory) {
+      const update = () => {
+        document.body.classList.toggle("show-history", showHistory);
+        document.getElementById("btn-3d").classList.toggle("active", !showHistory);
+        document.getElementById("btn-history").classList.toggle("active", showHistory);
+      };
+      const targetFocus = () => document.getElementById(showHistory ? "history-heading" : "twin-heading")?.focus();
+      if (!document.startViewTransition) {
+        update();
+        targetFocus();
+      } else {
+        const tr = document.startViewTransition(update);
+        tr.finished.finally(targetFocus);
+      }
+      if (showHistory) loadHistory();
+    }
+
+    document.getElementById("btn-3d").addEventListener("click", () => switchMode(false));
+    document.getElementById("btn-history").addEventListener("click", () => switchMode(true));
+    document.getElementById("btn-explode").addEventListener("click", (e) => {
+      state.exploded = !state.exploded;
+      e.currentTarget.classList.toggle("active", state.exploded);
+    });
+    document.getElementById("btn-tour").addEventListener("click", (e) => {
+      state.tour = !state.tour;
+      e.currentTarget.classList.toggle("active", state.tour);
+    });
+
+    function renderTelemetry(d) {
+      state.latest = d;
+      const ws = d.workstation || {};
+      const mini = d.minipc || {};
+      document.getElementById("conn-sub").textContent =
+        `Consolidated on Mini PC · Cadence ${d.poll_cadence_sec}s · Viewers ${d.active_viewers}`;
+      document.getElementById("health-pill").textContent = `HEALTH ${d.health_score ?? "--"}/100`;
+      document.getElementById("ws-state").textContent = d.workstation_online ? "ONLINE" : "STALE";
+      document.getElementById("ws-cpu").textContent = `${(ws.cpu || {}).usage_pct ?? "--"}%`;
+      document.getElementById("ws-ram").textContent = `${(ws.memory || {}).used_pct ?? "--"}%`;
+      document.getElementById("ws-gpu-t").textContent = `${(ws.gpu || {}).temp_c ?? "--"}°C`;
+      document.getElementById("ws-gpu-u").textContent = `${(ws.gpu || {}).util_pct ?? "--"}%`;
+
+      const wifi = (ws.network || {})["Wi-Fi 6"] || {};
+      const eth = (ws.network || {})["Ethernet"] || {};
+      document.getElementById("ws-wifi").textContent = `${wifi.down_mbps ?? 0} / ${wifi.up_mbps ?? 0}`;
+      document.getElementById("ws-eth").textContent = `${eth.down_mbps ?? 0} / ${eth.up_mbps ?? 0}`;
+
+      document.getElementById("mini-cpu").textContent = `${mini.cpu_pct ?? "--"}% · ${mini.cpu_temp_c ?? "--"}°C`;
+      document.getElementById("mini-ram").textContent = `${(mini.memory || {}).used_pct ?? "--"}% · ${(mini.storage || {}).free_gb ?? "--"}G`;
+      document.getElementById("exp-cpu").textContent = `Exporter ${(ws.self_metrics || {}).cpu_pct ?? "--"}%`;
+
+      const svcList = document.getElementById("svc-list");
+      svcList.replaceChildren();
+      Object.entries(ws.services || {}).forEach(([k, v]) => {
+        const span = document.createElement("span");
+        span.className = `svc-chip ${v.up ? "up" : "down"}`;
+        span.textContent = `${k}:${v.port}`;
+        svcList.appendChild(span);
+      });
+
+      const hw = ws.hwinfo;
+      document.getElementById("hw-state").textContent = hw && hw.available ? `ON (${hw.reading_count})` : "STANDBY";
+      const alerts = d.alerts || [];
+      document.getElementById("alert-box").textContent = alerts.length
+        ? alerts.map((a) => `[${a.severity}] ${a.title}`).join(" | ")
+        : "No active alerts. Workstation running at sub-baseline overhead.";
+
+      // Thermal/load glow in 3D
+      const cpuPct = (ws.cpu || {}).usage_pct || 0;
+      cpuMesh.material.emissiveIntensity = 0.12 + (cpuPct / 100) * 0.65;
+      const gpuPct = (ws.gpu || {}).util_pct || 0;
+      gpuMesh.material.emissiveIntensity = 0.12 + (gpuPct / 100) * 0.65;
+
+      renderSelected();
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch("/api/history?minutes=60");
+        const data = await res.json();
+        const rows = data.samples || [];
+        const svg = document.getElementById("spark-svg");
+        svg.replaceChildren();
+        if (rows.length < 2) return;
+        const plotLine = (key, color, maxVal) => {
+          const pts = rows.map((r, i) => {
+            const x = (i / (rows.length - 1)) * 800;
+            const y = 210 - (Math.min(maxVal, Math.max(0, r[key] || 0)) / maxVal) * 195;
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+          }).join(" ");
+          const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+          poly.setAttribute("fill", "none");
+          poly.setAttribute("stroke", color);
+          poly.setAttribute("stroke-width", "2.2");
+          poly.setAttribute("points", pts);
+          svg.appendChild(poly);
+        };
+        plotLine("ws_cpu_pct", "#00f0ff", 100);
+        plotLine("ws_gpu_temp", "#f59e0b", 100);
+        plotLine("mini_temp_c", "#a855f7", 100);
+      } catch (e) {}
+    }
+
+    // Client-driven SSE that pauses automatically when tab is hidden
+    let evt = null;
+    function connectStream() {
+      if (evt || document.visibilityState === "hidden") return;
+      evt = new EventSource("/api/stream");
+      evt.onmessage = (e) => {
+        try { renderTelemetry(JSON.parse(e.data)); } catch (_) {}
+      };
+      evt.onerror = () => {
+        if (evt) { evt.close(); evt = null; }
+        setTimeout(connectStream, 4000);
+      };
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden" && evt) {
+        evt.close(); evt = null;
+      } else if (document.visibilityState === "visible") {
+        connectStream();
+      }
+    });
+    fetch("/api/status").then((r) => r.json()).then(renderTelemetry).catch(() => {});
+    connectStream();
+  </script>
+</body>
+</html>

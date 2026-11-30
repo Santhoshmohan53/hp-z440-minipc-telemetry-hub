@@ -1,0 +1,2190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Unified Telemetry &amp; Correlation Hub</title>
+  <style>
+    :root {
+      --bg: #050811;
+      --bg-grid: rgba(0, 240, 255, 0.035);
+      --surface: rgba(11, 18, 33, 0.92);
+      --surface-alt: #0f182b;
+      --surface-elev: #132038;
+      --border: rgba(56, 189, 248, 0.22);
+      --border-strong: rgba(0, 240, 255, 0.48);
+      --text: #e6f1ff;
+      --muted: #8ca3c4;
+      --accent: #00e5ff;
+      --accent-2: #a855f7;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --scrollbar-track: #090f1d;
+      --scrollbar-thumb: #263b5e;
+
+      color-scheme: dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      .scroller { scrollbar-width: auto; }
+      .scroller::-webkit-scrollbar { width: 8px; height: 8px; }
+      .scroller::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+      .scroller::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; max-width: 100%; overflow-x: clip; }
+    body {
+      margin: 0;
+      max-width: 100%;
+      overflow-x: clip;
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 15% -10%, rgba(0, 229, 255, 0.11), transparent 60%),
+        radial-gradient(ellipse 65% 40% at 88% -8%, rgba(168, 85, 247, 0.09), transparent 55%),
+        linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+      background-size: auto, auto, 32px 32px, 32px 32px;
+      background-attachment: fixed;
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .ok { color: var(--ok); text-shadow: 0 0 10px rgba(16, 185, 129, 0.35); }
+    .warn { color: var(--warn); text-shadow: 0 0 10px rgba(245, 158, 11, 0.35); }
+    .err { color: var(--err); text-shadow: 0 0 10px rgba(239, 68, 68, 0.4); }
+
+    @keyframes pulse-beacon {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7), 0 0 10px rgba(16, 185, 129, 0.8); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0), 0 0 14px rgba(16, 185, 129, 1); }
+    }
+
+    /* Sticky Control-Room Topbar */
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(6, 11, 22, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-strong);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(0, 229, 255, 0.15);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .brand-tag {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(0, 229, 255, 0.12);
+      border: 1px solid rgba(0, 229, 255, 0.38);
+      color: var(--accent);
+      letter-spacing: 0.08em;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--ok);
+      display: inline-block;
+      animation: pulse-beacon 2.2s infinite;
+    }
+    .dot.offline {
+      background: var(--err);
+      animation: none;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.9);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    button, select, .nav-link-btn {
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    button:hover, select:hover, .nav-link-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-elev);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.15);
+    }
+    button.active {
+      background: rgba(0, 229, 255, 0.16);
+      color: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.22);
+    }
+
+    /* Sector Quick-Jump Bar */
+    nav.sector-nav {
+      max-width: 1720px;
+      margin: 10px auto 0;
+      padding: 0 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .sector-pill {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      background: rgba(11, 18, 33, 0.78);
+      color: var(--muted);
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .sector-pill:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    main.page {
+      max-width: 1720px;
+      margin: 0 auto;
+      padding: 12px 20px 32px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .alert-bar {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--warn);
+      background: rgba(245, 158, 11, 0.10);
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.15);
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .alert-bar.visible { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    /* Responsive Grid Sections */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+      gap: 14px;
+    }
+    .grid-2 > *, .corr-layout > *, .dev-grid > * {
+      min-width: 0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+      gap: 14px;
+    }
+
+    /* Size-aware Tactical Control-Room Cards */
+    .panel-wrap {
+      container-type: inline-size;
+      min-width: 0;
+    }
+    .panel {
+      position: relative;
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      height: 100%;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(0, 229, 255, 0.12);
+      overflow: hidden;
+    }
+    .panel::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), rgba(168, 85, 247, 0.55) 45%, transparent 85%);
+      opacity: 0.85;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+      padding-bottom: 8px;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #f0f7ff;
+    }
+
+    /* Size-aware KPI grid inside a card */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @supports (container-type: inline-size) {
+      @media (min-width: 600px) {
+        .kpi-grid { grid-template-columns: 1fr; }
+      }
+      @container (min-width: 340px) {
+        .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      }
+      @container (min-width: 660px) {
+        .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+      }
+    }
+
+    .kpi {
+      background: var(--surface-alt);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.15s ease;
+    }
+    .kpi:hover { border-color: rgba(0, 229, 255, 0.42); }
+    .kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .kpi-val { font-size: 20px; font-weight: 700; color: #f8fbff; }
+    .kpi-sub { font-size: 11px; color: var(--muted); }
+
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, var(--accent));
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.45);
+      transition: width 0.25s ease;
+    }
+
+    /* Per-core mini bars */
+    .cores-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+    @container (min-width: 520px) {
+      .cores-grid { grid-template-columns: repeat(12, 1fr); }
+    }
+    .core-box {
+      background: var(--surface-alt);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 6px;
+      padding: 5px 4px;
+      text-align: center;
+      font-size: 11px;
+    }
+
+    /* Correlation Section */
+    .corr-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @container (min-width: 920px) {
+      .corr-layout {
+        grid-template-columns: 1.15fr 1fr;
+      }
+    }
+    .matrix-scroll {
+      overflow-x: auto;
+    }
+    .matrix-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .matrix-table th, .matrix-table td {
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      padding: 5px 4px;
+      text-align: center;
+      min-width: 48px;
+    }
+    .matrix-table th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .matrix-cell {
+      cursor: pointer;
+      font-weight: 600;
+      transition: outline 0.15s ease, filter 0.15s ease;
+    }
+    .matrix-cell:hover { filter: brightness(1.25); }
+    .matrix-cell.selected {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    .pair-list {
+      display: grid;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .pair-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      background: var(--surface-alt);
+      cursor: pointer;
+      font-size: 12px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .pair-item:hover { background: var(--surface-elev); }
+    .pair-item.selected {
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    /* Canvases */
+    .chart-box {
+      position: relative;
+      width: 100%;
+      height: 240px;
+    }
+    canvas.chart-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 8px;
+      background: #080f1d;
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+    .series-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Responsive Tables */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(420px, 70vh);
+      container-type: inline-size;
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 8px;
+      background: #09101f;
+    }
+    .resp-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 12px;
+    }
+    .resp-table caption {
+      text-align: left;
+      padding: 8px 10px;
+      font-weight: 600;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--surface-alt);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .resp-table thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--surface-elev);
+    }
+    .resp-table th, .resp-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.12);
+      text-align: left;
+      white-space: nowrap;
+    }
+    .resp-table tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: #0b1426;
+      font-weight: 600;
+    }
+
+    @container (width < 600px) {
+      .resp-table, .resp-table thead, .resp-table tbody, .resp-table tr, .resp-table th, .resp-table td {
+        display: block;
+      }
+      .resp-table thead { display: none; }
+      .resp-table tr {
+        margin: 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--surface-alt);
+      }
+      .resp-table tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--surface-elev);
+        border-bottom: 1px solid var(--border);
+      }
+      .resp-table td {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        white-space: normal;
+      }
+      .net-table {
+        --col-2: "Host";
+        --col-3: "Status";
+        --col-4: "Link";
+        --col-5: "Down (Mbps)";
+        --col-6: "Up (Mbps)";
+        --col-7: "Total RX / TX";
+      }
+      .net-table td:nth-child(2)::before { content: var(--col-2) ": "; color: var(--muted); font-weight: 600; }
+      .net-table td:nth-child(3)::before { content: var(--col-3) ": "; color: var(--muted); font-weight: 600; }
+      .net-table td:nth-child(4)::before { content: var(--col-4) ": "; color: var(--muted); font-weight: 600; }
+      .net-table td:nth-child(5)::before { content: var(--col-5) ": "; color: var(--muted); font-weight: 600; }
+      .net-table td:nth-child(6)::before { content: var(--col-6) ": "; color: var(--muted); font-weight: 600; }
+      .net-table td:nth-child(7)::before { content: var(--col-7) ": "; color: var(--muted); font-weight: 600; }
+
+      .summary-table {
+        --col-2: "Min";
+        --col-3: "Avg";
+        --col-4: "Max";
+        --col-5: "Last in Window";
+        --col-6: "Samples";
+      }
+      .summary-table td:nth-child(2)::before { content: var(--col-2) ": "; color: var(--muted); font-weight: 600; }
+      .summary-table td:nth-child(3)::before { content: var(--col-3) ": "; color: var(--muted); font-weight: 600; }
+      .summary-table td:nth-child(4)::before { content: var(--col-4) ": "; color: var(--muted); font-weight: 600; }
+      .summary-table td:nth-child(5)::before { content: var(--col-5) ": "; color: var(--muted); font-weight: 600; }
+      .summary-table td:nth-child(6)::before { content: var(--col-6) ": "; color: var(--muted); font-weight: 600; }
+    }
+
+    /* Services & Extras */
+    .svc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .svc-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      background: var(--surface-alt);
+      font-size: 12px;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: rgba(0, 229, 255, 0.08);
+      color: var(--accent);
+    }
+    .kv-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+    }
+    .kv-box {
+      background: var(--surface-alt);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 12px;
+    }
+    .kv-box .k { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kv-box .v { font-weight: 700; }
+    .inc-card {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--warn);
+      background: var(--surface-alt);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .inc-card.critical { border-left-color: var(--err); }
+    details.dev-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+    }
+    details.dev-panel > summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    details.dev-panel > summary::-webkit-details-marker { display: none; }
+    .dev-grid {
+      margin-top: 12px;
+      display: grid;
+      gap: 12px;
+    }
+    pre.json-pre {
+      margin: 0;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      background: #070d1a;
+      max-height: 260px;
+      overflow: auto;
+      font-size: 11px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    body.kiosk-mode header.topbar .controls button:not(#kiosk-btn),
+    body.kiosk-mode nav.sector-nav { display: none; }
+    body.kiosk-mode main.page { max-width: 100%; padding: 10px 14px; }
+    dialog {
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      background: #0b1221;
+      color: var(--text);
+      padding: 18px 20px;
+      max-width: 440px;
+      width: calc(100vw - 32px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.75);
+    }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop {
+      background: rgba(2, 6, 14, 0.75);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    .cfg-form { display: grid; gap: 10px; margin-top: 10px; }
+    .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+    .cfg-row input {
+      width: 90px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+    }
+
+    /* Smart Infographic Progress Rings (modern-web-guidance: progress-ring) */
+    @property --value {
+      syntax: '<number>';
+      inherits: true;
+      initial-value: 0;
+    }
+    .progress-ring-wrapper {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: var(--ring-size, 84px);
+      height: var(--ring-size, 84px);
+      flex: 0 0 auto;
+    }
+    progress.progress-ring {
+      --size: var(--ring-size, 84px);
+      --thickness: 9px;
+      --track-color: rgba(148, 163, 184, 0.16);
+      --fill-color: var(--ok);
+      --value: attr(value type(<number>));
+      width: var(--size);
+      height: var(--size);
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: 50%;
+      background: conic-gradient(var(--fill-color) calc(var(--value) * 1%), var(--track-color) 0);
+      background-clip: border-area;
+      border: var(--thickness) solid transparent;
+      background-origin: border-box;
+      transition: --value 0s ease-in-out;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      progress.progress-ring { transition-duration: 0.4s; }
+    }
+    @media (forced-colors: active) {
+      progress.progress-ring {
+        forced-color-adjust: none;
+        --fill-color: CanvasText;
+        --track-color: Canvas;
+      }
+    }
+    @supports not (background-clip: border-area) {
+      progress.progress-ring {
+        mask-image: radial-gradient(transparent calc(50% - var(--thickness)), black calc(50% - var(--thickness) + 0.5px));
+        border: 0;
+      }
+    }
+    progress.progress-ring::-webkit-progress-bar,
+    progress.progress-ring::-webkit-progress-value,
+    progress.progress-ring::-moz-progress-bar {
+      display: none;
+      background: none;
+    }
+    .progress-ring-content {
+      position: absolute;
+      text-align: center;
+      line-height: 1.15;
+      pointer-events: none;
+    }
+
+    /* Flashy Red Attention Overview & Green/Yellow/Red Escalation Profile */
+    @keyframes attention-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65), 0 0 18px rgba(239, 68, 68, 0.35); border-color: rgba(239, 68, 68, 0.95); }
+      50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0), 0 0 28px rgba(239, 68, 68, 0.65); border-color: rgba(248, 113, 113, 1); }
+    }
+    .attention-overview {
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      background: rgba(16, 185, 129, 0.08);
+      display: grid;
+      gap: 8px;
+    }
+    .attention-overview.state-warn {
+      border-color: rgba(245, 158, 11, 0.65);
+      background: rgba(245, 158, 11, 0.11);
+    }
+    .attention-overview.state-crit {
+      border: 2px solid #ef4444;
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.22), rgba(127, 29, 29, 0.25));
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .attention-overview.state-crit:not(.motion-paused) {
+        animation: attention-pulse 1.6s ease-in-out infinite;
+      }
+    }
+    .attention-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .attention-items {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 8px;
+    }
+    .attn-card {
+      border-radius: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      background: rgba(7, 13, 26, 0.78);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .attn-card.crit { border-color: rgba(239, 68, 68, 0.85); background: rgba(127, 29, 29, 0.35); }
+    .attn-card.warn { border-color: rgba(245, 158, 11, 0.7); background: rgba(120, 53, 15, 0.25); }
+
+    /* Power, Thermals, Fans & RAM Infographic Layout */
+    .ring-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+    .ring-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .ring-card.ok { border-color: rgba(16, 185, 129, 0.45); }
+    .ring-card.warn { border-color: rgba(245, 158, 11, 0.65); }
+    .ring-card.err { border-color: rgba(239, 68, 68, 0.85); background: rgba(127, 29, 29, 0.22); }
+    .therm-track {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.25) 0%, rgba(245, 158, 11, 0.28) 75%, rgba(239, 68, 68, 0.38) 100%);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .therm-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.3s ease, background-color 0.2s ease;
+    }
+    .fan-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+    .fan-card {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: grid;
+      gap: 3px;
+    }
+    .fan-card.ok { border-color: rgba(16, 185, 129, 0.45); }
+    .fan-card.warn { border-color: rgba(245, 158, 11, 0.65); }
+    .fan-card.err { border-color: rgba(239, 68, 68, 0.85); background: rgba(127, 29, 29, 0.22); }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .status-pill.ok { background: rgba(16, 185, 129, 0.16); color: var(--ok); border: 1px solid rgba(16, 185, 129, 0.5); }
+    .status-pill.warn { background: rgba(245, 158, 11, 0.16); color: var(--warn); border: 1px solid rgba(245, 158, 11, 0.55); }
+    .status-pill.err { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.85); }
+  </style>
+</head>
+<body class="scroller">
+  <header class="topbar">
+    <div class="brand">
+      <span id="ws-dot" class="dot"></span>
+      <span class="brand-tag mono">NOC // GRID</span>
+      <span>Unified Telemetry &amp; Correlation Hub</span>
+      <span id="host-badge" class="pill mono">--</span>
+    </div>
+    <div class="controls">
+      <span class="pill">Health: <strong id="health-score" class="mono">--</strong></span>
+      <span class="pill">Cadence: <strong id="poll-cadence" class="mono">--</strong></span>
+      <span class="pill">Viewers: <strong id="viewer-count" class="mono">--</strong></span>
+      <label class="pill">
+        Window
+        <select id="window-select" aria-label="History and correlation time window">
+          <option value="15">15m</option>
+          <option value="60" selected>60m</option>
+          <option value="360">6h</option>
+          <option value="1440">24h</option>
+        </select>
+      </label>
+      <button id="pause-btn" type="button" title="Shortcut: Space">Pause Live</button>
+      <button id="refresh-btn" type="button">Refresh Now</button>
+      <button id="cfg-btn" type="button">Thresholds</button>
+      <button id="dev-btn" type="button" title="Shortcut: D">Dev Mode</button>
+      <button id="kiosk-btn" type="button" title="Shortcut: K">Kiosk</button>
+    </div>
+  </header>
+
+  <nav class="sector-nav mono" aria-label="Control-room sectors">
+    <a class="sector-pill" href="#sec-telemetry">01 TELEMETRY</a>
+    <a class="sector-pill" href="#sec-power-thermals">01B POWER &amp; THERMALS</a>
+    <a class="sector-pill" href="#sec-correlations">02 CORRELATIONS</a>
+    <a class="sector-pill" href="#sec-trends">03 TRENDS</a>
+    <a class="sector-pill" href="#sec-network">04 NET &amp; SUMMARY</a>
+    <a class="sector-pill" href="#sec-services">05 SERVICES &amp; CHATS</a>
+    <a class="sector-pill" href="#sec-hardware">06 HARDWARE &amp; VRAM</a>
+    <a class="sector-pill" href="#sec-ai">07 AI &amp; INCIDENTS</a>
+    <a class="sector-pill" href="#dev-mode-details">08 DIAGNOSTICS</a>
+  </nav>
+
+  <main class="page">
+    <div id="attention-overview" class="attention-overview" role="status" aria-live="polite">
+      <div class="attention-head">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="attn-pill" class="status-pill ok">ALL OK</span>
+          <strong id="attn-summary">Evaluating hardware standards &amp; active alerts…</strong>
+        </div>
+        <button id="attn-pause-btn" type="button" style="display:none;">Pause Pulse</button>
+      </div>
+      <div id="attention-items" class="attention-items"></div>
+    </div>
+    <div id="alert-bar" class="alert-bar" role="status" aria-live="polite"></div>
+
+    <!-- Row 1: Workstation + Mini PC Live Hardware -->
+    <section id="sec-telemetry" class="grid-2">
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Workstation (HP Z440)</h2>
+            <span id="ws-meta" class="mono muted" style="font-size:12px;">--</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span class="kpi-label">CPU Load</span>
+              <span id="ws-cpu" class="kpi-val mono">--%</span>
+              <span id="ws-cpu-sub" class="kpi-sub mono">-- MHz · -- cores</span>
+              <div class="bar-track"><div id="ws-cpu-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Memory</span>
+              <span id="ws-ram" class="kpi-val mono">--%</span>
+              <span id="ws-ram-sub" class="kpi-sub mono">-- / -- GB · Swap --%</span>
+              <div class="bar-track"><div id="ws-ram-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">GPU (<span id="ws-gpu-name">--</span>)</span>
+              <span id="ws-gpu" class="kpi-val mono">--°C / --%</span>
+              <span id="ws-gpu-sub" class="kpi-sub mono">VRAM -- / -- MB · Fan --%</span>
+              <div class="bar-track"><div id="ws-gpu-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Storage (C:)</span>
+              <span id="ws-disk" class="kpi-val mono">--%</span>
+              <span id="ws-disk-sub" class="kpi-sub mono">Free -- GB · R/W --/-- MB/s</span>
+              <div class="bar-track"><div id="ws-disk-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px;">Per-Core CPU Utilization</div>
+            <div id="cores-grid" class="cores-grid"></div>
+          </div>
+          <div id="ws-exporter-meta" class="mono muted" style="font-size:11px;">Exporter PID --</div>
+        </article>
+      </div>
+
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Mini PC Hub (192.168.137.50)</h2>
+            <span id="mini-meta" class="mono muted" style="font-size:12px;">--</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span class="kpi-label">Mini CPU</span>
+              <span id="mini-cpu" class="kpi-val mono">--%</span>
+              <span class="kpi-sub mono">Direct /proc/stat</span>
+              <div class="bar-track"><div id="mini-cpu-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Mini Thermal</span>
+              <span id="mini-temp" class="kpi-val mono">--°C</span>
+              <span class="kpi-sub mono">/sys/class/thermal</span>
+              <div class="bar-track"><div id="mini-temp-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Mini Memory</span>
+              <span id="mini-ram" class="kpi-val mono">--%</span>
+              <span id="mini-ram-sub" class="kpi-sub mono">-- / -- GB</span>
+              <div class="bar-track"><div id="mini-ram-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Mini Storage</span>
+              <span id="mini-disk" class="kpi-val mono">--%</span>
+              <span id="mini-disk-sub" class="kpi-sub mono">Free -- / -- GB</span>
+              <div class="bar-track"><div id="mini-disk-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span class="kpi-label">Thermal Coupling (GPU)</span>
+              <span id="insight-gpu-thermal" class="kpi-val mono" style="font-size:16px;">--</span>
+              <span class="kpi-sub">GPU Util vs. GPU Temp (r / slope)</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Cross-Host Coupling</span>
+              <span id="insight-cross-host" class="kpi-val mono" style="font-size:16px;">--</span>
+              <span class="kpi-sub">Strongest WS vs. Mini PC link</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Thermal Coupling (Mini)</span>
+              <span id="insight-mini-thermal" class="kpi-val mono" style="font-size:16px;">--</span>
+              <span class="kpi-sub">Mini CPU vs. Mini Temp (r / slope)</span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Saved Chats</span>
+              <span id="chats-count" class="kpi-val mono" style="font-size:16px;">--</span>
+              <span id="chats-sub" class="kpi-sub">SQLite archive</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Row 1B: Power Standards (Mfr vs Actual), CPU Thermals/Voltage/Clocks/Throttle, Fans & RAM -->
+    <section id="sec-power-thermals" class="grid-2">
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Power Standards (Mfr vs Actual) &amp; CPU Telemetry</h2>
+            <span id="throttle-guard-pill" class="status-pill ok">NO THROTTLE</span>
+          </div>
+          <div class="ring-grid">
+            <div id="ring-card-cpu-pwr" class="ring-card ok">
+              <div class="progress-ring-wrapper">
+                <progress id="ring-cpu-pwr" value="0" max="100" aria-label="CPU Package Power vs Manufacturer TDP" class="progress-ring"></progress>
+                <div class="progress-ring-content mono" aria-hidden="true">
+                  <div id="ring-cpu-pwr-val" style="font-size:13px;font-weight:700;">--W</div>
+                  <div class="muted" style="font-size:10px;">/ 140W</div>
+                </div>
+              </div>
+              <div style="display:grid;gap:2px;">
+                <span class="kpi-label">CPU Package Power</span>
+                <span id="cpu-pwr-status" class="mono" style="font-size:12px;">Mfr TDP: 140W</span>
+                <span id="cpu-vcore-sub" class="kpi-sub mono">Vcore: -- · Spec 0.65–1.35V</span>
+              </div>
+            </div>
+            <div id="ring-card-gpu-pwr" class="ring-card ok">
+              <div class="progress-ring-wrapper">
+                <progress id="ring-gpu-pwr" value="0" max="100" aria-label="GPU Power vs Manufacturer TDP" class="progress-ring"></progress>
+                <div class="progress-ring-content mono" aria-hidden="true">
+                  <div id="ring-gpu-pwr-val" style="font-size:13px;font-weight:700;">--W</div>
+                  <div class="muted" style="font-size:10px;">/ 30W</div>
+                </div>
+              </div>
+              <div style="display:grid;gap:2px;">
+                <span class="kpi-label">GPU Power (Quadro P400)</span>
+                <span id="gpu-pwr-status" class="mono" style="font-size:12px;">Mfr TDP: 30W</span>
+                <span id="sys-pwr-sub" class="kpi-sub mono">Est. Compute: --W / 215W</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:grid;gap:6px;margin-top:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+              <span class="kpi-label">CPU Thermals (Core Max vs TJ Max 100°C)</span>
+              <span id="cpu-therm-meta" class="mono">--°C / 100°C TJ Max (Margin --°C)</span>
+            </div>
+            <div class="therm-track"><div id="cpu-therm-fill" class="therm-fill"></div></div>
+            <div id="cpu-temp-levels" class="kv-list" style="margin-top:4px;">
+              <div class="kv-box"><span class="k">Core Max (DTS)</span><span id="lvl-core-max" class="v mono">--</span></div>
+              <div class="kv-box"><span class="k">CPU0 EC / Ambient</span><span id="lvl-ec-amb" class="v mono">--</span></div>
+              <div class="kv-box"><span class="k">Effective / Base Clock</span><span id="lvl-clocks" class="v mono">--</span></div>
+              <div class="kv-box"><span class="k">Throttle Events (24h)</span><span id="lvl-throttle" class="v mono">--</span></div>
+            </div>
+            <div id="per-core-temps-row" class="mono muted" style="font-size:11px;">Per-core DTS: --</div>
+          </div>
+        </article>
+      </div>
+
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Cooling Fan Speeds &amp; RAM Standards</h2>
+            <span id="ram-std-pill" class="status-pill ok">RAM OK</span>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px;">System &amp; GPU Fan Speeds (RPM)</div>
+            <div id="fan-grid" class="fan-grid"></div>
+          </div>
+          <div style="display:grid;gap:6px;margin-top:10px;">
+            <div class="kpi-label">RAM (4×8GB DDR4-2133 ECC Quad-Channel)</div>
+            <div class="kv-list">
+              <div class="kv-box"><span class="k">Transfer Speed (Actual / Rated)</span><span id="ram-speed-val" class="v mono">-- MT/s</span></div>
+              <div class="kv-box"><span class="k">Quad-Channel Peak Bandwidth</span><span id="ram-bw-val" class="v mono">68.27 GB/s</span></div>
+              <div class="kv-box"><span class="k">RAM Power / JEDEC Voltage</span><span id="ram-pwr-val" class="v mono">~12W est · 1.20V</span></div>
+              <div class="kv-box"><span class="k">RAM Temperature (Max 85°C)</span><span id="ram-temp-val" class="v mono">--</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Row 2: Computed Correlations (Heatmap Matrix + OLS Scatter Plot + Ranked Pairs) -->
+    <section id="sec-correlations" class="panel-wrap">
+      <article class="panel">
+        <div class="panel-head">
+          <h2>Computed Cross-Metric Correlations (Pearson r &amp; Linear Regression)</h2>
+          <span id="corr-meta" class="mono muted" style="font-size:12px;">-- samples</span>
+        </div>
+        <div class="corr-layout">
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px;">9×9 Correlation Matrix (click any cell to inspect scatter &amp; regression)</div>
+            <div class="matrix-scroll scroller">
+              <table id="corr-matrix" class="matrix-table" aria-label="Correlation matrix"></table>
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <strong id="scatter-title" style="font-size:13px;">Select a pair</strong>
+              <span id="scatter-stats" class="mono muted" style="font-size:12px;">r = -- · R² = --</span>
+            </div>
+            <div class="chart-box" style="height:210px;">
+              <canvas id="scatter-canvas" class="chart-canvas"></canvas>
+            </div>
+            <div class="kpi-label">Top Ranked Correlations (Absolute |r|)</div>
+            <div id="pair-list" class="pair-list scroller"></div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Row 3: Multi-Series Time-Series Chart -->
+    <section id="sec-trends" class="panel-wrap">
+      <article class="panel">
+        <div class="panel-head">
+          <h2>Synchronized Time-Series Trends</h2>
+          <div id="series-toggles" class="series-toggles"></div>
+        </div>
+        <div class="chart-box">
+          <canvas id="trend-canvas" class="chart-canvas"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- Row 4: Network Interfaces + Window Summary Statistics -->
+    <section id="sec-network" class="grid-2">
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Network Interfaces (Workstation + Mini PC)</h2>
+            <span class="mono muted" style="font-size:12px;">Real delta rates</span>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="net-cap" class="table-wrapper scroller">
+            <table class="resp-table net-table">
+              <caption id="net-cap">Active network adapters and live throughput</caption>
+              <thead>
+                <tr>
+                  <th>Interface</th>
+                  <th>Host</th>
+                  <th>Status</th>
+                  <th>Link</th>
+                  <th>Down (Mbps)</th>
+                  <th>Up (Mbps)</th>
+                  <th>Total RX / TX</th>
+                </tr>
+              </thead>
+              <tbody id="net-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Window Summary Statistics</h2>
+            <span id="summary-window-label" class="mono muted" style="font-size:12px;">60m</span>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="sum-cap" class="table-wrapper scroller">
+            <table class="resp-table summary-table">
+              <caption id="sum-cap">Min, average, peak, and latest values</caption>
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>Min</th>
+                  <th>Avg</th>
+                  <th>Max</th>
+                  <th>Last in Window</th>
+                  <th>Samples</th>
+                </tr>
+              </thead>
+              <tbody id="summary-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Row 5: Services, HWiNFO Sensors, and Saved Chats -->
+    <section id="sec-services" class="grid-2">
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Workstation Services &amp; HWiNFO64</h2>
+            <span id="hwinfo-badge" class="badge mono">HWiNFO: --</span>
+          </div>
+          <div id="svc-grid" class="svc-grid"></div>
+          <div id="hwinfo-box" class="mono muted" style="font-size:12px;">HWiNFO shared memory not active.</div>
+        </article>
+      </div>
+
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Recent Saved Chats Archive</h2>
+            <span class="mono muted" style="font-size:12px;">/api/chats (<span id="chats-archive-count">0</span>)</span>
+          </div>
+          <div id="chats-list" class="pair-list scroller" style="max-height:200px;"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Row 6: Deep Hardware, Commit, PCIe/BAR1, ECC/WHEA & SMB Diagnostics -->
+    <section id="sec-hardware" class="grid-2">
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Deep Hardware, Commit &amp; Reliability</h2>
+            <span id="bottleneck-badge" class="badge mono">Balanced</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-box"><span class="k">Windows Commit</span><span id="hw-commit" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Mem Compression / Faults</span><span id="hw-compress" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">PCIe Link &amp; ASPM</span><span id="hw-pcie" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">BAR1 &amp; GPU P-State</span><span id="hw-bar1" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">WHEA ECC (24h / 7d)</span><span id="hw-whea" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Thermal Margin / Throttle</span><span id="hw-throttle" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">SMB Z: (:445 / Mount)</span><span id="hw-smb" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">ECC DIMM Geometry</span><span id="hw-dimms" class="v mono" style="font-size:11px;">--</span></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Per-Process VRAM &amp; Top Processes</h2>
+            <span class="mono muted" style="font-size:12px;">PDH WDDM Budget + RAM</span>
+          </div>
+          <div style="display:grid;gap:10px;">
+            <div tabindex="0" role="region" aria-label="Per-process GPU VRAM" class="table-wrapper scroller" style="max-block-size:165px;">
+              <table class="resp-table">
+                <caption>GPU VRAM Attribution (WDDM dedicated budget — may exceed physical 2048 MB due to WDDM paging)</caption>
+                <thead><tr><th>Process</th><th>PID</th><th>WDDM Budget</th></tr></thead>
+                <tbody id="vram-proc-tbody"></tbody>
+              </table>
+            </div>
+            <div tabindex="0" role="region" aria-label="Top workstation processes" class="table-wrapper scroller" style="max-block-size:210px;">
+              <table class="resp-table">
+                <caption>Heaviest Processes</caption>
+                <thead><tr><th>Process</th><th>RAM</th><th>CPU</th></tr></thead>
+                <tbody id="top-proc-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Row 7: AI / LLM Intelligence + Antigravity Token Ledger + Incidents/Alerts -->
+    <section id="sec-ai" class="grid-2">
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>AI Inference Provenance &amp; Token Ledger</h2>
+            <span id="llama-sleep-badge" class="badge mono">--</span>
+          </div>
+          <div class="kv-list">
+            <div class="kv-box"><span class="k">Active Model &amp; Quant</span><span id="ai-model" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Throughput (Prompt / Gen)</span><span id="ai-tps" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">KV Cache / Slots</span><span id="ai-kv" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Sampling Params</span><span id="ai-sampling" class="v mono" style="font-size:11px;">--</span></div>
+            <div class="kv-box"><span class="k">Token Ledger Turns / Files</span><span id="tok-turns" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Total Tokens / Cache Hit</span><span id="tok-total" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Tracked Spend / Peaks</span><span id="tok-spend" class="v mono">--</span></div>
+            <div class="kv-box"><span class="k">Top Token Model</span><span id="tok-top" class="v mono" style="font-size:11px;">--</span></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="panel-wrap">
+        <article class="panel">
+          <div class="panel-head">
+            <h2>Incident Correlation &amp; Alert Recovery Ledger</h2>
+            <span id="inc-count-badge" class="badge mono">0 active</span>
+          </div>
+          <div id="incidents-list" style="display:grid;gap:8px;"></div>
+          <div tabindex="0" role="region" aria-label="Alert recovery ledger" class="table-wrapper scroller" style="max-block-size:170px;">
+            <table class="resp-table">
+              <caption>Recent Alert Transitions (10s hysteresis)</caption>
+              <thead><tr><th>Time</th><th>Rule</th><th>State</th><th>Details</th></tr></thead>
+              <tbody id="alerts-history-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Row 8: Collapsible Developer & Diagnostics Mode (searchable via Ctrl+F) -->
+    <details id="dev-mode-details" class="dev-panel">
+      <summary>
+        <span>Developer &amp; Diagnostics Mode (JSON Explorer, HWiNFO Registry, Provenance, API Tester)</span>
+        <span class="mono muted" style="font-size:12px;">Press D to toggle</span>
+      </summary>
+      <div class="dev-grid">
+        <div class="grid-2">
+          <div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+              <input id="json-filter" type="search" placeholder="Filter live JSON keys/values..." aria-label="Filter live JSON" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);" />
+              <button id="copy-json-btn" type="button">Copy JSON</button>
+            </div>
+            <pre id="live-json-pre" class="json-pre mono scroller">--</pre>
+          </div>
+          <div style="display:grid;gap:10px;">
+            <div tabindex="0" role="region" aria-label="HWiNFO64 Sensor Registry" class="table-wrapper scroller" style="max-block-size:150px;">
+              <table class="resp-table">
+                <caption>HWiNFO64 Sensor Registry</caption>
+                <thead><tr><th>Sensor</th><th>Value</th><th>Unit</th></tr></thead>
+                <tbody id="hwinfo-table-tbody"></tbody>
+              </table>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+              <strong style="font-size:12px;">API Tester:</strong>
+              <button type="button" class="api-test-btn" data-url="/api/status">/api/status</button>
+              <button type="button" class="api-test-btn" data-url="/api/correlations?minutes=60">/api/correlations</button>
+              <button type="button" class="api-test-btn" data-url="/api/alerts">/api/alerts</button>
+              <button type="button" class="api-test-btn" data-url="/api/operations">/api/operations</button>
+              <button type="button" class="api-test-btn" data-url="/api/config">/api/config</button>
+              <button type="button" class="api-test-btn" data-url="/api/chats">/api/chats</button>
+              <span id="api-test-lat" class="mono muted" style="font-size:12px;">--</span>
+            </div>
+            <pre id="api-test-pre" class="json-pre mono scroller" style="max-height:110px;">Click an endpoint above to test.</pre>
+          </div>
+        </div>
+        <div id="provenance-strip" class="mono muted" style="font-size:11px;">Data provenance: --</div>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="cfg-dialog" closedby="any" aria-labelledby="cfg-title">
+    <h1 id="cfg-title" style="margin:0 0 6px;font-size:16px;">Alert Threshold Configuration</h1>
+    <p class="muted" style="margin:0;font-size:12px;">Saved to hub_config.json on Mini PC (10s hysteresis recovery gate).</p>
+    <form id="cfg-form" method="dialog" class="cfg-form">
+      <label class="cfg-row">WS CPU Warn (%) <input id="cfg-ws-cpu" type="number" step="1" autofocus /></label>
+      <label class="cfg-row">WS RAM Warn (%) <input id="cfg-ws-ram" type="number" step="1" /></label>
+      <label class="cfg-row">WS Commit Warn (%) <input id="cfg-ws-commit" type="number" step="1" /></label>
+      <label class="cfg-row">WS GPU Temp Crit (°C) <input id="cfg-gpu-temp" type="number" step="1" /></label>
+      <label class="cfg-row">WS VRAM Warn (%) <input id="cfg-vram" type="number" step="1" /></label>
+      <label class="cfg-row">Mini PC Temp Warn (°C) <input id="cfg-mini-temp" type="number" step="1" /></label>
+      <label class="cfg-row">Hysteresis Gate (sec) <input id="cfg-hyst" type="number" step="1" /></label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+        <button type="submit" value="cancel">Cancel</button>
+        <button id="cfg-save-btn" type="submit" value="save" style="border-color:var(--accent);color:var(--accent);">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const SERIES_META = [
+      { key: "ws_cpu_pct", label: "WS CPU %", color: "#38bdf8", on: true },
+      { key: "ws_ram_pct", label: "WS RAM %", color: "#818cf8", on: false },
+      { key: "ws_gpu_util", label: "WS GPU %", color: "#f59e0b", on: true },
+      { key: "ws_gpu_temp", label: "WS GPU °C", color: "#f87171", on: false },
+      { key: "ws_net_down", label: "WS Net ↓", color: "#34d399", on: true },
+      { key: "ws_net_up", label: "WS Net ↑", color: "#2dd4bf", on: false },
+      { key: "mini_cpu_pct", label: "Mini CPU %", color: "#a78bfa", on: true },
+      { key: "mini_temp_c", label: "Mini °C", color: "#fb7185", on: false },
+      { key: "mini_ram_pct", label: "Mini RAM %", color: "#60a5fa", on: false },
+    ];
+
+    let latestStatus = null;
+    let historySamples = [];
+    let analyticsData = null;
+    let selectedPair = { x: "ws_gpu_util", y: "ws_gpu_temp" };
+    let sse = null;
+    let paused = false;
+    let lastAlertSig = "";
+
+    const $ = (id) => document.getElementById(id);
+    const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(Number(v))) ? "--" : Number(v).toFixed(d);
+    const fmtBytes = (b) => {
+      if (b === null || b === undefined) return "--";
+      const gb = b / (1024 ** 3);
+      return gb >= 1 ? gb.toFixed(2) + " GB" : (b / (1024 ** 2)).toFixed(1) + " MB";
+    };
+    const fmtUptime = (sec) => {
+      if (!sec && sec !== 0) return "--";
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+      return `${h}h ${m}m`;
+    };
+
+    function isDark() {
+      return true;
+    }
+
+    // Modern Web Guidance: progress-ring attr() fallback for browsers without attr(value type(<number>))
+    if (typeof CSS !== "undefined" && !CSS.supports("width: attr(value type(<number>))")) {
+      document.querySelectorAll("progress.progress-ring").forEach((el) => {
+        const obs = new MutationObserver(() => el.style.setProperty("--value", el.getAttribute("value") || "0"));
+        obs.observe(el, { attributes: true, attributeFilter: ["value"] });
+      });
+    }
+
+    let attnMotionPaused = false;
+    $("attn-pause-btn").addEventListener("click", () => {
+      attnMotionPaused = !attnMotionPaused;
+      $("attention-overview").classList.toggle("motion-paused", attnMotionPaused);
+      $("attn-pause-btn").textContent = attnMotionPaused ? "Resume Pulse" : "Pause Pulse";
+    });
+
+    function setRing(elId, cardId, pct, text, level) {
+      const el = $(elId);
+      const card = $(cardId);
+      if (!el || !card) return;
+      const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+      el.setAttribute("value", clamped.toFixed(1));
+      el.style.setProperty("--value", clamped.toFixed(1));
+      el.setAttribute("aria-valuetext", text);
+      const colorMap = { ok: "var(--ok)", warn: "var(--warn)", err: "var(--err)" };
+      el.style.setProperty("--fill-color", colorMap[level] || "var(--ok)");
+      card.className = `ring-card ${level || "ok"}`;
+    }
+
+    function renderPowerThermalsAndAttention(d, ws, alerts) {
+      const cpu = ws.cpu || {};
+      const gpu = ws.gpu || {};
+      const hw = ws.hwinfo || {};
+      const ext = hw.extracted || {};
+      const temps = hw.temps || {};
+      const coreTemps = hw.core_temps || {};
+      const fans = hw.fans || {};
+      const powers = hw.powers || {};
+      const voltages = hw.voltages || {};
+      const throttles = hw.throttles || {};
+      const ramSensors = hw.ram_sensors || {};
+      const rel = ws.reliability || {};
+      const specs = ws.specs || {};
+
+      const attentionItems = [];
+
+      // 1. Power Usage: Mfr Standard vs Actual
+      const cpuTdp = specs.cpu_tdp_w ?? 140.0;
+      const cpuPkgW = ext.cpu_package_power_w ?? Object.entries(powers).find(([k]) => k.toLowerCase().includes("package"))?.[1] ?? null;
+      const cpuPwrPct = cpuPkgW != null ? (100 * cpuPkgW) / cpuTdp : 0;
+      const cpuPwrLvl = cpuPkgW == null ? "ok" : (cpuPkgW > cpuTdp ? "err" : (cpuPwrPct >= 85 ? "warn" : "ok"));
+      $("ring-cpu-pwr-val").textContent = cpuPkgW != null ? `${fmt(cpuPkgW, 1)}W` : "SHM Off";
+      $("cpu-pwr-status").textContent = cpuPkgW != null ? `Actual ${fmt(cpuPkgW, 1)}W / ${cpuTdp}W TDP (${fmt(cpuPwrPct, 0)}%)` : `Mfr TDP: ${cpuTdp}W (Enable HWiNFO SHM)`;
+      $("cpu-pwr-status").className = `mono ${cpuPwrLvl === "err" ? "err" : cpuPwrLvl === "warn" ? "warn" : ""}`;
+      setRing("ring-cpu-pwr", "ring-card-cpu-pwr", cpuPwrPct, `${cpuPkgW ?? 0}W of ${cpuTdp}W TDP`, cpuPwrLvl);
+
+      const vcoreEntry = Object.entries(voltages).find(([k]) => /vcore|core.*vid|cpu.*volt/i.test(k));
+      const vcoreV = vcoreEntry ? vcoreEntry[1] : null;
+      const vcoreMin = specs.cpu_vcore_min_v ?? 0.65;
+      const vcoreMax = specs.cpu_vcore_max_v ?? 1.35;
+      const vcoreBad = vcoreV != null && (vcoreV < vcoreMin || vcoreV > vcoreMax);
+      $("cpu-vcore-sub").textContent = vcoreV != null
+        ? `Vcore: ${fmt(vcoreV, 3)}V · Spec ${vcoreMin}–${vcoreMax}V`
+        : `Vcore: SHM Off · Spec ${vcoreMin}–${vcoreMax}V`;
+      $("cpu-vcore-sub").className = `kpi-sub mono ${vcoreBad ? "err" : ""}`;
+      if (vcoreBad) {
+        attentionItems.push({ sev: "crit", title: `CPU Core Voltage Out of Spec (${fmt(vcoreV, 3)}V)`, detail: `Recommended ${vcoreMin}–${vcoreMax}V` });
+      }
+      if (cpuPwrLvl !== "ok") {
+        attentionItems.push({ sev: cpuPwrLvl === "err" ? "crit" : "warn", title: `CPU Package Power ${fmt(cpuPkgW, 1)}W vs ${cpuTdp}W TDP`, detail: cpuPwrLvl === "err" ? "Exceeds manufacturer TDP" : "Approaching TDP ceiling" });
+      }
+
+      const gpuTdp = specs.gpu_tdp_w ?? 30.0;
+      const gpuW = gpu.power_w;
+      const gpuPwrPct = gpuW != null ? (100 * gpuW) / gpuTdp : 0;
+      const gpuPwrLvl = gpuW == null ? "ok" : (gpuW > gpuTdp ? "err" : (gpuPwrPct >= 85 ? "warn" : "ok"));
+      $("ring-gpu-pwr-val").textContent = gpuW != null ? `${fmt(gpuW, 1)}W` : "--W";
+      $("gpu-pwr-status").textContent = gpuW != null ? `Actual ${fmt(gpuW, 1)}W / ${gpuTdp}W TDP (${fmt(gpuPwrPct, 0)}%)` : `Mfr TDP: ${gpuTdp}W`;
+      setRing("ring-gpu-pwr", "ring-card-gpu-pwr", gpuPwrPct, `${gpuW ?? 0}W of ${gpuTdp}W TDP`, gpuPwrLvl);
+
+      const estTotalW = (cpuPkgW ?? 0) + (gpuW ?? 0) + (specs.ram_est_tdp_w ?? 12.0);
+      $("sys-pwr-sub").textContent = `Compute+RAM: ${cpuPkgW != null || gpuW != null ? fmt(estTotalW, 1) + "W" : "--"} / ${specs.system_nominal_max_w ?? 215}W`;
+      if (gpuPwrLvl !== "ok") {
+        attentionItems.push({ sev: gpuPwrLvl === "err" ? "crit" : "warn", title: `GPU Power ${fmt(gpuW, 1)}W vs ${gpuTdp}W TDP`, detail: "Quadro P400 power near/over TDP" });
+      }
+
+      // 2. CPU Thermals (Core & TJ Max), Clocks & Throttle Guard
+      const tjmax = specs.cpu_tjmax_c ?? rel.tjmax_c ?? 100.0;
+      const coreMax = ext.cpu_core_max_c ?? temps["Core Max"] ?? null;
+      const ecTemp = ext.cpu_ec_temp_c ?? temps["CPU0 Temperature"] ?? null;
+      const ambTemp = ext.system_ambient_c ?? temps["System Ambient Temperature"] ?? null;
+      const effectiveTemp = coreMax ?? ecTemp;
+      const margin = effectiveTemp != null ? tjmax - effectiveTemp : null;
+      const tempPct = effectiveTemp != null ? Math.min(100, (effectiveTemp / tjmax) * 100) : 0;
+      const tempLvl = effectiveTemp == null ? "ok" : (effectiveTemp >= 85 ? "err" : (effectiveTemp >= 75 ? "warn" : "ok"));
+
+      $("cpu-therm-meta").textContent = effectiveTemp != null
+        ? `${fmt(effectiveTemp, 1)}°C / ${fmt(tjmax, 0)}°C TJ Max (Margin ${fmt(margin, 1)}°C)`
+        : `--°C / ${fmt(tjmax, 0)}°C TJ Max`;
+      $("cpu-therm-fill").style.width = `${tempPct}%`;
+      $("cpu-therm-fill").style.background = tempLvl === "err" ? "var(--err)" : (tempLvl === "warn" ? "var(--warn)" : "var(--ok)");
+      $("lvl-core-max").textContent = coreMax != null ? `${fmt(coreMax, 1)}°C` : "--";
+      $("lvl-core-max").className = `v mono ${tempLvl === "err" ? "err" : tempLvl === "warn" ? "warn" : "ok"}`;
+      $("lvl-ec-amb").textContent = `${ecTemp != null ? fmt(ecTemp, 1) + "°C" : "--"} / ${ambTemp != null ? fmt(ambTemp, 1) + "°C" : "--"}`;
+
+      const effClk = ext.cpu_avg_effective_clock_mhz;
+      const baseClk = specs.cpu_base_mhz ?? 3600;
+      $("lvl-clocks").textContent = `${effClk != null ? fmt(effClk, 0) : fmt(cpu.freq_mhz, 0)} / ${fmt(baseClk, 0)} MHz`;
+
+      const activeThrottle = Boolean(ext.cpu_thermal_throttling) || Object.values(throttles).some(Boolean);
+      const th24 = rel.thermal_throttle_24h ?? 0;
+      $("lvl-throttle").textContent = activeThrottle ? `ACTIVE NOW (${th24} in 24h)` : `${th24} events (24h)`;
+      $("lvl-throttle").className = `v mono ${activeThrottle ? "err" : th24 > 0 ? "warn" : "ok"}`;
+      $("throttle-guard-pill").textContent = activeThrottle ? "THROTTLE ACTIVE" : (th24 > 0 ? `THROTTLE 24H: ${th24}` : "NO THROTTLE");
+      $("throttle-guard-pill").className = `status-pill ${activeThrottle ? "err" : th24 > 0 ? "warn" : "ok"}`;
+
+      const coreEntries = Object.entries(coreTemps);
+      $("per-core-temps-row").textContent = coreEntries.length
+        ? "Per-core DTS: " + coreEntries.map(([k, v]) => `${k.replace(/.*#/, "C")}: ${fmt(v, 0)}°C`).join(" · ")
+        : `Per-core DTS: Core Max ${coreMax != null ? fmt(coreMax, 0) + "°C" : "--"} (Enable HWiNFO Shared Memory for C0–C5 individual DTS)`;
+
+      if (tempLvl !== "ok") {
+        attentionItems.push({ sev: tempLvl === "err" ? "crit" : "warn", title: `CPU Thermal Escalation (${fmt(effectiveTemp, 1)}°C)`, detail: `TJ Max ${tjmax}°C · Margin ${fmt(margin, 1)}°C` });
+      }
+      if (activeThrottle || th24 > 0) {
+        attentionItems.push({ sev: activeThrottle ? "crit" : "warn", title: activeThrottle ? "CPU Throttling Active" : `CPU Throttled ${th24}x in 24h`, detail: "Check CPU0 fan curve, cooler seating & power limits" });
+      }
+
+      // 3. Cooling Fans (RPM)
+      const fanEntries = Object.entries(fans);
+      $("fan-grid").innerHTML = fanEntries.length
+        ? fanEntries.map(([name, rpm]) => {
+            const lvl = rpm < 250 ? "err" : (rpm < 450 ? "warn" : "ok");
+            if (lvl !== "ok") {
+              attentionItems.push({ sev: lvl === "err" ? "crit" : "warn", title: `Fan Speed Low/Fault: ${name}`, detail: `${fmt(rpm, 0)} RPM (Min standard 250 RPM)` });
+            }
+            return `<div class="fan-card ${lvl}"><span class="kpi-label">${name}</span><span class="mono" style="font-size:15px;font-weight:700;">${fmt(rpm, 0)} RPM</span><span class="status-pill ${lvl}">${lvl === "ok" ? "OK" : lvl === "warn" ? "LOW" : "FAULT"}</span></div>`;
+          }).join("")
+        : '<div class="muted mono" style="font-size:12px;">No fan RPM sensors active</div>';
+
+      // 4. RAM (Power, Temp, Transfer Speeds)
+      const ramCfgMts = specs.ram_configured_mts ?? 2133;
+      const ramRatedMts = specs.ram_rated_mts ?? 2133;
+      const ramDegraded = ramCfgMts < ramRatedMts;
+      $("ram-speed-val").textContent = `${ramCfgMts} / ${ramRatedMts} MT/s`;
+      $("ram-speed-val").className = `v mono ${ramDegraded ? "warn" : "ok"}`;
+      $("ram-bw-val").textContent = `${specs.ram_peak_gbps ?? 68.27} GB/s (${specs.ram_channels ?? 4}-ch)`;
+
+      const ramPwrSensor = Object.entries(ramSensors).find(([k]) => /power/i.test(k));
+      const ramTempSensor = Object.entries(ramSensors).find(([k]) => /temp|dimm|dram/i.test(k) && !/power|clock/i.test(k));
+      $("ram-pwr-val").textContent = ramPwrSensor ? `${fmt(ramPwrSensor[1], 1)}W · ${specs.ram_std_voltage_v ?? 1.2}V` : `~${specs.ram_est_tdp_w ?? 12}W est · ${specs.ram_std_voltage_v ?? 1.2}V`;
+      const ramT = ramTempSensor ? ramTempSensor[1] : null;
+      const ramTLvl = ramT == null ? "ok" : (ramT >= 85 ? "err" : (ramT >= 70 ? "warn" : "ok"));
+      $("ram-temp-val").textContent = ramT != null ? `${fmt(ramT, 1)}°C / ${specs.ram_max_temp_c ?? 85}°C` : "N/A (No DIMM sensor in VSB)";
+      $("ram-temp-val").className = `v mono ${ramTLvl === "err" ? "err" : ramTLvl === "warn" ? "warn" : ""}`;
+      if (ramDegraded) {
+        attentionItems.push({ sev: "warn", title: `RAM Transfer Speed Below Rated (${ramCfgMts} < ${ramRatedMts} MT/s)`, detail: "Check BIOS memory profile / DIMM seating" });
+      }
+      if (ramTLvl !== "ok") {
+        attentionItems.push({ sev: ramTLvl === "err" ? "crit" : "warn", title: `RAM Temperature High (${fmt(ramT, 1)}°C)`, detail: `Standard max ${specs.ram_max_temp_c ?? 85}°C` });
+      }
+      $("ram-std-pill").textContent = (ramDegraded || ramTLvl !== "ok") ? "RAM ESCALATION" : "RAM OK";
+      $("ram-std-pill").className = `status-pill ${ramTLvl === "err" ? "err" : (ramDegraded || ramTLvl === "warn") ? "warn" : "ok"}`;
+
+      // Include active hub alerts in Attention Overview
+      for (const a of (alerts || [])) {
+        if (typeof a === "object" && a) {
+          attentionItems.push({
+            sev: a.severity === "critical" ? "crit" : "warn",
+            title: a.title || a.id,
+            detail: `Alert ${a.state || "ACTIVE"} (${a.id})`,
+          });
+        }
+      }
+
+      // Deduplicate by title & render Flashy Red Attention Overview
+      const seen = new Set();
+      const uniqueItems = attentionItems.filter(it => !seen.has(it.title) && seen.add(it.title));
+      const hasCrit = uniqueItems.some(it => it.sev === "crit");
+      const hasWarn = uniqueItems.some(it => it.sev === "warn");
+      const ov = $("attention-overview");
+      const pill = $("attn-pill");
+      const pauseBtn = $("attn-pause-btn");
+
+      if (hasCrit) {
+        ov.className = `attention-overview state-crit${attnMotionPaused ? " motion-paused" : ""}`;
+        pill.className = "status-pill err";
+        pill.textContent = `ACTION REQUIRED (${uniqueItems.length})`;
+        $("attn-summary").textContent = "Critical hardware/standard deviations require immediate user attention!";
+        pauseBtn.style.display = "inline-block";
+      } else if (hasWarn) {
+        ov.className = "attention-overview state-warn";
+        pill.className = "status-pill warn";
+        pill.textContent = `ESCALATION (${uniqueItems.length})`;
+        $("attn-summary").textContent = "Yellow escalation items detected — review recommended.";
+        pauseBtn.style.display = "none";
+      } else {
+        ov.className = "attention-overview";
+        pill.className = "status-pill ok";
+        pill.textContent = "ALL OK";
+        $("attn-summary").textContent = "All monitored power, thermal, fan, clock, and RAM metrics are within manufacturer standards.";
+        pauseBtn.style.display = "none";
+      }
+
+      $("attention-items").innerHTML = uniqueItems.map(it => `
+        <div class="attn-card ${it.sev}">
+          <div>
+            <div style="font-weight:700;">${it.title}</div>
+            <div class="muted" style="font-size:11px;">${it.detail}</div>
+          </div>
+          <span class="status-pill ${it.sev === "crit" ? "err" : "warn"}">${it.sev === "crit" ? "CRITICAL" : "WARN"}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderStatus(d) {
+      latestStatus = d;
+      const ws = d.workstation || {};
+      const mini = d.minipc || {};
+      $("ws-dot").className = d.workstation_online ? "dot" : "dot offline";
+      $("host-badge").textContent = `${ws.host || "workstation"} → MiniPC`;
+      $("health-score").textContent = d.health_score ?? "--";
+      $("health-score").className = "mono " + ((d.health_score ?? 100) >= 85 ? "ok" : (d.health_score ?? 100) >= 60 ? "warn" : "err");
+      $("poll-cadence").textContent = `${d.poll_cadence_sec ?? "--"}s`;
+      $("viewer-count").textContent = d.active_viewers ?? 0;
+
+      const alerts = d.alerts || [];
+      const alertSig = alerts.map(a => typeof a === "string" ? a : `${a.id}:${a.state}`).join("|");
+      if (lastAlertSig !== "" && alertSig !== lastAlertSig) {
+        loadOperations();
+      }
+      lastAlertSig = alertSig;
+      const ab = $("alert-bar");
+      if (alerts.length) {
+        ab.textContent = "Alerts: " + alerts.map(a => typeof a === "string" ? a : `${a.state || "ACTIVE"}: ${a.title || a.id}`).join(" · ");
+        ab.classList.add("visible");
+      } else {
+        ab.textContent = "";
+        ab.classList.remove("visible");
+      }
+
+      // Workstation
+      const cpu = ws.cpu || {};
+      const mem = ws.memory || {};
+      const gpu = ws.gpu || {};
+      const disk = ws.storage || {};
+      const selfM = ws.self_metrics || {};
+
+      $("ws-meta").textContent = `${d.workstation_online ? "ONLINE" : (d.workstation_stale ? "STALE (OFFLINE)" : "OFFLINE")} · age ${fmt(d.workstation_age_sec, 1)}s · up ${fmtUptime(ws.uptime_sec)}`;
+      $("ws-meta").className = d.workstation_online ? "mono muted" : "mono warn";
+      $("ws-cpu").textContent = `${fmt(cpu.usage_pct, 1)}%`;
+      $("ws-cpu-sub").textContent = `${fmt(cpu.freq_mhz, 0)} MHz · ${cpu.logical_cores ?? "--"} cores`;
+      $("ws-cpu-bar").style.width = `${Math.min(100, cpu.usage_pct || 0)}%`;
+
+      $("ws-ram").textContent = `${fmt(mem.used_pct, 1)}%`;
+      $("ws-ram-sub").textContent = `${fmt(mem.used_gb, 1)}/${fmt(mem.total_gb, 1)} GB · Swap ${fmt(mem.swap_pct, 1)}%`;
+      $("ws-ram-bar").style.width = `${Math.min(100, mem.used_pct || 0)}%`;
+
+      const vramAlert = alerts.find(a => a && a.id === "ws_vram_high");
+      $("ws-gpu-name").textContent = gpu.name || "GPU";
+      $("ws-gpu").textContent = `${fmt(gpu.temp_c, 0)}°C / ${fmt(gpu.util_pct, 0)}%`;
+      $("ws-gpu-sub").textContent = `VRAM ${fmt(gpu.vram_used_mb, 0)}/${fmt(gpu.vram_total_mb, 0)} MB · Fan ${fmt(gpu.fan_pct, 0)}% · G${fmt(gpu.pcie_gen, 0)}x${fmt(gpu.pcie_width, 0)}`;
+      $("ws-gpu-sub").className = vramAlert ? "kpi-sub mono warn" : "kpi-sub mono";
+      $("ws-gpu-bar").style.width = `${Math.min(100, gpu.util_pct || 0)}%`;
+
+      $("ws-disk").textContent = `${fmt(disk.c_used_pct, 1)}%`;
+      $("ws-disk-sub").textContent = `${fmt(disk.c_free_gb, 1)} GB free · ${fmt(disk.read_mbps, 1)}/${fmt(disk.write_mbps, 1)} MB/s`;
+      $("ws-disk-bar").style.width = `${Math.min(100, disk.c_used_pct || 0)}%`;
+
+      const cores = cpu.per_core_pct || [];
+      $("cores-grid").innerHTML = cores.map((v, i) =>
+        `<div class="core-box"><div class="muted">C${i}</div><div class="mono"><strong>${fmt(v, 0)}%</strong></div></div>`
+      ).join("");
+
+      $("ws-exporter-meta").textContent = `Workstation exporter PID ${selfM.pid ?? "--"} · CPU ${fmt(selfM.cpu_pct, 2)}% · RAM ${fmt(selfM.ram_mb, 1)} MB`;
+
+      renderPowerThermalsAndAttention(d, ws, alerts);
+
+      // Mini PC
+      const mMem = mini.memory || {};
+      const mDisk = mini.storage || {};
+      $("mini-meta").textContent = `Updated ${mini.timestamp ? new Date(mini.timestamp * 1000).toLocaleTimeString() : "--"}`;
+      $("mini-cpu").textContent = `${fmt(mini.cpu_pct, 1)}%`;
+      $("mini-cpu-bar").style.width = `${Math.min(100, mini.cpu_pct || 0)}%`;
+      $("mini-temp").textContent = `${fmt(mini.cpu_temp_c, 1)}°C`;
+      $("mini-temp-bar").style.width = `${Math.min(100, ((mini.cpu_temp_c || 0) / 90) * 100)}%`;
+      $("mini-ram").textContent = `${fmt(mMem.used_pct, 1)}%`;
+      $("mini-ram-sub").textContent = `${fmt(mMem.used_gb, 2)} / ${fmt(mMem.total_gb, 2)} GB`;
+      $("mini-ram-bar").style.width = `${Math.min(100, mMem.used_pct || 0)}%`;
+      $("mini-disk").textContent = `${fmt(mDisk.used_pct, 1)}%`;
+      $("mini-disk-sub").textContent = `Free ${fmt(mDisk.free_gb, 1)} / ${fmt(mDisk.total_gb, 1)} GB`;
+      $("mini-disk-bar").style.width = `${Math.min(100, mDisk.used_pct || 0)}%`;
+
+      // Network Table (WS + Mini PC)
+      const netRows = [];
+      for (const [name, info] of Object.entries(ws.network || {})) {
+        netRows.push({
+          iface: name, host: "Workstation", up: !!info.up,
+          link: info.speed_mbps ? `${info.speed_mbps} Mbps` : "--",
+          down: info.down_mbps, upRate: info.up_mbps,
+          totals: `${fmtBytes(info.bytes_recv)} / ${fmtBytes(info.bytes_sent)}`
+        });
+      }
+      for (const [name, info] of Object.entries(mini.network || {})) {
+        netRows.push({
+          iface: name, host: "Mini PC", up: true, link: "--",
+          down: info.down_mbps, upRate: info.up_mbps, totals: "--"
+        });
+      }
+      $("net-tbody").innerHTML = netRows.map(r => `
+        <tr>
+          <th scope="row">${r.iface}</th>
+          <td>${r.host}</td>
+          <td class="${r.up ? "ok" : "err"} mono">${r.up ? "UP" : "DOWN"}</td>
+          <td class="mono">${r.link}</td>
+          <td class="mono">${fmt(r.down, 3)}</td>
+          <td class="mono">${fmt(r.upRate, 3)}</td>
+          <td class="mono">${r.totals}</td>
+        </tr>
+      `).join("");
+
+      // Services & HWiNFO
+      const svcs = ws.services || {};
+      const svcHtml = Object.entries(svcs).map(([k, s]) => `
+        <div class="svc-chip">
+          <span><strong>${k}</strong> <span class="muted mono">:${s.port}</span></span>
+          <span class="badge ${s.up ? "ok" : "err"}">${s.up ? "UP" : "DOWN"}</span>
+        </div>
+      `).join("");
+      const llama = ws.llama || {};
+      $("svc-grid").innerHTML = svcHtml + `
+        <div class="svc-chip">
+          <span><strong>llama_http</strong></span>
+          <span class="badge ${llama.online ? "ok" : "err"}">${llama.online ? "200 OK" : "OFF"}</span>
+        </div>
+      `;
+
+      const hw = ws.hwinfo || {};
+      $("hwinfo-badge").textContent = `HWiNFO: ${hw.available ? (hw.source || "ON") : "OFF"}`;
+      $("hwinfo-badge").className = "badge mono " + (hw.available ? "ok" : "muted");
+      if (hw.available && (hw.temps || hw.fans || hw.sensors)) {
+        const src = hw.temps ? { ...hw.temps, ...(hw.fans || {}) } : hw.sensors;
+        const entries = Object.entries(src).slice(0, 12).map(([k, v]) => `${k}: ${v}`).join(" · ");
+        $("hwinfo-box").textContent = entries || "HWiNFO active.";
+      } else {
+        $("hwinfo-box").textContent = "HWiNFO64 shared memory not active (optional; pull-only when hwinfo=1).";
+      }
+
+      // Deep Hardware, Commit, PCIe/BAR1, ECC/WHEA & SMB
+      $("bottleneck-badge").textContent = ws.bottleneck || "Balanced";
+      $("hw-commit").textContent = mem.commit_total_gb != null ? `${fmt(mem.commit_total_gb, 1)} / ${fmt(mem.commit_limit_gb, 1)} GB (${fmt(mem.commit_pct, 1)}%)` : "--";
+      const rel = ws.reliability || {};
+      $("hw-compress").textContent = `${fmt(rel.mem_compression_mb, 0)} MB · ${fmt(rel.pages_per_sec, 1)} pg/s`;
+      $("hw-pcie").textContent = gpu.pcie_gen != null ? `Gen${fmt(gpu.pcie_gen, 0)}/${fmt(gpu.pcie_gen_max, 0)} x${fmt(gpu.pcie_width, 0)} · ${gpu.pcie_aspm || "--"}` : "--";
+      $("hw-bar1").textContent = gpu.bar1_used_mb != null ? `${fmt(gpu.bar1_used_mb, 0)}/${fmt(gpu.bar1_total_mb, 0)} MB · ${gpu.pstate || "--"}` : (gpu.pstate || "--");
+      $("hw-whea").textContent = rel.whea_corrected_24h != null ? `${rel.whea_corrected_24h} corr / ${rel.whea_uncorrected_7d ?? 0} uncorr` : "--";
+      const hwTemps = Object.values((hw.temps || {})).filter(v => typeof v === "number");
+      const maxCpuT = hwTemps.length ? Math.max(...hwTemps) : null;
+      const margin = (maxCpuT != null && rel.tjmax_c) ? `${fmt(rel.tjmax_c - maxCpuT, 1)}°C` : "--";
+      $("hw-throttle").textContent = `${margin} margin · ${rel.thermal_throttle_24h ?? 0} events`;
+      const smb = rel.smb || {};
+      $("hw-smb").textContent = `${smb.status || "--"}${smb.port_445_ms != null ? ` (${smb.port_445_ms}ms)` : ""}`;
+      $("hw-dimms").textContent = rel.ecc_dimms || "--";
+
+      // Per-process VRAM & Top Processes
+      const vProcs = gpu.vram_processes || [];
+      $("vram-proc-tbody").innerHTML = vProcs.map(p => `<tr><th scope="row">${p.name}</th><td class="mono">${p.pid}</td><td class="mono">${fmt(p.vram_mb, 1)} MB</td></tr>`).join("") || '<tr><td colspan="3" class="muted">No PDH GPU processes</td></tr>';
+      const tProcs = ws.top_processes || [];
+      $("top-proc-tbody").innerHTML = tProcs.map(p => `<tr><th scope="row">${p.name}</th><td class="mono">${fmt(p.ram_mb, 0)} MB</td><td class="mono">${fmt(p.cpu_pct, 1)}%</td></tr>`).join("") || '<tr><td colspan="3" class="muted">--</td></tr>';
+
+      // AI & Token Ledger
+      $("llama-sleep-badge").textContent = !llama.online ? "OFFLINE" : (llama.is_sleeping ? "SLEEPING" : `ACTIVE (${llama.slots_active ?? 0}/${llama.slots_total ?? 1})`);
+      $("ai-model").textContent = llama.model ? `${llama.model}${llama.quantization ? ` (${llama.quantization})` : ""}` : "--";
+      const hasTps = llama.prompt_tok_s != null || llama.gen_tok_s != null;
+      if (!hasTps) {
+        $("ai-tps").textContent = "--";
+      } else if (llama.is_sleeping || llama.throughput_basis === "cumulative_slot_avg") {
+        $("ai-tps").textContent = `Idle · cumul. ${fmt(llama.prompt_tok_s, 1)} / ${fmt(llama.gen_tok_s, 1)} t/s`;
+      } else {
+        $("ai-tps").textContent = `${fmt(llama.live_prompt_tok_s ?? llama.prompt_tok_s, 1)} / ${fmt(llama.live_gen_tok_s ?? llama.gen_tok_s, 1)} t/s`;
+      }
+      $("ai-kv").textContent = llama.kv_cache_ratio != null ? `${fmt(llama.kv_cache_ratio, 1)}% · ctx ${llama.n_ctx ?? "--"}` : "--";
+      const sp = llama.sampling || {};
+      $("ai-sampling").textContent = sp.temperature != null ? `T=${sp.temperature} top_p=${sp.top_p} k=${sp.top_k} min_p=${sp.min_p}` : "--";
+
+      const tok = ws.tokens || {};
+      $("tok-turns").textContent = tok.available ? `${tok.turns.toLocaleString()} turns / ${tok.tracked_files} files` : "Unavailable";
+      $("tok-total").textContent = tok.available ? `${(tok.total_tokens / 1e6).toFixed(2)}M (${tok.cache_hit_pct}% hit)` : "--";
+      $("tok-spend").textContent = tok.available ? `$${fmt(tok.cost_usd, 2)} · ${tok.benchmark_peaks_count} peaks` : "--";
+      const topM = (tok.top_models || [])[0];
+      $("tok-top").textContent = topM ? `${topM.model} (${(topM.tokens / 1e6).toFixed(2)}M)` : "--";
+
+      // Incidents
+      const incs = d.incidents || [];
+      $("inc-count-badge").textContent = `${incs.length} incident${incs.length === 1 ? "" : "s"} / ${alerts.length} alert${alerts.length === 1 ? "" : "s"}`;
+      $("incidents-list").innerHTML = incs.map(inc => `
+        <div class="inc-card ${inc.severity === "critical" ? "critical" : ""}">
+          <div><strong>${inc.id}</strong> — ${inc.title}</div>
+          <div class="muted">${inc.root_cause || ""}</div>
+          <div class="mono" style="font-size:11px;">Action: ${inc.action || "--"}</div>
+        </div>
+      `).join("") || '<div class="muted" style="font-size:12px;">No correlated incidents active.</div>';
+
+      // Developer Mode: HWiNFO Registry, Provenance, Live JSON
+      const readings = hw.readings || [];
+      $("hwinfo-table-tbody").innerHTML = readings.map(r => `<tr><th scope="row">${r.label}</th><td class="mono">${r.value}</td><td class="mono">${r.unit}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">No HWiNFO readings active</td></tr>';
+      const prov = ws.data_provenance || {};
+      $("provenance-strip").textContent = `Provenance: ` + Object.entries(prov).map(([k, v]) => `${k}=${v}`).join(" | ") + ` | hub_poll=${fmt(d.poll_latency_ms, 1)}ms mini_rss=${fmt((mini.self_metrics || {}).ram_mb, 1)}MB`;
+      renderLiveJson();
+    }
+
+    function corrColor(r) {
+      if (r === null || r === undefined) return "transparent";
+      const alpha = Math.min(0.65, Math.abs(r) * 0.65);
+      return r >= 0 ? `rgba(52, 211, 153, ${alpha})` : `rgba(248, 113, 113, ${alpha})`;
+    }
+
+    function renderAnalytics(a) {
+      analyticsData = a;
+      const dq = a.data_quality || {};
+      const covPct = dq.coverage_pct != null ? dq.coverage_pct : (dq.expected_samples ? Math.round((100 * a.sample_count) / dq.expected_samples) : null);
+      $("corr-meta").textContent = dq.expected_samples
+        ? `${a.sample_count}/${dq.expected_samples} active-cadence (${covPct}% · ${dq.ws_online_samples ?? a.sample_count} WS online · ${dq.effective_sample_rate ?? "--"}/min)`
+        : `${a.sample_count} samples in window`;
+
+      // Derived operational insights
+      const findPair = (x, y) => (a.pairs || []).find(p => (p.x === x && p.y === y) || (p.x === y && p.y === x));
+      const gpuTh = findPair("ws_gpu_util", "ws_gpu_temp");
+      $("insight-gpu-thermal").textContent = gpuTh ? `r=${gpuTh.r} (${gpuTh.slope >= 0 ? "+" : ""}${(gpuTh.slope * 10).toFixed(2)}°C/10%)` : "Insufficient variance";
+      const miniTh = findPair("mini_cpu_pct", "mini_temp_c");
+      $("insight-mini-thermal").textContent = miniTh ? `r=${miniTh.r} (${miniTh.slope >= 0 ? "+" : ""}${(miniTh.slope * 10).toFixed(2)}°C/10%)` : "Insufficient variance";
+      const cross = (a.pairs || []).find(p => p.cross_host);
+      $("insight-cross-host").textContent = cross ? `${cross.x_label} vs. ${cross.y_label} (${cross.r})` : "No cross-host link";
+
+      // 9x9 Matrix
+      const metrics = a.metrics || [];
+      let html = "<thead><tr><th>Metric</th>" + metrics.map(m => `<th>${m.label.replace("WS ", "W ").replace("Mini ", "M ")}</th>`).join("") + "</tr></thead><tbody>";
+      for (const mx of metrics) {
+        html += `<tr><th style="text-align:left;">${mx.label}</th>`;
+        for (const my of metrics) {
+          const val = a.matrix?.[mx.key]?.[my.key];
+          const sel = (selectedPair.x === mx.key && selectedPair.y === my.key) || (selectedPair.x === my.key && selectedPair.y === mx.key);
+          const clickable = mx.key !== my.key;
+          html += `<td class="matrix-cell mono ${sel ? "selected" : ""}" style="background:${mx.key === my.key ? "var(--surface-alt)" : corrColor(val)}" ${clickable ? `data-x="${mx.key}" data-y="${my.key}"` : ""}>${val === null || val === undefined ? "—" : val.toFixed(2)}</td>`;
+        }
+        html += "</tr>";
+      }
+      html += "</tbody>";
+      $("corr-matrix").innerHTML = html;
+      $("corr-matrix").querySelectorAll("td[data-x]").forEach(td => {
+        td.addEventListener("click", () => {
+          selectedPair = { x: td.dataset.x, y: td.dataset.y };
+          renderAnalytics(analyticsData);
+        });
+      });
+
+      // Ranked pairs
+      const pairs = a.pairs || [];
+      $("pair-list").innerHTML = pairs.slice(0, 18).map(p => {
+        const sel = (selectedPair.x === p.x && selectedPair.y === p.y) || (selectedPair.x === p.y && selectedPair.y === p.x);
+        return `
+          <div class="pair-item ${sel ? "selected" : ""}" data-x="${p.x}" data-y="${p.y}">
+            <span><strong>${p.x_label}</strong> vs. <strong>${p.y_label}</strong> ${p.cross_host ? '<span class="badge">Cross-Host</span>' : ""}</span>
+            <span class="mono ${p.r >= 0 ? "ok" : "err"}">r=${p.r.toFixed(3)} · ${p.strength}</span>
+          </div>
+        `;
+      }).join("") || '<div class="muted" style="font-size:12px;">Need more variance across samples to rank correlations.</div>';
+
+      $("pair-list").querySelectorAll(".pair-item").forEach(el => {
+        el.addEventListener("click", () => {
+          selectedPair = { x: el.dataset.x, y: el.dataset.y };
+          renderAnalytics(analyticsData);
+        });
+      });
+
+      // Summary Table
+      const sum = a.summary || {};
+      $("summary-tbody").innerHTML = metrics.map(m => {
+        const s = sum[m.key] || {};
+        return `
+          <tr>
+            <th scope="row">${m.label}</th>
+            <td class="mono">${fmt(s.min, 2)}</td>
+            <td class="mono">${fmt(s.avg, 2)}</td>
+            <td class="mono">${fmt(s.max, 2)}</td>
+            <td class="mono"><strong>${fmt(s.last, 2)}</strong></td>
+            <td class="mono">${s.n ?? 0}</td>
+          </tr>
+        `;
+      }).join("");
+
+      drawScatter();
+    }
+
+    function drawScatter() {
+      const canvas = $("scatter-canvas");
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(180, Math.floor(rect.height * dpr));
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      const w = rect.width || 300, h = rect.height || 180;
+      ctx.clearRect(0, 0, w, h);
+
+      const dark = isDark();
+      const textCol = dark ? "#94a3b8" : "#475467";
+      const gridCol = dark ? "#263246" : "#d8e0ea";
+      const ptCol = dark ? "#38bdf8" : "#0056b3";
+      const lineCol = dark ? "#fbbf24" : "#b54708";
+
+      const pair = (analyticsData?.pairs || []).find(
+        p => (p.x === selectedPair.x && p.y === selectedPair.y) || (p.x === selectedPair.y && p.y === selectedPair.x)
+      );
+      const labels = Object.fromEntries((analyticsData?.metrics || []).map(m => [m.key, m.label]));
+      const xKey = pair ? pair.x : selectedPair.x;
+      const yKey = pair ? pair.y : selectedPair.y;
+
+      $("scatter-title").textContent = `${labels[xKey] || xKey} vs ${labels[yKey] || yKey}`;
+      $("scatter-stats").textContent = pair
+        ? `r = ${pair.r.toFixed(3)} · R² = ${pair.r2.toFixed(3)} · y = ${pair.slope}x + ${pair.intercept} (N=${pair.n}${pair.n_eff != null ? `, Neff=${pair.n_eff}` : ""}${pair.p_value != null ? `, p=${pair.p_value}` : ""})`
+        : "Zero variance or insufficient paired samples";
+
+      const isWsPair = xKey.startsWith("ws_") || yKey.startsWith("ws_");
+      const pts = historySamples
+        .filter(s =>
+          s[xKey] !== null && s[xKey] !== undefined &&
+          s[yKey] !== null && s[yKey] !== undefined &&
+          (!isWsPair || s.ws_online === 1)
+        )
+        .map(s => ({ x: Number(s[xKey]), y: Number(s[yKey]) }));
+
+      if (pts.length < 2) return;
+
+      const pad = 28;
+      let minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+      let minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+      if (maxX === minX) { minX -= 1; maxX += 1; }
+      if (maxY === minY) { minY -= 1; maxY += 1; }
+
+      const sx = x => pad + ((x - minX) / (maxX - minX)) * (w - pad * 2);
+      const sy = y => h - pad - ((y - minY) / (maxY - minY)) * (h - pad * 2);
+
+      ctx.strokeStyle = gridCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad); ctx.lineTo(pad, h - pad); ctx.lineTo(w - pad, h - pad);
+      ctx.stroke();
+
+      ctx.fillStyle = textCol;
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.fillText(minX.toFixed(1), pad, h - 10);
+      ctx.fillText(maxX.toFixed(1), w - pad - 24, h - 10);
+      ctx.fillText(maxY.toFixed(1), 4, pad + 6);
+
+      ctx.fillStyle = ptCol;
+      for (const p of pts) {
+        ctx.beginPath();
+        ctx.arc(sx(p.x), sy(p.y), 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (pair) {
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx(minX), sy(pair.slope * minX + pair.intercept));
+        ctx.lineTo(sx(maxX), sy(pair.slope * maxX + pair.intercept));
+        ctx.stroke();
+      }
+    }
+
+    function drawTrendChart() {
+      const canvas = $("trend-canvas");
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(200, Math.floor(rect.height * dpr));
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      const w = rect.width || 600, h = rect.height || 220;
+      ctx.clearRect(0, 0, w, h);
+
+      if (historySamples.length < 2) return;
+      const padL = 36, padR = 14, padT = 14, padB = 24;
+      const dark = isDark();
+      const gridCol = dark ? "#263246" : "#d8e0ea";
+      const textCol = dark ? "#94a3b8" : "#475467";
+
+      ctx.strokeStyle = gridCol;
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (i / 4) * (h - padT - padB);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      }
+
+      const active = SERIES_META.filter(s => s.on);
+      for (const s of active) {
+        const vals = historySamples.map(r => r[s.key]).filter(v => v !== null && v !== undefined).map(Number);
+        if (vals.length < 2) continue;
+        const maxV = s.key.includes("net") ? Math.max(1, ...vals) : 100;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let penDown = false;
+        historySamples.forEach((row, idx) => {
+          const rawVal = row[s.key];
+          if (rawVal === null || rawVal === undefined || Number.isNaN(Number(rawVal))) {
+            penDown = false;
+            return;
+          }
+          const v = Number(rawVal);
+          const x = padL + (idx / Math.max(1, historySamples.length - 1)) * (w - padL - padR);
+          const y = h - padB - (Math.min(maxV, Math.max(0, v)) / maxV) * (h - padT - padB);
+          if (!penDown) { ctx.moveTo(x, y); penDown = true; } else { ctx.lineTo(x, y); }
+        });
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = textCol;
+      ctx.font = "10px ui-monospace, monospace";
+      const t0 = new Date(historySamples[0].ts * 1000).toLocaleTimeString();
+      const t1 = new Date(historySamples[historySamples.length - 1].ts * 1000).toLocaleTimeString();
+      ctx.fillText(t0, padL, h - 6);
+      ctx.fillText(t1, w - padR - 58, h - 6);
+      ctx.fillText("100", 6, padT + 6);
+      ctx.fillText("0", 14, h - padB);
+    }
+
+    function renderSeriesToggles() {
+      $("series-toggles").innerHTML = SERIES_META.map((s, i) => `
+        <button type="button" class="${s.on ? "active" : ""}" data-idx="${i}" style="${s.on ? `background:${s.color};border-color:${s.color};color:#0b0f17;` : ""}">
+          ${s.label}
+        </button>
+      `).join("");
+      $("series-toggles").querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.idx);
+          SERIES_META[idx].on = !SERIES_META[idx].on;
+          renderSeriesToggles();
+          drawTrendChart();
+        });
+      });
+    }
+
+    async function loadHistoryAndCorrelations() {
+      const mins = $("window-select").value;
+      const res = await fetch(`/api/history?minutes=${mins}`);
+      const data = await res.json();
+      historySamples = data.samples || [];
+      const lastTs = historySamples.length ? historySamples[historySamples.length - 1].ts : null;
+      $("summary-window-label").textContent = lastTs
+        ? `${mins}m · last ${new Date(lastTs * 1000).toLocaleTimeString()}`
+        : `${mins}m`;
+      if (data.analytics) renderAnalytics(data.analytics);
+      drawTrendChart();
+    }
+
+    async function loadChats() {
+      try {
+        const res = await fetch("/api/chats");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const total = data.total ?? 0;
+        $("chats-count").textContent = total;
+        $("chats-archive-count").textContent = total;
+        const recent = data.recent || [];
+        $("chats-list").innerHTML = recent.map(c => `
+          <div class="pair-item" style="cursor:default;">
+            <span><strong>${c.title || "chat"}</strong> <span class="muted">(${c.source || "collector"})</span></span>
+            <span class="mono muted">${new Date(c.ts * 1000).toLocaleString()}</span>
+          </div>
+        `).join("") || '<div class="muted" style="font-size:12px;">No saved chats recorded yet.</div>';
+      } catch (e) {
+        $("chats-list").innerHTML = `<div class="err" style="font-size:12px;">Failed to load chats: ${e.message || e}</div>`;
+      }
+    }
+
+    async function loadOperations() {
+      try {
+        const res = await fetch("/api/operations");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const hist = data.recovery_ledger || [];
+        $("alerts-history-tbody").innerHTML = hist.map(h => `
+          <tr>
+            <th scope="row" class="mono">${new Date(h.ts * 1000).toLocaleTimeString()}</th>
+            <td class="mono">${h.rule_id}</td>
+            <td class="mono ${h.state === "RESOLVED" ? "ok" : "warn"}">${h.state}</td>
+            <td>${h.details || h.title || ""}</td>
+          </tr>
+        `).join("") || '<tr><td colspan="4" class="muted">No alert transitions recorded yet.</td></tr>';
+      } catch (e) {
+        $("alerts-history-tbody").innerHTML = `<tr><td colspan="4" class="err">Failed to load operations: ${e.message || e}</td></tr>`;
+      }
+    }
+
+    function renderLiveJson() {
+      if (!latestStatus) return;
+      const q = ($("json-filter").value || "").trim().toLowerCase();
+      const lines = JSON.stringify(latestStatus, null, 2).split("\n");
+      const filtered = q ? lines.filter(l => l.toLowerCase().includes(q)) : lines;
+      $("live-json-pre").textContent = filtered.slice(0, 250).join("\n") + (filtered.length > 250 ? `\n... (${filtered.length - 250} more lines)` : "");
+    }
+
+    $("json-filter").addEventListener("input", renderLiveJson);
+    $("copy-json-btn").addEventListener("click", async () => {
+      if (!latestStatus) return;
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(latestStatus, null, 2));
+        $("copy-json-btn").textContent = "Copied!";
+        setTimeout(() => { $("copy-json-btn").textContent = "Copy JSON"; }, 1200);
+      } catch {}
+    });
+
+    document.querySelectorAll(".api-test-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const url = btn.dataset.url;
+        const t0 = performance.now();
+        try {
+          const r = await fetch(url);
+          const txt = await r.text();
+          $("api-test-lat").textContent = `${r.status} · ${(performance.now() - t0).toFixed(1)} ms`;
+          $("api-test-pre").textContent = txt.slice(0, 3000);
+        } catch (e) {
+          $("api-test-lat").textContent = "ERR";
+          $("api-test-pre").textContent = String(e);
+        }
+      });
+    });
+
+    const cfgDialog = $("cfg-dialog");
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const outside = (e, d) => {
+        const r = d.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOut = false;
+      cfgDialog.addEventListener("pointerdown", e => { pressedOut = outside(e, cfgDialog); });
+      cfgDialog.addEventListener("pointerup", e => { if (pressedOut && outside(e, cfgDialog)) cfgDialog.close(); });
+    }
+    $("cfg-btn").addEventListener("click", async () => {
+      try {
+        const c = await (await fetch("/api/config")).json();
+        $("cfg-ws-cpu").value = c.ws_cpu_warn ?? 90;
+        $("cfg-ws-ram").value = c.ws_ram_warn ?? 90;
+        $("cfg-ws-commit").value = c.ws_commit_warn ?? 88;
+        $("cfg-gpu-temp").value = c.ws_gpu_temp_crit ?? 82;
+        $("cfg-vram").value = c.ws_vram_warn ?? 90;
+        $("cfg-mini-temp").value = c.mini_temp_warn ?? 80;
+        $("cfg-hyst").value = c.hysteresis_sec ?? 10;
+      } catch {}
+      cfgDialog.showModal();
+    });
+    cfgDialog.addEventListener("close", async () => {
+      const rv = cfgDialog.returnValue;
+      cfgDialog.returnValue = "";
+      if (rv === "save") {
+        await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ws_cpu_warn: Number($("cfg-ws-cpu").value),
+            ws_ram_warn: Number($("cfg-ws-ram").value),
+            ws_commit_warn: Number($("cfg-ws-commit").value),
+            ws_gpu_temp_crit: Number($("cfg-gpu-temp").value),
+            ws_vram_warn: Number($("cfg-vram").value),
+            mini_temp_warn: Number($("cfg-mini-temp").value),
+            hysteresis_sec: Number($("cfg-hyst").value),
+          }),
+        });
+      }
+    });
+
+    $("dev-btn").addEventListener("click", () => {
+      const d = $("dev-mode-details");
+      d.open = !d.open;
+      if (d.open) d.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    $("kiosk-btn").addEventListener("click", () => {
+      document.body.classList.toggle("kiosk-mode");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (e.key === "d" || e.key === "D") $("dev-btn").click();
+      else if (e.key === "k" || e.key === "K") $("kiosk-btn").click();
+      else if (e.key === " ") { e.preventDefault(); $("pause-btn").click(); }
+      else if (e.key === "Escape" && document.body.classList.contains("kiosk-mode")) document.body.classList.remove("kiosk-mode");
+    });
+
+    function startSSE() {
+      if (sse || paused || document.hidden) return;
+      sse = new EventSource("/api/stream");
+      sse.onmessage = (ev) => {
+        try { renderStatus(JSON.parse(ev.data)); } catch {}
+      };
+      sse.onerror = () => { stopSSE(); setTimeout(startSSE, 3000); };
+    }
+
+    function stopSSE() {
+      if (sse) { sse.close(); sse = null; }
+    }
+
+    $("pause-btn").addEventListener("click", () => {
+      paused = !paused;
+      $("pause-btn").textContent = paused ? "Resume Live" : "Pause Live";
+      if (paused) stopSSE(); else startSSE();
+    });
+
+    $("refresh-btn").addEventListener("click", async () => {
+      const st = await (await fetch("/api/status")).json();
+      renderStatus(st);
+      await loadHistoryAndCorrelations();
+      await loadChats();
+    });
+
+    $("window-select").addEventListener("change", loadHistoryAndCorrelations);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopSSE(); else if (!paused) startSSE();
+    });
+    window.addEventListener("resize", () => { drawTrendChart(); drawScatter(); });
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        drawTrendChart();
+        drawScatter();
+      });
+    }
+
+    renderSeriesToggles();
+    fetch("/api/status").then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then(renderStatus).catch(e => {
+      $("ws-meta").textContent = `Status fetch error: ${e.message || e}`;
+      $("ws-meta").className = "mono err";
+    });
+    loadHistoryAndCorrelations();
+    loadChats();
+    loadOperations();
+    startSSE();
+    setInterval(() => { if (!document.hidden && !paused) { loadHistoryAndCorrelations(); loadOperations(); } }, 30000);
+  </script>
+</body>
+</html>
