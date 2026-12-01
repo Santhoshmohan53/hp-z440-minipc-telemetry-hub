@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { LayoutShell } from './components/LayoutShell';
-import { INITIAL_INCIDENTS } from './data/telemetryData';
+import { INITIAL_INCIDENTS, MACHINE_PROFILES } from './data/telemetryData';
 import { IncidentItem, MachineId, NavSectionId, TimeWindow } from './types/telemetry';
 import { AgentsWorkflowsView } from './views/AgentsWorkflowsView';
 import { AiInferenceView } from './views/AiInferenceView';
@@ -27,15 +27,50 @@ export default function App() {
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('1h');
   const [isDemoPlayback, setIsDemoPlayback] = useState<boolean>(true);
   const [demoTick, setDemoTick] = useState<number>(0);
+  const [liveConnected, setLiveConnected] = useState<boolean>(false);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
 
   useEffect(() => {
-    if (!isDemoPlayback) return;
+    let cancelled = false;
+    const pollTelemetry = async () => {
+      try {
+        const res = await fetch('/api/telemetry', { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled || !data?.connected || !data?.profiles) return;
+
+        if (data.profiles.z440) {
+          Object.assign(MACHINE_PROFILES.z440, data.profiles.z440);
+        }
+        if (data.profiles.minipc) {
+          Object.assign(MACHINE_PROFILES.minipc, data.profiles.minipc);
+        }
+        if (Array.isArray(data.incidents)) {
+          setIncidents(data.incidents);
+        }
+        setLiveConnected(true);
+        setIsDemoPlayback(false);
+        setDemoTick((t) => t + 1);
+      } catch {
+        // Offline or demo-only mode: keep demo fixtures active
+      }
+    };
+
+    pollTelemetry();
+    const timer = window.setInterval(pollTelemetry, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDemoPlayback || liveConnected) return;
     const timer = window.setInterval(() => {
       setDemoTick((t) => t + 1);
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [isDemoPlayback]);
+  }, [isDemoPlayback, liveConnected]);
 
   const activeCriticalCount = incidents.filter(
     (inc) => inc.status === 'active' && inc.severity === 'critical',
