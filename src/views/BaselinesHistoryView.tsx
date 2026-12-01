@@ -68,7 +68,7 @@ const ANOMALY_EVENTS = [
     metric: 'GPU VRAM',
     deviation: '+2.84σ',
     devClass: 'bg-error-container text-on-error-container',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessKey: 'live' as const,
     freshClass: 'bg-primary-container text-on-primary-container',
     severity: 'critical' as const,
@@ -134,7 +134,11 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
   });
 
   return (
-    <div className="flex flex-col gap-space-lg py-space-lg">
+    <div className="flex flex-col gap-space-lg py-space-lg opacity-55 grayscale">
+      <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 px-4 py-2.5 flex items-center justify-between font-mono-data text-[11px] text-on-surface-variant">
+        <span>INACTIVE SUBSYSTEM — 7D SIGMA DRIFT BASELINE ENGINE NOT CONNECTED</span>
+        <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">INACTIVE</span>
+      </div>
       {/* Sub-header */}
       <div className="flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low rounded-xl p-space-lg shadow-md">
         <div className="flex flex-col gap-space-xs min-w-0">
@@ -143,7 +147,7 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
               SECTOR 10 // BASELINES &amp; HISTORY
             </h1>
             <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
               CALCULATED 7D
@@ -362,7 +366,7 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
               <div className="flex items-center gap-space-md">
                 <div className="flex items-center gap-space-xs">
                   <span className="w-3 h-0.5 bg-primary-container inline-block" />
-                  <span className="font-badge-caps text-badge-caps text-primary-container">CURRENT (SIMULATED)</span>
+                  <span className="font-badge-caps text-badge-caps text-primary-container">CURRENT (INACTIVE)</span>
                 </div>
                 <div className="flex items-center gap-space-xs">
                   <span className="w-3 h-0.5 bg-tertiary-container inline-block" />

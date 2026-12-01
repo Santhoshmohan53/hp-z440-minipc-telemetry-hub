@@ -187,7 +187,11 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
     scope === 'all' ? ENDPOINTS : ENDPOINTS.filter((e) => e.scope === scope);
 
   return (
-    <div className="flex flex-col w-full py-space-lg gap-space-xl">
+    <div className="flex flex-col w-full py-space-lg gap-space-xl opacity-55 grayscale">
+      <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 px-4 py-2.5 flex items-center justify-between font-mono-data text-[11px] text-on-surface-variant">
+        <span>INACTIVE SUBSYSTEM — NO API GATEWAY COLLECTOR FEED CONNECTED</span>
+        <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">INACTIVE</span>
+      </div>
       {/* Sub-header & KPI Section */}
       <section className="flex flex-col gap-space-md">
         <div className="flex flex-wrap items-center justify-between gap-space-md">
@@ -225,7 +229,7 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
               <span
                 className={`w-2 h-2 rounded-full bg-primary-container ${isLiveStream ? 'animate-pulse' : ''}`}
               />
-              {isLiveStream ? 'DEMO PLAYBACK • 2.0s CADENCE' : 'STREAM PAUSED'}
+              {isLiveStream ? 'INACTIVE • NO FEED' : 'STREAM PAUSED'}
             </span>
           </div>
         </div>
@@ -605,7 +609,7 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
           </div>
           <div className="flex items-center gap-space-md font-mono-data text-mono-data text-on-surface-variant">
             <span>BUFFER: LAST 50 TRACES</span>
-            <span className="text-primary">DATA STATE: SIMULATED (DEMO)</span>
+            <span className="text-primary">DATA STATE: INACTIVE</span>
           </div>
         </div>
         <div className="overflow-x-auto max-h-[320px]">

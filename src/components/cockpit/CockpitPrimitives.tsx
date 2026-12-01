@@ -11,6 +11,7 @@ interface CockpitPanelProps {
   onDrillDown?: () => void;
   drillLabel?: string;
   headerRight?: React.ReactNode;
+  inactive?: boolean;
   children: React.ReactNode;
   id?: string;
 }
@@ -38,13 +39,16 @@ export const CockpitPanel: React.FC<CockpitPanelProps> = ({
   onDrillDown,
   drillLabel = 'Inspect',
   headerRight,
+  inactive = false,
   children,
   id,
 }) => {
   return (
     <section
       id={id}
-      className={`${colSpanClass} relative bg-surface-container/95 rounded-xl border border-outline-variant/25 shadow-[0_8px_24px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(195,245,255,0.06)] flex flex-col justify-between overflow-visible transition-colors hover:border-primary-container/35`}
+      className={`${colSpanClass} relative bg-surface-container/95 rounded-xl border border-outline-variant/25 shadow-[0_8px_24px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(195,245,255,0.06)] flex flex-col justify-between overflow-visible transition-colors hover:border-primary-container/35 ${
+        inactive ? 'opacity-45 grayscale' : ''
+      }`}
     >
       {/* Top 3D cybernetic edge highlight */}
       <div className={`h-[2px] w-full rounded-t-xl bg-gradient-to-r ${ACCENT_BAR[accent]}`} />
@@ -59,6 +63,11 @@ export const CockpitPanel: React.FC<CockpitPanelProps> = ({
               <span className="text-on-surface-variant mr-1">{code}</span>
               {title}
             </h2>
+            {inactive && (
+              <span className="px-1 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-[8px] uppercase shrink-0">
+                INACTIVE
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

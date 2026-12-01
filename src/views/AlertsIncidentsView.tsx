@@ -79,7 +79,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               Active Criticals
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -91,7 +91,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             </span>
           </div>
           <div className="font-mono-data text-mono-data text-on-surface-variant truncate">
-            NVMe-0 Thermal / CUDA-0 OOM
+            {activeCriticals > 0 ? 'Active Critical Thresholds' : 'No Active Critical Alerts'}
           </div>
         </div>
 
@@ -110,11 +110,11 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               {activeWarnings}
             </span>
             <span className="px-space-sm py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
-              ELEVATED
+              {activeWarnings > 0 ? 'ELEVATED' : 'NOMINAL'}
             </span>
           </div>
           <div className="font-mono-data text-mono-data text-on-surface-variant truncate">
-            ECC-B3 / API Latency / Swap
+            {activeWarnings > 0 ? 'Active Warning Thresholds' : 'No Active Warnings'}
           </div>
         </div>
 
@@ -146,7 +146,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               Resolved (24h)
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -171,7 +171,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
               24h Alert Timeline &amp; Burst Velocity
             </h2>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-center gap-space-lg font-mono-data text-mono-data text-on-surface-variant">

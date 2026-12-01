@@ -35,7 +35,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'L1 Hot RAM Cache',
     spec: 'HNSW-FP16 // ECC-DIMM',
     tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     progressPct: '100.0%',
     progressColor: 'text-primary',
@@ -52,7 +52,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'Working Episodic',
     spec: 'IVF-PQ // NVMe-0',
     tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     progressPct: '98.4%',
     progressColor: 'text-primary',
@@ -86,7 +86,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'Procedural Graph',
     spec: 'Graph-ANN // ZFS-Pool',
     tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     progressPct: '91.2%',
     progressColor: 'text-primary',
@@ -103,7 +103,7 @@ const TIER_CARDS: TierCardInfo[] = [
     name: 'Long-Term Archive',
     spec: 'DiskANN // RAIDZ2',
     tierBadgeClass: 'bg-tertiary-container text-on-tertiary-container',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
     progressPct: '86.5%',
     progressColor: 'text-tertiary',
@@ -145,7 +145,7 @@ const TRACE_ROWS = [
     recall: '99.5%',
     cache: 'HIT',
     cacheColor: 'text-primary',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -158,7 +158,7 @@ const TRACE_ROWS = [
     recall: '97.9%',
     cache: 'HIT',
     cacheColor: 'text-primary',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -184,7 +184,7 @@ const TRACE_ROWS = [
     recall: '94.9%',
     cache: 'HIT',
     cacheColor: 'text-primary',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
   },
   {
@@ -197,7 +197,7 @@ const TRACE_ROWS = [
     recall: '91.2%',
     cache: 'MISS',
     cacheColor: 'text-on-surface-variant',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
   },
   {
@@ -232,7 +232,11 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
   const tierButtons: TierFilter[] = ['ALL', 'B0', 'B1', 'B2', 'B3', 'B4', 'B5'];
 
   return (
-    <div className="flex flex-col w-full gap-gutter pb-space-xl pt-space-md">
+    <div className="flex flex-col w-full gap-gutter pb-space-xl pt-space-md opacity-55 grayscale">
+      <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 px-4 py-2.5 flex items-center justify-between font-mono-data text-[11px] text-on-surface-variant">
+        <span>INACTIVE SUBSYSTEM — NO B0–B5 VECTOR MEMORY COLLECTOR FEED CONNECTED</span>
+        <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">INACTIVE</span>
+      </div>
       {/* Sub-header & Tier Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low rounded-xl px-space-lg py-space-md shadow-sm">
         <div className="flex items-center gap-space-md">
@@ -265,13 +269,13 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
           </div>
           <div className="flex items-center gap-space-xs">
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
               CALCULATED
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">
               STALE
@@ -289,7 +293,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               Total Indexed Vectors
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -339,7 +343,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               Global Recall@10
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -362,7 +366,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               Embedding Queue
             </span>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -542,7 +546,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               </p>
             </div>
             <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
 

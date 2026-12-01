@@ -1,5 +1,5 @@
 import React from 'react';
-import { DEMO_TELEMETRY_ADAPTER, TELEMETRY_API_ENDPOINTS } from '../contracts/telemetryApiContract';
+import { TELEMETRY_API_ENDPOINTS } from '../contracts/telemetryApiContract';
 import { ExpandableWidgetModal } from './cockpit/CockpitPrimitives';
 
 interface ApiContractDrawerProps {
@@ -12,19 +12,19 @@ export const ApiContractDrawer: React.FC<ApiContractDrawerProps> = ({ open, onCl
     <ExpandableWidgetModal
       open={open}
       onClose={onClose}
-      title="Independent Telemetry Backend API Contracts"
-      subtitle={`Active Adapter: ${DEMO_TELEMETRY_ADAPTER.mode.toUpperCase()} (${DEMO_TELEMETRY_ADAPTER.baseUrl}) · Schema v1.0.0`}
+      title="Telemetry Collector API Contracts"
+      subtitle={`Active Adapter: MINIPC_CONSOLIDATED (/api/telemetry) · Schema v1.0.0`}
     >
       <div className="flex flex-col gap-3">
-        <div className="bg-surface-container-lowest rounded-xl p-3 border border-tertiary-container/30 flex items-start gap-2.5">
-          <span className="material-symbols-outlined text-tertiary-container text-[18px] mt-0.5 shrink-0">
-            science
+        <div className="bg-surface-container-lowest rounded-xl p-3 border border-primary/30 flex items-start gap-2.5">
+          <span className="material-symbols-outlined text-primary text-[18px] mt-0.5 shrink-0">
+            sensors
           </span>
           <div className="text-[12px] leading-[17px] text-on-surface-variant">
-            <strong className="text-on-surface">Prototype Demonstration Mode:</strong> Hardware sensors, NVMe SMART
-            metrics, runtime throughput, and incident records shown in this UI are client-side mock fixtures modeled
-            after <code className="text-primary font-mono-data">TelemetrySnapshotPayload</code>. Connect any external
-            collector service implementing the endpoints below to replace the demonstration adapter.
+            <strong className="text-on-surface">Production Collector Mode:</strong> Live metrics are polled from the MiniPC
+            collector (<code className="text-primary font-mono-data">:8085</code>) via{' '}
+            <code className="text-primary font-mono-data">/api/telemetry</code>. Unconnected subsystems remain greyed out
+            until their collector feeds are enabled.
           </div>
         </div>
 

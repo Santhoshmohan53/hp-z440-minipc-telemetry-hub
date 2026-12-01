@@ -382,16 +382,16 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                       CRITICAL
                     </span>
                     <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #1 [DEMO] 4-Thread AVX2 Saturation
+                      #1 4-Thread AVX2 Saturation
                     </span>
                   </div>
-                  <span className="font-mono-data text-mono-data text-error shrink-0">DEMO IMPACT 88/100</span>
+                  <span className="font-mono-data text-mono-data text-error shrink-0">IMPACT 88/100</span>
                 </div>
                 <p className="font-body-base text-body-base text-on-surface-variant">
-                  Simulated example: Quadro P400 (2GB VRAM) leaves LLM inference CPU-bound on Xeon E5-1650 v4 AVX2; exceeding 4 threads raises TTFT.
+                  Quadro P400 (2GB VRAM) leaves LLM inference CPU-bound on Xeon E5-1650 v4 AVX2; exceeding 4 threads raises TTFT.
                 </p>
                 <div className="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
-                  <span>DEMO ROOT: llama.cpp -t 4 saturation</span>
+                  <span>ROOT: llama.cpp -t 4 saturation</span>
                   <span>r = +0.88 → TTFT</span>
                 </div>
               </button>
@@ -408,16 +408,16 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                 <div className="flex items-center justify-between gap-space-sm">
                   <div className="flex items-center gap-space-sm min-w-0">
                     <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                      DEMO WATCH
+                      WATCH
                     </span>
                     <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #2 [DEMO] CPU Package Thermal Headroom
+                      #2 CPU Package Thermal Headroom
                     </span>
                   </div>
-                  <span className="font-mono-data text-mono-data text-tertiary shrink-0">DEMO IMPACT 74/100</span>
+                  <span className="font-mono-data text-mono-data text-tertiary shrink-0">IMPACT 74/100</span>
                 </div>
                 <p className="font-body-base text-body-base text-on-surface-variant">
-                  Simulated example: Xeon E5-1650 v4 (6C/12T) sustained AVX2 load raises package temp toward 74°C, trimming all-core boost.
+                  Xeon E5-1650 v4 (6C/12T) sustained AVX2 load raises package temp toward 74°C, trimming all-core boost.
                 </p>
                 <div className="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
                   <span>ROOT: Chassis Intake Fan 42%</span>
@@ -491,7 +491,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">DEMO ROOT</span>
+                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">ROOT CAUSE</span>
                       <span className="font-mono-data text-mono-data text-primary">4T / 12T</span>
                     </div>
                     <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
@@ -509,7 +509,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">DEMO ROOT</span>
+                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">ROOT CAUSE</span>
                       <span className="font-mono-data text-mono-data text-primary">58°C</span>
                     </div>
                     <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">

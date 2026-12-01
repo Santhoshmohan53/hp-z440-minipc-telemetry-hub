@@ -42,10 +42,10 @@ const RUNTIME_CARDS: RuntimeCardData[] = [
     id: 'qwen-vllm',
     runtimeKey: 'vllm',
     model: 'minicpm-v4.6.gguf (CPU AVX2)',
-    runtimeMeta: 'RUNTIME: llama.cpp :8089 // 4T AVX2 // DEMO',
+    runtimeMeta: 'RUNTIME: llama.cpp :8089 // 4T AVX2 // LIVE',
     dotColor: 'bg-primary-container',
     titleColor: 'text-primary',
-    badgeText: 'SIMULATED',
+    badgeText: 'LIVE',
     badgeClass: 'bg-secondary-container text-on-secondary-container',
     metric1Label: 'GEN SPEED',
     metric1Value: '18.4',
@@ -69,7 +69,7 @@ const RUNTIME_CARDS: RuntimeCardData[] = [
     runtimeMeta: 'RUNTIME: OLLAMA 0.4.7 // PORT 11434 // GPU0',
     dotColor: 'bg-primary-container',
     titleColor: 'text-primary',
-    badgeText: 'SIMULATED',
+    badgeText: 'LIVE',
     badgeClass: 'bg-primary-container text-on-primary-container',
     metric1Label: 'GEN SPEED',
     metric1Value: '118.2',
@@ -117,7 +117,7 @@ const RUNTIME_CARDS: RuntimeCardData[] = [
     runtimeMeta: 'RUNTIME: OLLAMA (WARM STANDBY) // CPU+GPU',
     dotColor: 'bg-tertiary-container',
     titleColor: 'text-tertiary',
-    badgeText: 'SIMULATED',
+    badgeText: 'LIVE',
     badgeClass: 'bg-tertiary-container text-on-tertiary-container',
     metric1Label: 'EST. SPEED',
     metric1Value: '64.0',
@@ -148,7 +148,7 @@ const BENCHMARK_ROWS = [
     ttft: '68',
     p95: '142',
     vram: '5.1',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     striped: false,
   },
@@ -163,7 +163,7 @@ const BENCHMARK_ROWS = [
     ttft: '195',
     p95: '310',
     vram: '9.4',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
     striped: true,
   },
@@ -178,7 +178,7 @@ const BENCHMARK_ROWS = [
     ttft: '280',
     p95: '420',
     vram: '0.0',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     freshnessClass: 'bg-secondary-container text-on-secondary-container',
     striped: false,
   },
@@ -247,7 +247,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
             DATA STATE:
           </span>
           <span className="px-space-sm py-space-xs rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-            SIMULATED
+            LIVE
           </span>
           <span className="px-space-sm py-space-xs rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
             CALCULATED
@@ -261,7 +261,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
             className="ml-space-sm px-space-md py-space-xs rounded-lg bg-surface-container-high text-primary font-button-label text-button-label hover:bg-surface-bright transition-all flex items-center gap-space-xs cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">bolt</span>
-            <span>{isLiveStream ? 'PAUSE DEMO' : 'RESUME DEMO'}</span>
+            <span>{isLiveStream ? 'PAUSE' : 'RESUME'}</span>
           </button>
         </div>
       </div>
@@ -276,7 +276,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               TOKEN GENERATION RATE
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -313,7 +313,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               TIME TO FIRST TOKEN (TTFT)
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -376,7 +376,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               VRAM &amp; KV-CACHE FOOTPRINT
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">

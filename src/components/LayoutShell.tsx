@@ -12,6 +12,7 @@ interface LayoutShellProps {
   onTimeWindowChange: (win: TimeWindow) => void;
   isDemoPlayback: boolean;
   onToggleDemoPlayback: () => void;
+  liveConnected?: boolean;
   activeCriticalCount: number;
   children: React.ReactNode;
 }
@@ -27,6 +28,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   onTimeWindowChange,
   isDemoPlayback,
   onToggleDemoPlayback,
+  liveConnected = false,
   activeCriticalCount,
   children,
 }) => {
@@ -148,6 +150,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                   activeCriticalCount={activeCriticalCount}
                   isDemoPlayback={isDemoPlayback}
                   isVerifiedHost={profile.verifiedInventory}
+                  liveConnected={liveConnected}
                   onInspectAlerts={() => onNavigate('alerts-&-incidents')}
                 />
               </div>
@@ -158,17 +161,17 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 type="button"
                 onClick={onToggleDemoPlayback}
                 title={
-                  isDemoPlayback
-                    ? 'Pause simulated demonstration playback animation'
-                    : 'Resume simulated demonstration playback animation'
+                  liveConnected
+                    ? 'Connected to live MiniPC telemetry collector (5s polling)'
+                    : 'Collector offline — waiting for connection'
                 }
                 className={`px-space-sm py-space-xs rounded-lg font-badge-caps text-badge-caps uppercase cursor-pointer transition-colors whitespace-nowrap ${
-                  isDemoPlayback
+                  liveConnected
                     ? 'bg-secondary-container/40 text-secondary border border-secondary/35 hover:bg-secondary-container/60'
-                    : 'bg-tertiary-container text-on-tertiary-container'
+                    : 'bg-surface-container-high text-on-surface-variant opacity-60 border border-outline-variant/30'
                 }`}
               >
-                {isDemoPlayback ? 'DEMO PLAYBACK' : 'DEMO PAUSED'}
+                {liveConnected ? 'LIVE · 5s' : 'OFFLINE'}
               </button>
               <button
                 type="button"
@@ -179,7 +182,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                     : 'bg-surface-container-high text-secondary'
                 }`}
               >
-                {activeCriticalCount} DEMO {activeCriticalCount === 1 ? 'ALERT' : 'ALERTS'}
+                {activeCriticalCount} {activeCriticalCount === 1 ? 'ALERT' : 'ALERTS'}
               </button>
 
               {/* Time Window Selector */}
@@ -227,8 +230,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                       <div>NODE: {profile.shortName}</div>
                       <div>INVENTORY: {profile.verifiedInventory ? 'VERIFIED' : 'UNVERIFIED'}</div>
                       <div>WINDOW: {timeWindow} ROLLING</div>
-                      <div>SOURCE: DEMO MOCK ADAPTER</div>
-                      <div>PLAYBACK: {isDemoPlayback ? 'DEMO 2s' : 'PAUSED'}</div>
+                      <div>SOURCE: {liveConnected ? 'MINIPC COLLECTOR (:8085)' : 'OFFLINE'}</div>
+                      <div>POLLING: {liveConnected ? '5s LIVE' : 'DISCONNECTED'}</div>
                     </div>
                     <button
                       type="button"

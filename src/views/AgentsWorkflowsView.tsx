@@ -88,7 +88,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-primary',
     level: 'INFO' as const,
     levelColor: 'text-primary',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     duration: '1.12s',
     durationColor: 'text-on-surface',
@@ -101,7 +101,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-error',
     level: 'WARN' as const,
     levelColor: 'text-tertiary',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     duration: '2.95s',
     durationColor: 'text-on-surface',
@@ -127,7 +127,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-error',
     level: 'ERROR' as const,
     levelColor: 'text-error',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-primary-container text-on-primary-container',
     duration: '4.01s',
     durationColor: 'text-error',
@@ -140,7 +140,7 @@ const LOG_ENTRIES = [
     agentColor: 'text-tertiary',
     level: 'INFO' as const,
     levelColor: 'text-primary',
-    freshness: 'SIMULATED',
+    freshness: 'INACTIVE',
     freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
     duration: '0.48s',
     durationColor: 'text-on-surface',
@@ -169,7 +169,11 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
   );
 
   return (
-    <div className="flex flex-col w-full gap-space-xl pb-space-xl">
+    <div className="flex flex-col w-full gap-space-xl pb-space-xl opacity-55 grayscale">
+      <div className="mt-4 rounded-xl bg-surface-container-low border border-outline-variant/30 px-4 py-2.5 flex items-center justify-between font-mono-data text-[11px] text-on-surface-variant">
+        <span>INACTIVE SUBSYSTEM — NO AGENT WORKFLOW COLLECTOR FEED CONNECTED</span>
+        <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">INACTIVE</span>
+      </div>
       {/* Sector Header & Freshness Legend */}
       <div className="flex flex-wrap items-center justify-between gap-space-md pt-space-md">
         <div className="flex items-center gap-space-md min-w-0">
@@ -188,13 +192,13 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span
               className={`w-1.5 h-1.5 rounded-full bg-on-primary-container ${isLiveStream ? 'animate-pulse' : ''}`}
             />
-            SIMULATED
+            INACTIVE
           </span>
           <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
             CALCULATED
           </span>
           <span className="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
-            SIMULATED
+            INACTIVE
           </span>
           <button
             type="button"
@@ -215,7 +219,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Active Agents
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -263,7 +267,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Step Completion
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-center justify-between gap-space-sm">
@@ -310,7 +314,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Retry Count
             </span>
             <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -329,7 +333,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               Failure Count
             </span>
             <span className="px-space-xs py-0.5 rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
@@ -356,7 +360,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
                 DAG_ID: wf-z440-prod-09
               </span>
               <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-                SIMULATED
+                INACTIVE
               </span>
             </div>
           </div>
@@ -410,7 +414,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               </h2>
             </div>
             <span className="px-space-xs py-0.5 rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps">
-              SIMULATED
+              INACTIVE
             </span>
           </div>
           <div className="flex flex-col gap-space-md">
@@ -467,7 +471,7 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             {
               name: 'coder-v4-alpha',
               nameColor: 'text-primary',
-              badge: 'SIMULATED',
+              badge: 'INACTIVE',
               badgeClass: 'bg-primary-container text-on-primary-container',
               step: 'Step: AST_REFACTOR',
               pct: 84,

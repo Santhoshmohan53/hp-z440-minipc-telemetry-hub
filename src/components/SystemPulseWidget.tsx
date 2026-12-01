@@ -5,6 +5,7 @@ interface SystemPulseWidgetProps {
   activeCriticalCount: number;
   isDemoPlayback: boolean;
   isVerifiedHost: boolean;
+  liveConnected?: boolean;
   onInspectAlerts: () => void;
 }
 
@@ -73,33 +74,35 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
   activeCriticalCount,
   isDemoPlayback,
   isVerifiedHost,
+  liveConnected = false,
   onInspectAlerts,
 }) => {
   const gradId = useId().replace(/:/g, '');
   const pulse = getPulseProfile(activeCriticalCount);
+  const isActive = liveConnected && isVerifiedHost;
   const pulseStyle = {
     '--pulse-duration': `${pulse.durationSec}s`,
-    animationPlayState: isDemoPlayback && isVerifiedHost ? 'running' : 'paused',
+    animationPlayState: isActive || (isDemoPlayback && isVerifiedHost) ? 'running' : 'paused',
   } as React.CSSProperties;
 
-  const scoreDisplay = healthScore === null || !isVerifiedHost ? 'N/A' : String(healthScore);
-  const stateDisplay = !isVerifiedHost ? 'UNAVAILABLE' : `${pulse.stateLabel} · DEMO`;
+  const scoreDisplay = healthScore === null || !isActive ? 'N/A' : String(healthScore);
+  const stateDisplay = !isVerifiedHost ? 'UNAVAILABLE' : !liveConnected ? 'OFFLINE' : pulse.stateLabel;
 
   return (
-    <div className="relative group/pulse shrink-0">
+    <div className={`relative group/pulse shrink-0 ${!isActive ? 'opacity-50' : ''}`}>
       <button
         type="button"
         onClick={onInspectAlerts}
-        aria-label={`Demo System Pulse: ${stateDisplay}, demo score ${scoreDisplay}, ${activeCriticalCount} demo critical alerts`}
+        aria-label={`System Pulse: ${stateDisplay}, health score ${scoreDisplay}, ${activeCriticalCount} critical alerts`}
         className={`flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface-container-lowest/95 border transition-all cursor-pointer shadow-[inset_0_1px_0_rgba(195,245,255,0.06)] ${
-          isVerifiedHost ? pulse.borderClass : 'border-outline-variant/40 hover:border-outline-variant/75'
+          isActive ? pulse.borderClass : 'border-outline-variant/40 hover:border-outline-variant/75'
         }`}
       >
         {/* Left status beacon + label */}
         <div className="flex flex-col items-start leading-none">
           <div className="flex items-center gap-1.5">
             <span className="relative flex h-2 w-2 shrink-0">
-              {isVerifiedHost && (
+              {isActive && (
                 <span
                   className={`animate-system-beacon absolute inline-flex h-full w-full rounded-full ${pulse.dotClass}`}
                   style={pulseStyle}
@@ -107,17 +110,17 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
               )}
               <span
                 className={`relative inline-flex rounded-full h-2 w-2 ${
-                  isVerifiedHost ? pulse.dotClass : 'bg-on-surface-variant'
+                  isActive ? pulse.dotClass : 'bg-on-surface-variant'
                 }`}
               />
             </span>
             <span className="font-kpi-label text-[9px] tracking-[0.07em] uppercase text-on-surface-variant whitespace-nowrap">
-              DEMO PULSE
+              SYSTEM PULSE
             </span>
           </div>
           <span
             className={`font-badge-caps text-[9px] uppercase mt-0.5 whitespace-nowrap ${
-              isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'
+              isActive ? pulse.textClass : 'text-on-surface-variant'
             }`}
           >
             {stateDisplay}
@@ -181,17 +184,17 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
           </svg>
         </div>
 
-        {/* Aggregate Health Score (Demo-Derived) */}
+        {/* Aggregate Health Score */}
         <div className="flex flex-col items-end leading-none pl-0.5 border-l border-outline-variant/25">
           <span
             className={`font-mono-data text-[12px] font-bold tabular-nums ${
-              isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'
+              isActive ? pulse.textClass : 'text-on-surface-variant'
             }`}
           >
             {scoreDisplay}
           </span>
           <span className="font-mono-data text-[8px] text-on-surface-variant tabular-nums">
-            {isVerifiedHost ? '/100' : 'UNVER'}
+            {isActive ? '/100' : 'OFFLINE'}
           </span>
         </div>
       </button>
@@ -202,10 +205,10 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
         className="pointer-events-none opacity-0 scale-95 group-hover/pulse:opacity-100 group-hover/pulse:scale-100 group-focus-within/pulse:opacity-100 group-focus-within/pulse:scale-100 transition-all duration-150 absolute top-full right-0 mt-1.5 z-50 w-64 rounded-lg bg-surface-container-lowest/98 backdrop-blur-xl border border-primary-container/35 shadow-[0_12px_28px_rgba(0,0,0,0.68)] p-2.5"
       >
         <div className="flex items-center justify-between gap-2 pb-1 mb-1.5 border-b border-outline-variant/25">
-          <span className="font-kpi-label text-[9.5px] uppercase text-primary">Demo System Pulse</span>
+          <span className="font-kpi-label text-[9.5px] uppercase text-primary">System Pulse</span>
           <span
             className={`font-badge-caps text-[9.5px] uppercase ${
-              isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'
+              isActive ? pulse.textClass : 'text-on-surface-variant'
             }`}
           >
             {stateDisplay}
@@ -213,25 +216,25 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
         </div>
         <div className="flex flex-col gap-1 font-mono-data text-[10px]">
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Demo Fixture Score</span>
-            <span className={`tabular-nums font-bold ${isVerifiedHost ? pulse.textClass : 'text-on-surface-variant'}`}>
-              {isVerifiedHost ? `${scoreDisplay} / 100` : 'UNAVAILABLE'}
+            <span className="text-on-surface-variant">Health Score</span>
+            <span className={`tabular-nums font-bold ${isActive ? pulse.textClass : 'text-on-surface-variant'}`}>
+              {isActive ? `${scoreDisplay} / 100` : 'UNAVAILABLE'}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Demo Alerts</span>
+            <span className="text-on-surface-variant">Active Alerts</span>
             <span className={`tabular-nums ${activeCriticalCount > 0 ? 'text-error font-bold' : 'text-primary'}`}>
-              {activeCriticalCount} SIMULATED
+              {activeCriticalCount} CRITICAL
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Playback Cadence</span>
+            <span className="text-on-surface-variant">Poll Cadence</span>
             <span className="text-on-surface tabular-nums">
-              {!isVerifiedHost ? 'UNAVAILABLE' : isDemoPlayback ? pulse.cadenceLabel : 'PAUSED'}
+              {!isActive ? 'OFFLINE' : '5s LIVE'}
             </span>
           </div>
           <div className="pt-1 mt-0.5 border-t border-outline-variant/15 text-[9px] text-on-surface-variant">
-            Derived from static demo fixtures — not measured hardware health.
+            {liveConnected ? 'Live telemetry from MiniPC collector (:8085).' : 'Collector offline — waiting for connection.'}
           </div>
         </div>
       </div>

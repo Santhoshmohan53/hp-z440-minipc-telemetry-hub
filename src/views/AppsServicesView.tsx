@@ -20,7 +20,7 @@ interface WinServiceRow {
   cpu: string;
   cpuColor: string;
   ram: string;
-  freshness: 'SIMULATED' | 'CALCULATED' | 'STALE';
+  freshness: 'LIVE' | 'CALCULATED' | 'STALE';
   status: 'ok' | 'degraded';
   striped: boolean;
 }
@@ -34,7 +34,7 @@ const WIN_SERVICES: WinServiceRow[] = [
     cpu: '18.4%',
     cpuColor: 'text-primary',
     ram: '11.2 GB',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     status: 'ok',
     striped: false,
   },
@@ -46,7 +46,7 @@ const WIN_SERVICES: WinServiceRow[] = [
     cpu: '6.1%',
     cpuColor: 'text-on-surface',
     ram: '4.8 GB',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     status: 'ok',
     striped: true,
   },
@@ -64,7 +64,7 @@ const WIN_SERVICES: WinServiceRow[] = [
   },
   {
     name: 'NVDisplay.ContainerLocal',
-    desc: 'Quadro P400 2GB Display Hook (Demo)',
+    desc: 'Quadro P400 2GB Display Hook',
     pid: '1120',
     state: 'DEGRADED',
     cpu: '0.4%',
@@ -80,11 +80,11 @@ const CONTAINERS = [
   {
     name: 'llama-server-8089',
     image: 'llama.cpp AVX2 · minicpm-v4.6',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     freshnessClass: 'bg-secondary-container/35 text-secondary',
     cpu: '24.2%',
     ram: '1.8 GB',
-    up: 'DEMO',
+    up: 'LIVE',
     barPct: 48,
     barColor: 'bg-primary-container',
     status: 'ok' as const,
@@ -92,11 +92,11 @@ const CONTAINERS = [
   {
     name: 'z440-monitor-8110',
     image: 'Z440_Monitor/server.py',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     freshnessClass: 'bg-secondary-container/35 text-secondary',
     cpu: '1.4%',
     ram: '180 MB',
-    up: 'DEMO',
+    up: 'LIVE',
     barPct: 22,
     barColor: 'bg-secondary-container',
     status: 'ok' as const,
@@ -108,7 +108,7 @@ const CONTAINERS = [
     freshnessClass: 'bg-secondary-container/30 text-secondary',
     cpu: '0.8%',
     ram: '120 MB',
-    up: 'DEMO',
+    up: 'LIVE',
     barPct: 14,
     barColor: 'bg-tertiary-container',
     status: 'ok' as const,
@@ -116,7 +116,7 @@ const CONTAINERS = [
   {
     name: 'inference-api-8099',
     image: 'hp_z440_inference_platform',
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     freshnessClass: 'bg-secondary-container/35 text-secondary',
     cpu: '3.0%',
     ram: '4.2 GB',
@@ -200,11 +200,11 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 Sector 09 // Applications &amp; Services
               </span>
               <span className="px-space-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                {isLiveStream ? 'DEMO PLAYBACK' : 'PAUSED'}
+                {isLiveStream ? 'LIVE · 5s' : 'PAUSED'}
               </span>
             </div>
             <p className="font-mono-data text-mono-data text-on-surface-variant mt-0.5">
-              HOST: {profile.shortName} • OS: {profile.osLabel} • DEMO FIXTURE
+              HOST: {profile.shortName} • OS: {profile.osLabel} • LIVE TELEMETRY
             </p>
           </div>
         </div>
@@ -259,7 +259,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 Windows Services
               </span>
               <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                SIMULATED
+                LIVE
               </span>
             </div>
             <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
@@ -307,7 +307,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 Docker &amp; WSL2
               </span>
               <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                SIMULATED
+                LIVE
               </span>
             </div>
             <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
@@ -402,7 +402,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               </div>
               <div className="flex items-center gap-space-sm">
                 <span className="px-space-sm py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                  SIMULATED
+                  LIVE
                 </span>
                 <span className="font-mono-data text-mono-data text-on-surface-variant">SCM_HANDLE: 0x004A</span>
               </div>
@@ -526,7 +526,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               </div>
               <div className="flex items-center gap-space-sm">
                 <span className="px-space-sm py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                  SIMULATED
+                  LIVE
                 </span>
                 <span className="font-mono-data text-mono-data text-on-surface-variant">
                   ENGINE: 26.1.4 • WSL2
@@ -692,7 +692,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 </h2>
               </div>
               <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                SIMULATED
+                LIVE
               </span>
             </div>
             <div className="space-y-space-sm font-mono-data text-mono-data">

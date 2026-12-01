@@ -295,7 +295,7 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
                 AI Forecast
               </h2>
               <span className="px-1 py-0.5 rounded bg-tertiary-container/25 text-tertiary-container font-badge-caps text-[8px] uppercase shrink-0">
-                EXP · DEMO
+                OPTIONAL
               </span>
             </div>
 
@@ -322,12 +322,12 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
                 disabled={loading || !telemetry}
                 title={
                   telemetry
-                    ? 'Manually run optional experimental Gemini forecast on current demo snapshot'
-                    : 'Unavailable: MiniPC telemetry is unverified'
+                    ? 'Manually run optional Gemini forecast on current telemetry snapshot'
+                    : 'Unavailable: Host telemetry is offline'
                 }
                 className="px-1.5 py-0.5 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary font-badge-caps text-[9px] uppercase transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
               >
-                {loading ? 'Running…' : hasTriggered ? 'Re-run' : 'Run Demo'}
+                {loading ? 'Running…' : hasTriggered ? 'Re-run' : 'Run Forecast'}
               </button>
               <button
                 type="button"
@@ -343,7 +343,7 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono-data">
               <span className="text-on-surface-variant uppercase truncate">
-                DEMO INPUT → +{horizon.toUpperCase()} SATURATION
+                TELEMETRY INPUT → +{horizon.toUpperCase()} SATURATION
               </span>
               <span className="shrink-0 tabular-nums">
                 {loading ? (
@@ -373,8 +373,8 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
               </div>
               <p className="font-mono-data text-[9.5px] text-on-surface-variant leading-snug">
                 {telemetry
-                  ? 'No data is sent to Gemini automatically. Click "Run Demo" to submit the current demonstration snapshot.'
-                  : 'MiniPC hardware & telemetry are unverified; experimental forecast is disabled.'}
+                  ? 'Manual opt-in. Click "Run Forecast" to analyze the current live telemetry snapshot.'
+                  : 'Host telemetry is unavailable; forecast is disabled.'}
               </p>
             </div>
           )}
@@ -449,7 +449,7 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
         open={isExpanded}
         onClose={() => setExpanded(false)}
         title={`AI Bottleneck Forecast Engine · +${horizon.toUpperCase()} Horizon`}
-        subtitle={`Powered by server-side Gemini forecast endpoint · Demonstration telemetry input (${machine.toUpperCase()})`}
+        subtitle={`Powered by server-side Gemini forecast endpoint · Live telemetry input (${machine.toUpperCase()})`}
       >
         <div className="flex flex-col gap-3">
           <div className="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/20">

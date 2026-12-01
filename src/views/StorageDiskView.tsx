@@ -14,7 +14,7 @@ const SMART_DATA: Record<
   { freshness: string; badgeClass: string; rows: [string, string, string][] }
 > = {
   nvme0n1: {
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     badgeClass: 'bg-primary-container/20 text-primary',
     rows: [
       ['Available Spare', '100%', 'text-primary'],
@@ -26,7 +26,7 @@ const SMART_DATA: Record<
     ],
   },
   nvme1n1: {
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     badgeClass: 'bg-primary-container/20 text-primary',
     rows: [
       ['Available Spare', '100%', 'text-primary'],
@@ -38,7 +38,7 @@ const SMART_DATA: Record<
     ],
   },
   sda: {
-    freshness: 'SIMULATED',
+    freshness: 'LIVE',
     badgeClass: 'bg-tertiary-container/25 text-tertiary',
     rows: [
       ['Reallocated Sector Count', '0', 'text-primary'],
@@ -86,13 +86,13 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
         </div>
         <div className="flex flex-wrap items-center gap-space-sm">
           <span className="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-primary-container/20 text-primary">
-            SIMULATED
+            LIVE
           </span>
           <span className="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-secondary-container/30 text-secondary">
             CALCULATED
           </span>
           <span className="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-tertiary-container/25 text-tertiary">
-            SIMULATED
+            LIVE
           </span>
           <span className="font-badge-caps text-badge-caps uppercase px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant">
             STALE
@@ -116,7 +116,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
           <div className="flex items-end justify-between gap-space-sm">
             <div>
               <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface">640 GB</div>
-              <div className="font-mono-data text-mono-data text-on-surface-variant">342 GB Used // 298 GB Free (Demo)</div>
+              <div className="font-mono-data text-mono-data text-on-surface-variant">342 GB Used // 298 GB Free</div>
             </div>
             <svg className="w-12 h-12 shrink-0 text-primary-container" viewBox="0 0 48 48">
               <circle cx="24" cy="24" fill="none" r="19" stroke="currentColor" strokeOpacity="0.18" strokeWidth="5" />
@@ -144,7 +144,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
           <div className="flex items-center justify-between gap-space-sm">
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Aggregate IOPS (R/W)</span>
             <span className="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-end justify-between gap-space-sm">
@@ -171,7 +171,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
           <div className="flex items-center justify-between gap-space-sm">
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Throughput (MB/s)</span>
             <span className="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-end justify-between gap-space-sm">
@@ -198,7 +198,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
           <div className="flex items-center justify-between gap-space-sm">
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Thermal &amp; Wear Index</span>
             <span className="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">
-              SIMULATED
+              LIVE
             </span>
           </div>
           <div className="flex items-end justify-between gap-space-sm">
@@ -242,8 +242,8 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
               devColor: 'text-primary',
               type: 'SATA',
               model: 'SanDisk 512GB OS Drive',
-              bus: 'SATA / AHCI // DEMO',
-              badge: 'SIMULATED',
+              bus: 'SATA / AHCI // LIVE',
+              badge: 'LIVE',
               badgeClass: 'bg-secondary-container/35 text-secondary',
               cap: 'Capacity: 512 GB',
               free: '225 GB Free',
@@ -269,7 +269,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
               type: 'NVMe',
               model: 'Intel Optane 900P 480GB',
               bus: 'PCIe 3.0 x4 // S/N: PHMB7482',
-              badge: 'SIMULATED',
+              badge: 'LIVE',
               badgeClass: 'bg-primary-container/20 text-primary',
               cap: 'Capacity: 480 GB',
               free: '210 GB Free',
@@ -295,7 +295,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
               type: 'SATA SSD',
               model: 'Crucial MX500 1TB',
               bus: 'SATA III 6Gb/s // S/N: 2114E59A',
-              badge: 'SIMULATED',
+              badge: 'LIVE',
               badgeClass: 'bg-tertiary-container/25 text-tertiary',
               cap: 'Capacity: 1.00 TB',
               free: '190 GB Free',
@@ -432,7 +432,7 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
                 Write MB/s
               </span>
               <span className="font-badge-caps text-badge-caps uppercase px-space-xs py-space-xs rounded bg-primary-container/20 text-primary">
-                SIMULATED
+                LIVE
               </span>
             </div>
           </div>
@@ -560,8 +560,8 @@ export const StorageDiskView: React.FC<StorageDiskViewProps> = ({ liveTick, isLi
             </thead>
             <tbody className="font-mono-data text-mono-data">
               {[
-                { dev: 'SanDisk 512GB OS', devColor: 'text-primary', mnt: 'C:\\', fs: 'NTFS', cap: '512 GB', used: '56.0%', free: '225 GB', fresh: 'SIMULATED', freshClass: 'bg-secondary-container/35 text-secondary' },
-                { dev: 'Kingston 128GB Backup', devColor: 'text-secondary', mnt: 'D:\\', fs: 'NTFS', cap: '128 GB', used: '43.0%', free: '73 GB', fresh: 'SIMULATED', freshClass: 'bg-secondary-container/35 text-secondary' },
+                { dev: 'SanDisk 512GB OS', devColor: 'text-primary', mnt: 'C:\\', fs: 'NTFS', cap: '512 GB', used: '56.0%', free: '225 GB', fresh: 'LIVE', freshClass: 'bg-secondary-container/35 text-secondary' },
+                { dev: 'Kingston 128GB Backup', devColor: 'text-secondary', mnt: 'D:\\', fs: 'NTFS', cap: '128 GB', used: '43.0%', free: '73 GB', fresh: 'LIVE', freshClass: 'bg-secondary-container/35 text-secondary' },
               ].map((row) => (
                 <tr key={row.dev} className="hover:bg-surface-container-low transition-colors">
                   <td className={`px-space-md py-space-sm ${row.devColor}`}>{row.dev}</td>

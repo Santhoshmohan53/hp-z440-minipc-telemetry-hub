@@ -21,6 +21,17 @@ import { NetworkOsView } from './views/NetworkOsView';
 import { RuntimeApiView } from './views/RuntimeApiView';
 import { StorageDiskView } from './views/StorageDiskView';
 
+export interface LiveCorrelationPair {
+  x_label: string;
+  y_label: string;
+  r: number;
+  strength: string;
+  direction: string;
+  n: number;
+  p_value?: number;
+  cross_host?: boolean;
+}
+
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavSectionId>('master-command-centre');
   const [machine, setMachine] = useState<MachineId>('z440');
@@ -28,6 +39,7 @@ export default function App() {
   const [isDemoPlayback, setIsDemoPlayback] = useState<boolean>(true);
   const [demoTick, setDemoTick] = useState<number>(0);
   const [liveConnected, setLiveConnected] = useState<boolean>(false);
+  const [liveCorrelations, setLiveCorrelations] = useState<LiveCorrelationPair[]>([]);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
 
   useEffect(() => {
@@ -58,9 +70,26 @@ export default function App() {
 
     pollTelemetry();
     const timer = window.setInterval(pollTelemetry, 5000);
+
+    const pollCorrelations = async () => {
+      try {
+        const res = await fetch('/api/telemetry/correlations', { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data?.pairs)) {
+          setLiveCorrelations(data.pairs);
+        }
+      } catch {
+        // Ignore correlation fetch errors when offline
+      }
+    };
+    pollCorrelations();
+    const corrTimer = window.setInterval(pollCorrelations, 15000);
+
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.clearInterval(corrTimer);
     };
   }, []);
 
@@ -128,6 +157,8 @@ export default function App() {
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
+            liveConnected={liveConnected}
+            liveCorrelations={liveCorrelations}
             activeCriticalCount={activeCriticalCount}
             incidents={incidents}
             onNavigate={setActiveNav}
@@ -256,6 +287,7 @@ export default function App() {
       onTimeWindowChange={setTimeWindow}
       isDemoPlayback={isDemoPlayback}
       onToggleDemoPlayback={toggleDemoPlayback}
+      liveConnected={liveConnected}
       activeCriticalCount={activeCriticalCount}
     >
       {renderActiveView()}
