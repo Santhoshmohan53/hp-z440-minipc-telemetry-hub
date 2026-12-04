@@ -228,9 +228,9 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Poll Cadence</span>
+            <span className="text-on-surface-variant">Stream Cadence</span>
             <span className="text-on-surface tabular-nums">
-              {!isActive ? 'OFFLINE' : '5s LIVE'}
+              {!isActive ? 'OFFLINE' : '1s SSE LIVE'}
             </span>
           </div>
           <div className="pt-1 mt-0.5 border-t border-outline-variant/15 text-[9px] text-on-surface-variant">

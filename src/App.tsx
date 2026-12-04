@@ -32,6 +32,23 @@ export interface LiveCorrelationPair {
   cross_host?: boolean;
 }
 
+export interface LiveBaselineMetric {
+  label: string;
+  mean: number;
+  std: number;
+  current: number | null;
+  z_score: number;
+  samples: number;
+}
+
+export interface LiveBaselinesPayload {
+  ready: boolean;
+  sample_count: number;
+  sample_window_hours: number;
+  target_window_hours: number;
+  metrics: LiveBaselineMetric[];
+}
+
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavSectionId>('master-command-centre');
   const [machine, setMachine] = useState<MachineId>('z440');
@@ -40,56 +57,108 @@ export default function App() {
   const [demoTick, setDemoTick] = useState<number>(0);
   const [liveConnected, setLiveConnected] = useState<boolean>(false);
   const [liveCorrelations, setLiveCorrelations] = useState<LiveCorrelationPair[]>([]);
+  const [liveBaselines, setLiveBaselines] = useState<LiveBaselinesPayload | null>(null);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
 
   useEffect(() => {
     let cancelled = false;
-    const pollTelemetry = async () => {
+    let fallbackTimer: number | null = null;
+    let sseErrorCount = 0;
+
+    const applyPayload = (data: any) => {
+      if (cancelled || !data?.connected || !data?.profiles) return;
+      if (data.profiles.z440) {
+        Object.assign(MACHINE_PROFILES.z440, data.profiles.z440);
+      }
+      if (data.profiles.minipc) {
+        Object.assign(MACHINE_PROFILES.minipc, data.profiles.minipc);
+      }
+      if (Array.isArray(data.incidents)) {
+        setIncidents(data.incidents);
+      }
+      setLiveConnected(Boolean(data.workstationOnline ?? true));
+      setIsDemoPlayback(false);
+      setDemoTick((t) => t + 1);
+    };
+
+    const pollTelemetryOnce = async () => {
       try {
         const res = await fetch('/api/telemetry', { headers: { Accept: 'application/json' } });
         if (!res.ok) return;
         const data = await res.json();
-        if (cancelled || !data?.connected || !data?.profiles) return;
-
-        if (data.profiles.z440) {
-          Object.assign(MACHINE_PROFILES.z440, data.profiles.z440);
-        }
-        if (data.profiles.minipc) {
-          Object.assign(MACHINE_PROFILES.minipc, data.profiles.minipc);
-        }
-        if (Array.isArray(data.incidents)) {
-          setIncidents(data.incidents);
-        }
-        setLiveConnected(true);
-        setIsDemoPlayback(false);
-        setDemoTick((t) => t + 1);
+        applyPayload(data);
       } catch {
-        // Offline or demo-only mode: keep demo fixtures active
+        // Offline or unreachable
       }
     };
 
-    pollTelemetry();
-    const timer = window.setInterval(pollTelemetry, 5000);
+    const startFallbackPolling = () => {
+      if (fallbackTimer !== null) return;
+      pollTelemetryOnce();
+      fallbackTimer = window.setInterval(pollTelemetryOnce, 5000);
+    };
 
-    const pollCorrelations = async () => {
+    const stopFallbackPolling = () => {
+      if (fallbackTimer !== null) {
+        window.clearInterval(fallbackTimer);
+        fallbackTimer = null;
+      }
+    };
+
+    let es: EventSource | null = null;
+    if (typeof EventSource !== 'undefined') {
+      es = new EventSource('/api/telemetry/stream');
+      const handleEvent = (ev: MessageEvent) => {
+        sseErrorCount = 0;
+        stopFallbackPolling();
+        try {
+          applyPayload(JSON.parse(ev.data));
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+      es.addEventListener('telemetry', handleEvent as EventListener);
+      es.onmessage = handleEvent;
+      es.onerror = () => {
+        sseErrorCount += 1;
+        if (sseErrorCount >= 3) {
+          startFallbackPolling();
+        }
+      };
+    } else {
+      startFallbackPolling();
+    }
+
+    const pollAnalytics = async () => {
       try {
-        const res = await fetch('/api/telemetry/correlations', { headers: { Accept: 'application/json' } });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data?.pairs)) {
-          setLiveCorrelations(data.pairs);
+        const [corrRes, baseRes] = await Promise.all([
+          fetch('/api/telemetry/correlations', { headers: { Accept: 'application/json' } }),
+          fetch('/api/baselines', { headers: { Accept: 'application/json' } }),
+        ]);
+        if (!cancelled && corrRes.ok) {
+          const corrData = await corrRes.json();
+          if (Array.isArray(corrData?.pairs)) {
+            setLiveCorrelations(corrData.pairs);
+          }
+        }
+        if (!cancelled && baseRes.ok) {
+          const baseData = await baseRes.json();
+          if (baseData && typeof baseData.sample_count === 'number') {
+            setLiveBaselines(baseData);
+          }
         }
       } catch {
-        // Ignore correlation fetch errors when offline
+        // Ignore analytics fetch errors when offline
       }
     };
-    pollCorrelations();
-    const corrTimer = window.setInterval(pollCorrelations, 15000);
+    pollAnalytics();
+    const analyticsTimer = window.setInterval(pollAnalytics, 15000);
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      window.clearInterval(corrTimer);
+      if (es) es.close();
+      stopFallbackPolling();
+      window.clearInterval(analyticsTimer);
     };
   }, []);
 
@@ -159,6 +228,7 @@ export default function App() {
             isLiveStream={isDemoPlayback}
             liveConnected={liveConnected}
             liveCorrelations={liveCorrelations}
+            liveBaselines={liveBaselines}
             activeCriticalCount={activeCriticalCount}
             incidents={incidents}
             onNavigate={setActiveNav}

@@ -19,7 +19,7 @@ import {
   getTrendPalette,
 } from '../components/MetricTrend';
 import { TopologyThermalHero } from '../components/TopologyThermalHero';
-import type { LiveCorrelationPair } from '../App';
+import type { LiveBaselinesPayload, LiveCorrelationPair } from '../App';
 import { MACHINE_PROFILES, TIME_WINDOW_MULTIPLIER } from '../data/telemetryData';
 import { IncidentItem, MachineId, NavSectionId, TimeWindow } from '../types/telemetry';
 
@@ -30,6 +30,7 @@ interface MasterCommandCentreViewProps {
   isLiveStream: boolean;
   liveConnected?: boolean;
   liveCorrelations?: LiveCorrelationPair[];
+  liveBaselines?: LiveBaselinesPayload | null;
   activeCriticalCount: number;
   incidents: IncidentItem[];
   onNavigate: (id: NavSectionId) => void;
@@ -64,6 +65,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   isLiveStream,
   liveConnected = false,
   liveCorrelations = [],
+  liveBaselines = null,
   activeCriticalCount,
   incidents,
   onNavigate,
@@ -288,12 +290,24 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     : [{ name: 'UNAVAILABLE', kind: '—', cpu: '—', mem: '—', state: 'DEG' as const }];
 
   // Category 14: 7D Sigma Drift Baselines (LIVE TELEMETRYs)
-  const sigmaDrifts = [
-    { label: 'CPU', sigma: isVerified ? '+1.1σ' : 'UNAVAIL', pct: isVerified ? 48 : 0, tone: 'cyan' as const },
-    { label: 'VRAM', sigma: isVerified ? '+0.8σ' : 'UNAVAIL', pct: isVerified ? 35 : 0, tone: 'violet' as const },
-    { label: 'RAM', sigma: isVerified ? '+0.6σ' : 'UNAVAIL', pct: isVerified ? 28 : 0, tone: 'blue' as const },
-    { label: 'DISK', sigma: isVerified ? '+1.4σ' : 'UNAVAIL', pct: isVerified ? 56 : 0, tone: 'auto' as const },
-  ];
+  const sigmaDrifts =
+    liveConnected && liveBaselines && liveBaselines.metrics.length > 0
+      ? liveBaselines.metrics.map((m) => {
+          const z = Number.isFinite(m.z_score) ? m.z_score : 0;
+          const pct = Math.min(100, Math.max(8, Math.round((Math.abs(z) / 3.0) * 100)));
+          return {
+            label: m.label,
+            sigma: `${z >= 0 ? '+' : ''}${z.toFixed(1)}σ`,
+            pct,
+            tone: 'auto' as const,
+          };
+        })
+      : [
+          { label: 'CPU', sigma: liveConnected ? 'WARMUP' : 'UNAVAIL', pct: 0, tone: 'auto' as const },
+          { label: 'RAM', sigma: liveConnected ? 'WARMUP' : 'UNAVAIL', pct: 0, tone: 'auto' as const },
+          { label: 'GPU', sigma: liveConnected ? 'WARMUP' : 'UNAVAIL', pct: 0, tone: 'auto' as const },
+          { label: 'TEMP', sigma: liveConnected ? 'WARMUP' : 'UNAVAIL', pct: 0, tone: 'auto' as const },
+        ];
 
   // Category 15: Live Correlation Pearson r Matrix (from /api/telemetry/correlations)
   const correlationCells: HeatmapCellItem[] =
@@ -1214,10 +1228,19 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           title="Baselines & 7D Drift"
           icon="monitoring"
           accent="violet"
-          inactive
+          inactive={!liveConnected || !liveBaselines}
           colSpanClass="col-span-1 xl:col-span-3"
           onDrillDown={() => onNavigate('baselines-&-history')}
           drillLabel="Drift"
+          headerRight={
+            liveConnected && liveBaselines ? (
+              <span className="font-mono-data text-[9px] text-on-surface-variant tabular-nums">
+                {liveBaselines.ready
+                  ? `${liveBaselines.sample_window_hours}h · n=${liveBaselines.sample_count}`
+                  : `WARMUP · n=${liveBaselines.sample_count}`}
+              </span>
+            ) : undefined
+          }
         >
           <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5">
             {sigmaDrifts.map((item) => (

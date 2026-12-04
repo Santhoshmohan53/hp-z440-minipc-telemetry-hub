@@ -1,51 +1,60 @@
 #!/usr/bin/env python3
 """
-Mini PC Telemetry Capture Daemon (Optimised)
---------------------------------------------
-Polls HP Z440 Master Telemetry Hub (http://192.168.137.1:8080/api/stats) over direct LAN.
-Provides:
-  1. Accurate interval scheduling with monotonic time and zero cumulative drift.
-  2. Bounded, high-performance historical queries (/history, /events, /health) on port 8085.
-  3. Strict validation: distinguishes missing sensor readings (stored as NULL) from 0.0.
-  4. Robust Ollama model tracking, distinguishing model unloaded vs unavailable.
-  5. Resilient SQLite operations with WAL mode, NORMAL synchronicity, and busy timeouts.
-  6. Non-blocking multi-threaded API server via ThreadingHTTPServer.
-  7. Graceful shutdown on SIGTERM / SIGINT and self-healing API thread recovery.
+Mini PC Consolidated Telemetry Hub, Compute Engine & Dashboard Server
+---------------------------------------------------------------------
+Receives 1 Hz push frames from the HP Z440 Workstation over 1 Gbps LAN,
+computes Health Score, Alerts, Pearson Correlations, and 7-Day Baselines,
+persists snapshots every 15s (+ immediate debounced event writes) to SQLite WAL,
+streams real-time 1 Hz updates over SSE (/api/telemetry/stream), and serves
+the Stitch React dashboard (dist/) on port 8085.
 """
 
-import os
-import sys
-import time
-import json
-import math
-import sqlite3
-import datetime
-import logging
-import signal
-import ipaddress
-import urllib.request
-import urllib.error
-import threading
 from contextlib import contextmanager
-from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ipaddress
+import json
+import logging
+import math
+import mimetypes
+import os
+import queue
+import signal
+import sqlite3
+import sys
+import threading
+import time
 
 # ==========================================
 # CONFIGURATION
 # ==========================================
-WORKSTATION_URL = os.environ.get("WORKSTATION_URL", "http://192.168.137.1:8080/api/stats")
-POLL_INTERVAL_SEC = 30.0
+SNAPSHOT_INTERVAL_SEC = 15.0
+STALE_AFTER_SEC = 4.0
+OFFLINE_AFTER_SEC = 12.0
 RETENTION_DAYS = 30
 API_HOST = os.environ.get("TELEMETRY_API_HOST", "0.0.0.0")
 API_PORT = int(os.environ.get("TELEMETRY_API_PORT", "8085"))
-TARGET_CHART_POINTS = 300
 MAX_CHART_POINTS = 300
-HTTP_TIMEOUT_SEC = 5.0
 BUSY_TIMEOUT_MS = 5000
+EVENT_COOLDOWN_SEC = 10.0
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "hub_telemetry.db")
+DB_PATH = os.environ.get("TELEMETRY_DB_PATH", os.path.join(BASE_DIR, "hub_telemetry.db"))
 
-# Allowed networks for API access (Localhost, Workstation LAN, Wi-Fi LAN, Private ranges)
+
+def _resolve_dist_dir():
+    for candidate in (
+        os.environ.get("STITCH_DIST_DIR", ""),
+        os.path.join(BASE_DIR, "dist"),
+        os.path.join(os.path.dirname(BASE_DIR), "dist"),
+    ):
+        if candidate and os.path.isfile(os.path.join(candidate, "index.html")):
+            return os.path.abspath(candidate)
+    return os.path.join(os.path.dirname(BASE_DIR), "dist")
+
+
+DIST_DIR = _resolve_dist_dir()
+
 ALLOWED_NETWORKS = [
     ipaddress.ip_network("127.0.0.0/8"),
     ipaddress.ip_network("192.168.137.0/24"),
@@ -55,735 +64,1046 @@ ALLOWED_NETWORKS = [
     ipaddress.ip_network("192.168.0.0/16"),
 ]
 
-# ==========================================
-# LOGGING SETUP
-# ==========================================
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] [telemetry_collector] %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S"
+    format="%(asctime)s [%(levelname)s] [minipc_hub] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
 )
-logger = logging.getLogger("telemetry_collector")
+logger = logging.getLogger("minipc_hub")
 
 # ==========================================
-# GLOBAL RUNTIME STATE
+# GLOBAL RUNTIME STATE (STRICTLY SCOPED LOCKS)
 # ==========================================
 shutdown_event = threading.Event()
-collector_lock = threading.Lock()
+state_lock = threading.Lock()
+sse_lock = threading.Lock()
+sse_clients: set[queue.Queue] = set()
+db_write_queue: queue.Queue = queue.Queue(maxsize=256)
 
-runtime_health = {
-    "collector_running": True,
-    "last_success_monotonic": None,
-    "last_success_iso": None,
-    "last_duration_ms": None,
-    "last_error": None,
-    "total_cycles": 0,
-    "successful_cycles": 0,
-    "failed_cycles": 0,
+latest_state = {
+    "workstation": {},
+    "minipc": {},
+    "alerts": [],
+    "health_score": 100,
+    "last_ws_ingest_mono": None,
+    "last_ws_ingest_iso": None,
+    "last_ws_seq": None,
+    "last_snapshot_mono": 0.0,
+    "workstation_online": False,
+    "workstation_stale": True,
 }
 
-last_model_seen = None
-last_burn_alert = False
-is_initial_cycle = True
+# Cache for Mini PC self-net delta and 60s baselines/correlations
+_prev_mini_cpu = None
+_prev_mini_net = None
+_prev_mini_net_mono = None
+_cached_baselines = None
+_cached_baselines_mono = 0.0
+_cached_corr = None
+_cached_corr_mono = 0.0
+
 
 # ==========================================
-# DATABASE UTILITIES
+# DATABASE UTILITIES & SINGLE WRITER THREAD
 # ==========================================
 @contextmanager
 def get_db_connection(timeout=10.0):
     conn = sqlite3.connect(DB_PATH, timeout=timeout)
     try:
+        conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS};")
         conn.execute("PRAGMA synchronous=NORMAL;")
         yield conn
     finally:
         conn.close()
 
-def get_storage_stats():
-    """Calculates total database storage footprint including WAL and SHM files."""
-    total_bytes = 0
-    file_sizes = {}
-    for ext in ["", "-wal", "-shm"]:
-        p = DB_PATH + ext
-        if os.path.exists(p):
-            try:
-                sz = os.path.getsize(p)
-                total_bytes += sz
-                file_sizes[ext or ".db"] = sz
-            except OSError:
-                pass
-    return {
-        "total_bytes": total_bytes,
-        "total_mb": round(total_bytes / (1024 * 1024), 2),
-        "files": file_sizes
-    }
 
 def init_db():
-    """Initialises SQLite schema and applies idempotent optimizations."""
     with get_db_connection() as conn:
         cur = conn.cursor()
-        cur.execute("PRAGMA journal_mode=WAL;")
-        cur.execute("PRAGMA synchronous=NORMAL;")
-        
-        cur.execute("""
-        CREATE TABLE IF NOT EXISTS snapshots (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT NOT NULL,
-            cpu_pct REAL,
-            cpu_temp REAL,
-            cpu_clock_mhz INTEGER,
-            ram_pct REAL,
-            ram_used_gb REAL,
-            ddr4_bw_pct REAL,
-            gpu_util_pct REAL,
-            gpu_vram_mb REAL,
-            gpu_temp REAL,
-            io_total_mbs REAL,
-            io_queue_weight REAL,
-            ollama_loaded INTEGER,
-            ollama_model TEXT,
-            prompt_eval_speed REAL,
-            eval_speed REAL,
-            throughput REAL,
-            spend_usd REAL,
-            total_tokens INTEGER,
-            fresh_tokens INTEGER,
-            cache_hit_pct REAL,
-            burn_rate REAL
-        );
-        """)
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                cpu_pct REAL,
+                cpu_temp REAL,
+                cpu_clock_mhz INTEGER,
+                ram_pct REAL,
+                ram_used_gb REAL,
+                ddr4_bw_pct REAL,
+                gpu_util_pct REAL,
+                gpu_vram_mb REAL,
+                gpu_temp REAL,
+                io_total_mbs REAL,
+                io_queue_weight REAL,
+                ollama_loaded INTEGER,
+                ollama_model TEXT,
+                prompt_eval_speed REAL,
+                eval_speed REAL,
+                throughput REAL,
+                spend_usd REAL,
+                total_tokens INTEGER,
+                fresh_tokens INTEGER,
+                cache_hit_pct REAL,
+                burn_rate REAL
+            );
+            """
+        )
         cur.execute("CREATE INDEX IF NOT EXISTS idx_snapshots_ts ON snapshots(timestamp);")
-        
-        cur.execute("""
-        CREATE TABLE IF NOT EXISTS events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT NOT NULL,
-            event_type TEXT NOT NULL,
-            summary TEXT NOT NULL,
-            details TEXT
-        );
-        """)
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                details TEXT
+            );
+            """
+        )
         cur.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(timestamp);")
         conn.commit()
 
-def recover_last_model():
-    """Recovers the last known model identity from previous snapshots on daemon startup."""
-    try:
-        with get_db_connection() as conn:
-            cur = conn.cursor()
-            cur.execute("""
-                SELECT ollama_loaded, ollama_model
-                FROM snapshots
-                WHERE ollama_model IS NOT NULL
-                  AND ollama_model != ''
-                  AND ollama_model != 'None'
-                ORDER BY id DESC LIMIT 1
-            """)
-            row = cur.fetchone()
-            if row and row[0] == 1 and row[1]:
-                logger.info(f"Recovered last known model identity from database: {row[1]}")
-                return str(row[1]).strip()
-    except Exception as e:
-        logger.warning(f"Could not recover last model from database: {e}")
-    return None
 
-def log_event(event_type, summary, details=""):
-    """Logs an operational event with deduplication against recent identical entries."""
+def db_writer_loop():
+    """Single serialized writer thread for SQLite WAL to prevent write-lock contention."""
+    while not shutdown_event.is_set() or not db_write_queue.empty():
+        try:
+            item = db_write_queue.get(timeout=0.5)
+        except queue.Empty:
+            continue
+        kind, payload = item
+        try:
+            with get_db_connection(timeout=10.0) as conn:
+                cur = conn.cursor()
+                if kind == "snapshot":
+                    cur.execute(
+                        """
+                        INSERT INTO snapshots (
+                            timestamp, cpu_pct, cpu_temp, cpu_clock_mhz, ram_pct, ram_used_gb,
+                            gpu_util_pct, gpu_vram_mb, gpu_temp, io_total_mbs,
+                            ollama_loaded, ollama_model, prompt_eval_speed, eval_speed
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        payload,
+                    )
+                elif kind == "event":
+                    cur.execute(
+                        "INSERT INTO events (timestamp, event_type, summary, details) VALUES (?, ?, ?, ?)",
+                        payload,
+                    )
+                conn.commit()
+        except Exception as exc:
+            logger.error(f"DB writer error ({kind}): {exc}")
+        finally:
+            db_write_queue.task_done()
+
+
+def enqueue_db_write(kind: str, payload: tuple):
     try:
-        with get_db_connection() as conn:
-            cur = conn.cursor()
-            cur.execute("""
-                SELECT summary FROM events
-                WHERE event_type = ?
-                ORDER BY id DESC LIMIT 1
-            """, (event_type,))
-            last = cur.fetchone()
-            if last and last[0] == summary:
-                # Deduplicate identical consecutive event
-                return
-            ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
-            cur.execute(
-                "INSERT INTO events (timestamp, event_type, summary, details) VALUES (?, ?, ?, ?)",
-                (ts, event_type, summary, details)
-            )
-            conn.commit()
-            logger.info(f"[EVENT] [{event_type}] {summary}")
-    except Exception as e:
-        logger.error(f"Error logging event {event_type}: {e}")
+        db_write_queue.put_nowait((kind, payload))
+    except queue.Full:
+        logger.warning(f"DB write queue full; dropping {kind}")
+
 
 def purge_old_data():
-    """Applies 30-day retention policy and manages WAL checkpointing safely."""
     try:
         with get_db_connection(timeout=20.0) as conn:
             cur = conn.cursor()
             cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=RETENTION_DAYS)).isoformat()
-            
             cur.execute("DELETE FROM snapshots WHERE timestamp < ?", (cutoff,))
-            deleted_snapshots = cur.rowcount
             cur.execute("DELETE FROM events WHERE timestamp < ?", (cutoff,))
-            deleted_events = cur.rowcount
             conn.commit()
-            
-            # Checkpoint WAL to flush pages back to main database
             cur.execute("PRAGMA wal_checkpoint(PASSIVE);")
-            
-            # Check free pages before considering vacuum
-            cur.execute("PRAGMA freelist_count;")
-            free_pages = cur.fetchone()[0]
-            cur.execute("PRAGMA page_size;")
-            page_size = cur.fetchone()[0]
-            reclaimable_mb = (free_pages * page_size) / (1024 * 1024)
-            
-            # Only VACUUM if substantial deleted space (>15 MB) can be reclaimed
-            if reclaimable_mb > 15.0:
-                logger.info(f"[Retention] Reclaiming {reclaimable_mb:.1f} MB via VACUUM...")
-                cur.execute("VACUUM;")
-                conn.commit()
-                
-            storage = get_storage_stats()
-            if deleted_snapshots > 0 or deleted_events > 0:
-                logger.info(f"[Retention] Purged {deleted_snapshots} snapshots, {deleted_events} events. Storage: {storage['total_mb']} MB")
-    except Exception as e:
-        logger.error(f"[Retention Error]: {e}")
+    except Exception as exc:
+        logger.error(f"Retention purge error: {exc}")
+
 
 # ==========================================
-# DATA PARSING & VALIDATION HELPERS
+# MINI PC LOCAL SELF-SAMPLING (DEBIAN LINUX)
 # ==========================================
-def parse_float(val):
-    """Parses float values, returning None (SQL NULL) for missing, invalid, or non-finite numbers."""
-    if val is None or val == "":
-        return None
-    try:
-        f = float(val)
-        if math.isnan(f) or math.isinf(f):
-            return None
-        return f
-    except (ValueError, TypeError):
-        return None
+def sample_minipc_local() -> dict:
+    global _prev_mini_cpu, _prev_mini_net, _prev_mini_net_mono
+    now = time.time()
+    out = {"timestamp": now}
 
-def parse_int(val):
-    """Parses integer values, returning None (SQL NULL) for missing or invalid data."""
-    if val is None or val == "":
-        return None
+    # CPU % from /proc/stat
     try:
-        return int(val)
-    except (ValueError, TypeError):
-        return None
+        with open("/proc/stat", "r", encoding="utf-8") as f:
+            parts = f.readline().split()
+        if parts and parts[0] == "cpu":
+            vals = [int(x) for x in parts[1:]]
+            idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+            total = sum(vals)
+            if _prev_mini_cpu is not None:
+                d_idle = idle - _prev_mini_cpu[0]
+                d_total = total - _prev_mini_cpu[1]
+                if d_total > 0:
+                    out["cpu_pct"] = round(max(0.0, min(100.0, (d_total - d_idle) * 100.0 / d_total)), 1)
+            _prev_mini_cpu = (idle, total)
+    except Exception:
+        pass
 
-def parse_source_timestamp(raw_data):
-    """Extracts valid ISO 8601 timestamp from source if available, or generates UTC timestamp."""
-    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    raw_ts = raw_data.get("timestamp")
-    if not raw_ts or not isinstance(raw_ts, str):
-        return now_iso
-    # If source already supplies full ISO format with date
-    if "T" in raw_ts and len(raw_ts) >= 19:
+    # CPU Temp from sysfs
+    for tz in ("/sys/class/thermal/thermal_zone0/temp", "/sys/class/thermal/thermal_zone1/temp"):
         try:
-            # Validate format parses as datetime
-            datetime.datetime.fromisoformat(raw_ts)
-            return raw_ts
+            if os.path.exists(tz):
+                with open(tz, "r", encoding="utf-8") as f:
+                    val = int(f.read().strip())
+                out["cpu_temp_c"] = round(val / 1000.0 if val > 1000 else float(val), 1)
+                break
         except Exception:
             pass
-    # If source supplies HH:MM:SS, prefix today's UTC date to maintain chronological sorting
-    if len(raw_ts) == 8 and raw_ts.count(":") == 2:
-        try:
-            today_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-            combined = f"{today_utc}T{raw_ts}+00:00"
-            datetime.datetime.fromisoformat(combined)
-            return combined
-        except Exception:
-            pass
-    return now_iso
+
+    # Memory from /proc/meminfo
+    try:
+        meminfo = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                meminfo[k.strip()] = int(v.strip().split()[0])
+        total_kb = meminfo.get("MemTotal", 0)
+        avail_kb = meminfo.get("MemAvailable", meminfo.get("MemFree", 0))
+        if total_kb > 0:
+            used_kb = total_kb - avail_kb
+            out["memory"] = {
+                "total_gb": round(total_kb / (1024 * 1024), 2),
+                "used_gb": round(used_kb / (1024 * 1024), 2),
+                "used_pct": round(used_kb * 100.0 / total_kb, 1),
+            }
+    except Exception:
+        pass
+
+    # Disk from os.statvfs('/')
+    try:
+        if hasattr(os, "statvfs"):
+            st = os.statvfs("/")
+            total_b = st.f_blocks * st.f_frsize
+            free_b = st.f_bavail * st.f_frsize
+            if total_b > 0:
+                out["storage"] = {
+                    "total_gb": round(total_b / (1024 ** 3), 1),
+                    "free_gb": round(free_b / (1024 ** 3), 1),
+                    "used_pct": round((total_b - free_b) * 100.0 / total_b, 1),
+                }
+    except Exception:
+        pass
+
+    # Network from /proc/net/dev
+    try:
+        now_mono = time.monotonic()
+        cur_net = {}
+        net_out = {}
+        with open("/proc/net/dev", "r", encoding="utf-8") as f:
+            for line in f.readlines()[2:]:
+                iface, rest = line.split(":", 1)
+                iface = iface.strip()
+                if iface == "lo":
+                    continue
+                cols = rest.split()
+                rx_b, tx_b = int(cols[0]), int(cols[8])
+                cur_net[iface] = (rx_b, tx_b)
+                down_mbps, up_mbps = 0.0, 0.0
+                if _prev_mini_net and iface in _prev_mini_net and _prev_mini_net_mono:
+                    dt = now_mono - _prev_mini_net_mono
+                    if dt > 0.05:
+                        down_mbps = round(max(0, rx_b - _prev_mini_net[iface][0]) * 8.0 / (dt * 1_000_000.0), 3)
+                        up_mbps = round(max(0, tx_b - _prev_mini_net[iface][1]) * 8.0 / (dt * 1_000_000.0), 3)
+                net_out[iface] = {"down_mbps": down_mbps, "up_mbps": up_mbps}
+        _prev_mini_net = cur_net
+        _prev_mini_net_mono = now_mono
+        out["network"] = net_out
+    except Exception:
+        pass
+
+    return out
+
 
 # ==========================================
-# TELEMETRY COLLECTION CYCLE
+# ALERT & HEALTH SCORE ENGINE (DEBOUNCED)
 # ==========================================
-def capture_cycle():
-    global last_model_seen, last_burn_alert, is_initial_cycle
-    start_mono = time.monotonic()
-    
-    with collector_lock:
-        try:
-            req = urllib.request.Request(
-                WORKSTATION_URL,
-                headers={"User-Agent": "MiniPC-Capture/1.1", "Accept": "application/json"}
+class AlertEngine:
+    RULES = [
+        ("ALERT-RAM-HIGH", "Memory", "HP Z440 RAM Pressure", 88.0, 95.0),
+        ("ALERT-VRAM-HIGH", "GPU", "Quadro P400 VRAM Pressure", 88.0, 96.0),
+        ("ALERT-GPU-TEMP", "Thermal", "Quadro P400 High Temperature", 78.0, 88.0),
+        ("ALERT-CPU-HIGH", "CPU", "HP Z440 Sustained CPU Load", 90.0, 98.0),
+    ]
+
+    def __init__(self):
+        self.active_states = {}  # rule_id -> (severity, last_write_mono)
+
+    def evaluate(self, ws: dict, ws_stale: bool, ws_online: bool):
+        score = 100
+        alerts = []
+        triggered_events = []
+        now_mono = time.monotonic()
+        now_ts = time.time()
+
+        if not ws_online or ws_stale:
+            score -= 35
+            alerts.append(
+                {
+                    "rule_id": "ALERT-WS-STALE",
+                    "title": "Workstation Telemetry Stale / Offline" if not ws_online else "Workstation Push Delayed (>4s)",
+                    "severity": "critical" if not ws_online else "warning",
+                    "state": "active",
+                    "subsystem": "Network / Push",
+                    "ts": now_ts,
+                    "details": "No 1 Hz frame received from 192.168.137.1 within threshold.",
+                }
             )
-            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SEC) as resp:
-                status_code = resp.getcode()
-                if status_code != 200:
-                    raise urllib.error.HTTPError(WORKSTATION_URL, status_code, f"HTTP {status_code}", resp.headers, None)
-                raw_bytes = resp.read()
-                data = json.loads(raw_bytes.decode("utf-8"))
-            
-            if not isinstance(data, dict):
-                raise ValueError(f"Workstation response payload must be a JSON object, got {type(data).__name__}")
-            
-            ts = parse_source_timestamp(data)
-            
-            # Safe section extraction
-            cpu = data.get("cpu") if isinstance(data.get("cpu"), dict) else {}
-            ram = data.get("ram") if isinstance(data.get("ram"), dict) else {}
-            gpu = data.get("gpu") if isinstance(data.get("gpu"), dict) else {}
-            io = data.get("system_io") if isinstance(data.get("system_io"), dict) else {}
-            ollama = data.get("ollama") if isinstance(data.get("ollama"), dict) else {}
-            runtime = ollama.get("runtime") if isinstance(ollama.get("runtime"), dict) else {}
-            tokens = data.get("llm_tokens") if isinstance(data.get("llm_tokens"), dict) else {}
-            
-            # Determine Ollama availability and model status
-            ollama_available = bool(ollama and "loaded" in ollama)
-            ollama_is_loaded = bool(ollama.get("loaded", False)) if ollama_available else False
-            
-            active_model_info = ollama.get("active_model")
-            if isinstance(active_model_info, dict):
-                active_model_name = active_model_info.get("name")
-            elif isinstance(active_model_info, str) and active_model_info.strip() and active_model_info.strip().lower() != "none":
-                active_model_name = active_model_info.strip()
-            else:
-                active_model_name = None
-            
-            # Normalize active model name
-            if active_model_name:
-                active_model_name = active_model_name.strip()
-                if active_model_name.lower() in ("none", "null", ""):
-                    active_model_name = None
 
-            # Ollama loaded flag (1 only if genuinely loaded and named)
-            ollama_loaded_val = 1 if (ollama_is_loaded and active_model_name is not None) else 0
+        mem_pct = ws.get("memory", {}).get("used_pct")
+        gpu = ws.get("gpu", {})
+        vram_tot = gpu.get("vram_total_mb") or 2048.0
+        vram_used = gpu.get("vram_used_mb")
+        vram_pct = (vram_used * 100.0 / vram_tot) if (isinstance(vram_used, (int, float)) and vram_tot > 0) else None
+        gpu_temp = gpu.get("temp_c")
+        cpu_pct = ws.get("cpu", {}).get("usage_pct")
 
-            # Model event tracking
-            if ollama_available:
-                if is_initial_cycle:
-                    # Daemon start: align state without false event
-                    last_model_seen = active_model_name
-                    is_initial_cycle = False
-                else:
-                    if active_model_name != last_model_seen:
-                        if active_model_name is not None and last_model_seen is not None:
-                            # Genuine model switch
-                            details_str = json.dumps(active_model_info) if isinstance(active_model_info, dict) else ""
-                            log_event("MODEL_SWITCH", f"Ollama model changed from {last_model_seen} to {active_model_name}", details_str)
-                        elif active_model_name is not None and last_model_seen is None:
-                            # Model loaded from idle
-                            details_str = json.dumps(active_model_info) if isinstance(active_model_info, dict) else ""
-                            log_event("MODEL_LOAD", f"Ollama model loaded: {active_model_name}", details_str)
-                        elif active_model_name is None and last_model_seen is not None:
-                            # Model unloaded to idle
-                            log_event("MODEL_UNLOAD", f"Ollama model unloaded: {last_model_seen}", "Ollama idle/standby")
-                        last_model_seen = active_model_name
-            else:
-                # Ollama is unavailable on workstation
+        values = {
+            "ALERT-RAM-HIGH": (mem_pct, "%"),
+            "ALERT-VRAM-HIGH": (vram_pct, "%"),
+            "ALERT-GPU-TEMP": (gpu_temp, "°C"),
+            "ALERT-CPU-HIGH": (cpu_pct, "%"),
+        }
+
+        for rule_id, subsys, title, warn_t, crit_t in self.RULES:
+            val, unit = values[rule_id]
+            new_sev = None
+            if isinstance(val, (int, float)):
+                if val >= crit_t:
+                    new_sev = "critical"
+                    score -= 20
+                elif val >= warn_t:
+                    new_sev = "warning"
+                    score -= 10
+
+            prev_entry = self.active_states.get(rule_id)
+            prev_sev = prev_entry[0] if prev_entry else None
+            last_write = prev_entry[1] if prev_entry else 0.0
+
+            if new_sev is not None:
+                alerts.append(
+                    {
+                        "rule_id": rule_id,
+                        "title": title,
+                        "severity": new_sev,
+                        "state": "active",
+                        "subsystem": subsys,
+                        "ts": now_ts,
+                        "details": f"Measured {val:.1f}{unit} (warn {warn_t}{unit}, crit {crit_t}{unit})",
+                    }
+                )
+                # Write immediately on new trigger or escalation (debounced by EVENT_COOLDOWN_SEC)
+                if (prev_sev is None or (prev_sev == "warning" and new_sev == "critical")) and (
+                    now_mono - last_write >= EVENT_COOLDOWN_SEC
+                ):
+                    self.active_states[rule_id] = (new_sev, now_mono)
+                    triggered_events.append((rule_id, f"{title} ({new_sev.upper()})", f"{val:.1f}{unit}"))
+                elif prev_sev is None:
+                    self.active_states[rule_id] = (new_sev, last_write)
+            elif prev_sev is not None:
+                # Resolved
+                if now_mono - last_write >= EVENT_COOLDOWN_SEC:
+                    triggered_events.append((f"{rule_id}_RESOLVED", f"{title} resolved", f"Returned below {warn_t}{unit}"))
+                self.active_states.pop(rule_id, None)
+
+        return max(0, min(100, int(score))), alerts, triggered_events
+
+
+alert_engine = AlertEngine()
+
+
+# ==========================================
+# PAYLOAD FORMATTERS (UI CONTRACT)
+# ==========================================
+def _format_uptime(uptime_sec) -> str:
+    if not isinstance(uptime_sec, (int, float)) or uptime_sec < 0:
+        return "UNAVAILABLE"
+    mins = int(uptime_sec // 60)
+    days, rem = divmod(mins, 1440)
+    hours, mins = divmod(rem, 60)
+    return f"{days}d {hours}h" if days > 0 else f"{hours}h {mins}m"
+
+
+def _sum_net(net_obj):
+    if not isinstance(net_obj, dict) or not net_obj:
+        return None, None
+    rx = tx = 0.0
+    found = False
+    for nic in net_obj.values():
+        if isinstance(nic, dict):
+            if isinstance(nic.get("down_mbps"), (int, float)):
+                rx += float(nic["down_mbps"])
+                found = True
+            if isinstance(nic.get("up_mbps"), (int, float)):
+                tx += float(nic["up_mbps"])
+                found = True
+    return (round(rx, 2), round(tx, 2)) if found else (None, None)
+
+
+def build_ui_payload() -> dict:
+    with state_lock:
+        ws = dict(latest_state["workstation"])
+        mini = dict(latest_state["minipc"])
+        alerts = list(latest_state["alerts"])
+        health_score = latest_state["health_score"]
+        ws_online = latest_state["workstation_online"]
+        ws_stale = latest_state["workstation_stale"]
+        last_mono = latest_state["last_ws_ingest_mono"]
+        seq = latest_state["last_ws_seq"]
+
+    age_sec = round(time.monotonic() - last_mono, 2) if last_mono is not None else None
+    ws_quality = "STALE" if (ws_online and ws_stale) else ("LIVE" if ws_online else "UNAVAILABLE")
+
+    ws_rx, ws_tx = _sum_net(ws.get("network"))
+    mini_rx, mini_tx = _sum_net(mini.get("network"))
+    services = ws.get("services") if isinstance(ws.get("services"), dict) else {}
+    srv_vals = list(services.values())
+    srv_up = sum(1 for s in srv_vals if isinstance(s, dict) and s.get("online") is True)
+
+    cpu = ws.get("cpu", {})
+    mem = ws.get("memory", {})
+    gpu = ws.get("gpu", {})
+    stor = ws.get("storage", {})
+    llama = ws.get("llama", {})
+    sensors = ws.get("sensors", {})
+
+    z440_patch = {
+        "quality": ws_quality,
+        "sourceId": "z440-1hz-push@192.168.137.1",
+        "sampledAtIso": ws.get("iso_timestamp") or datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "uptime": _format_uptime(ws.get("uptime_sec")),
+        "healthScore": health_score,
+        "cpuUtil": cpu.get("usage_pct"),
+        "cpuClock": round(cpu["freq_mhz"] / 1000.0, 2) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
+        "cpuTemp": cpu.get("temp_c"),
+        "perCorePct": cpu.get("per_core_pct") or [],
+        "gpuLoad": gpu.get("util_pct"),
+        "gpuTemp": gpu.get("temp_c"),
+        "gpuVramUsed": round(gpu["vram_used_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_used_mb"), (int, float)) else None,
+        "gpuVramTotal": round(gpu["vram_total_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_total_mb"), (int, float)) else 2.0,
+        "gpuPower": gpu.get("power_w"),
+        "ramPct": mem.get("used_pct"),
+        "ramUsedGb": mem.get("used_gb"),
+        "ramFreeGb": mem.get("available_gb"),
+        "ramTotalGb": round(mem["total_gb"], 1) if isinstance(mem.get("total_gb"), (int, float)) else 32.0,
+        "storagePct": stor.get("c_used_pct"),
+        "storageTotalGb": round(stor["c_total_gb"]) if isinstance(stor.get("c_total_gb"), (int, float)) else 512,
+        "storageUsedGb": (
+            round(stor["c_total_gb"] - stor["c_free_gb"])
+            if isinstance(stor.get("c_total_gb"), (int, float)) and isinstance(stor.get("c_free_gb"), (int, float))
+            else None
+        ),
+        "storageReadMbps": stor.get("read_mbps"),
+        "storageWriteMbps": stor.get("write_mbps"),
+        "activeModel": llama.get("model") or "UNAVAILABLE",
+        "concurrentReq": llama.get("slots_active"),
+        "tokensPerSec": llama.get("gen_tok_s"),
+        "promptEvalTps": llama.get("prompt_tok_s"),
+        "netRxMbps": ws_rx,
+        "netTxMbps": ws_tx,
+        "servicesUp": srv_up if srv_vals else None,
+        "servicesTotal": len(srv_vals) if srv_vals else None,
+        "sensors": sensors,
+    }
+
+    mini_mem = mini.get("memory", {})
+    mini_stor = mini.get("storage", {})
+    minipc_patch = {
+        "verifiedInventory": True,
+        "quality": "LIVE" if mini.get("timestamp") else "UNAVAILABLE",
+        "sourceId": "minipc-local@192.168.137.50",
+        "sampledAtIso": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "healthScore": health_score,
+        "cpuUtil": mini.get("cpu_pct"),
+        "cpuTemp": mini.get("cpu_temp_c"),
+        "ramPct": mini_mem.get("used_pct"),
+        "ramUsedGb": mini_mem.get("used_gb"),
+        "ramTotalGb": mini_mem.get("total_gb"),
+        "ramFreeGb": (
+            round(mini_mem["total_gb"] - mini_mem["used_gb"], 2)
+            if isinstance(mini_mem.get("total_gb"), (int, float)) and isinstance(mini_mem.get("used_gb"), (int, float))
+            else None
+        ),
+        "storagePct": mini_stor.get("used_pct"),
+        "storageTotalGb": mini_stor.get("total_gb"),
+        "storageUsedGb": (
+            round(mini_stor["total_gb"] - mini_stor["free_gb"], 1)
+            if isinstance(mini_stor.get("total_gb"), (int, float)) and isinstance(mini_stor.get("free_gb"), (int, float))
+            else None
+        ),
+        "netRxMbps": mini_rx,
+        "netTxMbps": mini_tx,
+        "osLabel": "Debian 13 (Minipc)",
+    }
+
+    incidents = [
+        {
+            "id": str(a.get("rule_id")),
+            "title": str(a.get("title")),
+            "severity": a.get("severity", "info"),
+            "status": "active",
+            "freshness": "LIVE",
+            "sourceId": "minipc-alert-engine@192.168.137.50",
+            "isDemoFixture": False,
+            "subsystem": str(a.get("subsystem", "Telemetry")),
+            "timestamp": datetime.datetime.fromtimestamp(a["ts"], tz=datetime.timezone.utc).isoformat(),
+            "acknowledged": False,
+            "silenced": False,
+            "metrics": [{"label": "Details", "value": str(a.get("details", ""))}],
+            "rca": str(a.get("details", "")),
+            "notes": [],
+        }
+        for a in alerts
+    ]
+
+    return {
+        "connected": True,
+        "mode": "minipc_push_1hz",
+        "pollCadenceSec": 1.0,
+        "collectorSeq": seq,
+        "workstationOnline": ws_online,
+        "workstationStale": ws_stale,
+        "workstationAgeSec": age_sec,
+        "healthScore": health_score,
+        "profiles": {"z440": z440_patch, "minipc": minipc_patch},
+        "incidents": incidents,
+    }
+
+
+def broadcast_sse(payload: dict):
+    msg = f"event: telemetry\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n".encode("utf-8")
+    with sse_lock:
+        clients = list(sse_clients)
+    for q in clients:
+        if q.full():
+            try:
+                q.get_nowait()
+            except queue.Empty:
                 pass
-
-            # Burn rate event tracking
-            current_burn = parse_float(tokens.get("burn_rate_tokens_per_min"))
-            burn_alert = bool(tokens.get("burn_alert", False))
-            if burn_alert and not last_burn_alert:
-                spend_val = tokens.get("spend_usd", 0)
-                burn_val = round(current_burn, 1) if current_burn is not None else 0.0
-                log_event("BURN_SPIKE", f"Token burn rate spike: {burn_val} tok/min", f"Spend: ${spend_val}")
-            last_burn_alert = burn_alert
-
-            # Insert validated snapshot
-            with get_db_connection() as conn:
-                cur = conn.cursor()
-                cur.execute("""
-                INSERT INTO snapshots (
-                    timestamp, cpu_pct, cpu_temp, cpu_clock_mhz,
-                    ram_pct, ram_used_gb, ddr4_bw_pct,
-                    gpu_util_pct, gpu_vram_mb, gpu_temp,
-                    io_total_mbs, io_queue_weight,
-                    ollama_loaded, ollama_model, prompt_eval_speed, eval_speed, throughput,
-                    spend_usd, total_tokens, fresh_tokens, cache_hit_pct, burn_rate
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    ts,
-                    parse_float(cpu.get("total_pct")),
-                    parse_float(cpu.get("temp_c")),
-                    parse_int(cpu.get("clock_mhz")),
-                    parse_float(ram.get("pct")),
-                    parse_float(ram.get("used_gb")),
-                    parse_float(ram.get("bw_pct") if "bw_pct" in ram else cpu.get("ddr4_bw_pct")),
-                    parse_float(gpu.get("core_util_pct")),
-                    parse_float(gpu.get("vram_used_mb")),
-                    parse_float(gpu.get("temp_c")),
-                    parse_float(io.get("total_mbs")),
-                    parse_float(io.get("queue_weight")),
-                    ollama_loaded_val,
-                    active_model_name,
-                    parse_float(runtime.get("prompt_eval_tok_per_sec")),
-                    parse_float(runtime.get("eval_tok_per_sec")),
-                    parse_float(runtime.get("throughput_tok_per_sec")),
-                    parse_float(tokens.get("spend_usd")),
-                    parse_int(tokens.get("total_tokens")),
-                    parse_int(tokens.get("fresh_tokens")),
-                    parse_float(tokens.get("cache_hit_pct")),
-                    current_burn
-                ))
-                conn.commit()
-
-            duration_ms = (time.monotonic() - start_mono) * 1000.0
-            runtime_health["last_success_monotonic"] = time.monotonic()
-            runtime_health["last_success_iso"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-            runtime_health["last_duration_ms"] = duration_ms
-            runtime_health["last_error"] = None
-            runtime_health["total_cycles"] += 1
-            runtime_health["successful_cycles"] += 1
-
-        except urllib.error.URLError as e:
-            err_msg = f"Workstation network error: {e.reason if hasattr(e, 'reason') else e}"
-            _record_cycle_error(err_msg, start_mono)
-        except json.JSONDecodeError as e:
-            err_msg = f"Malformed JSON from workstation: {e}"
-            _record_cycle_error(err_msg, start_mono)
-        except Exception as e:
-            err_msg = f"Capture cycle error: {type(e).__name__}: {e}"
-            _record_cycle_error(err_msg, start_mono)
-
-def _record_cycle_error(err_msg, start_mono):
-    duration_ms = (time.monotonic() - start_mono) * 1000.0
-    runtime_health["last_duration_ms"] = duration_ms
-    runtime_health["last_error"] = err_msg
-    runtime_health["total_cycles"] += 1
-    runtime_health["failed_cycles"] += 1
-    logger.warning(f"[Collector Warning] {err_msg} ({duration_ms:.1f} ms)")
-
-# ==========================================
-# HISTORICAL API HANDLER
-# ==========================================
-class HistoryAPIHandler(BaseHTTPRequestHandler):
-    
-    def _is_ip_allowed(self):
-        """Verifies client IP belongs to trusted private LAN / localhost."""
-        client_ip = self.client_address[0]
         try:
-            ip_obj = ipaddress.ip_address(client_ip)
-            for net in ALLOWED_NETWORKS:
-                if ip_obj in net:
-                    return True
-            return False
-        except ValueError:
-            return True
+            q.put_nowait(msg)
+        except queue.Full:
+            pass
 
-    def _send_json(self, status_code, data_dict):
-        body = json.dumps(data_dict).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+# ==========================================
+# MINI PC ANALYTICS: CORRELATIONS & 7D BASELINES
+# ==========================================
+def compute_correlations() -> dict:
+    global _cached_corr, _cached_corr_mono
+    now_mono = time.monotonic()
+    if _cached_corr is not None and (now_mono - _cached_corr_mono) < 15.0:
+        return _cached_corr
+
+    cols = [
+        ("cpu_pct", "CPU Load %"),
+        ("ram_pct", "RAM Used %"),
+        ("gpu_util_pct", "GPU Load %"),
+        ("gpu_temp", "GPU Temp °C"),
+        ("io_total_mbs", "Disk I/O MB/s"),
+    ]
+    pairs = []
+    try:
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).isoformat()
+        with get_db_connection(timeout=3.0) as conn:
+            rows = conn.execute(
+                "SELECT cpu_pct, ram_pct, gpu_util_pct, gpu_temp, io_total_mbs FROM snapshots WHERE timestamp >= ? ORDER BY id DESC LIMIT 240",
+                (cutoff,),
+            ).fetchall()
+
+        n_rows = len(rows)
+        if n_rows >= 5:
+            for i in range(len(cols)):
+                for j in range(i + 1, len(cols)):
+                    xs, ys = [], []
+                    for r in rows:
+                        if isinstance(r[i], (int, float)) and isinstance(r[j], (int, float)):
+                            xs.append(float(r[i]))
+                            ys.append(float(r[j]))
+                    n = len(xs)
+                    if n < 5:
+                        continue
+                    mx, my = sum(xs) / n, sum(ys) / n
+                    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+                    den = math.sqrt(sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys))
+                    if den < 1e-9:
+                        continue
+                    r_val = round(max(-1.0, min(1.0, num / den)), 3)
+                    abs_r = abs(r_val)
+                    strength = "STRONG" if abs_r >= 0.7 else ("MODERATE" if abs_r >= 0.4 else "WEAK")
+                    pairs.append(
+                        {
+                            "x_label": cols[i][1],
+                            "y_label": cols[j][1],
+                            "r": r_val,
+                            "strength": strength,
+                            "direction": "POSITIVE" if r_val >= 0 else "NEGATIVE",
+                            "n": n,
+                        }
+                    )
+        pairs.sort(key=lambda p: abs(p["r"]), reverse=True)
+    except Exception as exc:
+        logger.warning(f"Correlation compute error: {exc}")
+
+    res = {"pairs": pairs[:8]}
+    _cached_corr = res
+    _cached_corr_mono = now_mono
+    return res
+
+
+def compute_baselines() -> dict:
+    global _cached_baselines, _cached_baselines_mono
+    now_mono = time.monotonic()
+    if _cached_baselines is not None and (now_mono - _cached_baselines_mono) < 60.0:
+        return _cached_baselines
+
+    with state_lock:
+        ws = dict(latest_state["workstation"])
+
+    cur_vals = {
+        "CPU": ws.get("cpu", {}).get("usage_pct"),
+        "RAM": ws.get("memory", {}).get("used_pct"),
+        "GPU": ws.get("gpu", {}).get("util_pct"),
+        "TEMP": ws.get("gpu", {}).get("temp_c"),
+    }
+
+    metrics = []
+    sample_count = 0
+    window_hours = 0.0
+    try:
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).isoformat()
+        with get_db_connection(timeout=3.0) as conn:
+            rows = conn.execute(
+                "SELECT timestamp, cpu_pct, ram_pct, gpu_util_pct, gpu_temp FROM snapshots WHERE timestamp >= ? ORDER BY id ASC",
+                (cutoff,),
+            ).fetchall()
+        sample_count = len(rows)
+        if sample_count >= 2:
+            t0 = datetime.datetime.fromisoformat(rows[0][0])
+            t1 = datetime.datetime.fromisoformat(rows[-1][0])
+            window_hours = round(max(0.0, (t1 - t0).total_seconds() / 3600.0), 1)
+
+        col_map = [("CPU", 1), ("RAM", 2), ("GPU", 3), ("TEMP", 4)]
+        for label, idx in col_map:
+            vals = [float(r[idx]) for r in rows if isinstance(r[idx], (int, float))]
+            cur = cur_vals.get(label)
+            if len(vals) >= 2:
+                mean = sum(vals) / len(vals)
+                var = sum((v - mean) ** 2 for v in vals) / len(vals)
+                std = math.sqrt(var)
+                z = round((cur - mean) / std, 2) if (isinstance(cur, (int, float)) and std > 1e-6) else 0.0
+                metrics.append(
+                    {
+                        "label": label,
+                        "mean": round(mean, 2),
+                        "std": round(std, 2),
+                        "current": cur,
+                        "z_score": z,
+                        "samples": len(vals),
+                    }
+                )
+    except Exception as exc:
+        logger.warning(f"Baseline compute error: {exc}")
+
+    res = {
+        "ready": sample_count >= 10,
+        "sample_count": sample_count,
+        "sample_window_hours": window_hours,
+        "target_window_hours": 168.0,
+        "metrics": metrics,
+    }
+    _cached_baselines = res
+    _cached_baselines_mono = now_mono
+    return res
+
+
+# ==========================================
+# BACKGROUND WATCHDOG (STALE & 15s SNAPSHOT)
+# ==========================================
+def watchdog_and_snapshot_loop():
+    last_purge = time.monotonic()
+    while not shutdown_event.is_set():
+        now_mono = time.monotonic()
+        need_broadcast = False
+        snapshot_row = None
+
+        with state_lock:
+            last_ws = latest_state["last_ws_ingest_mono"]
+            prev_stale = latest_state["workstation_stale"]
+            prev_online = latest_state["workstation_online"]
+
+            if last_ws is not None:
+                age = now_mono - last_ws
+                new_stale = age > STALE_AFTER_SEC
+                new_online = age <= OFFLINE_AFTER_SEC
+                if new_stale != prev_stale or new_online != prev_online:
+                    latest_state["workstation_stale"] = new_stale
+                    latest_state["workstation_online"] = new_online
+                    ws_copy = dict(latest_state["workstation"])
+                    need_broadcast = True
+                else:
+                    ws_copy = None
+            else:
+                ws_copy = None
+
+            if (now_mono - latest_state["last_snapshot_mono"]) >= SNAPSHOT_INTERVAL_SEC and latest_state["workstation_online"]:
+                latest_state["last_snapshot_mono"] = now_mono
+                ws_snap = dict(latest_state["workstation"])
+                cpu = ws_snap.get("cpu", {})
+                mem = ws_snap.get("memory", {})
+                gpu = ws_snap.get("gpu", {})
+                stor = ws_snap.get("storage", {})
+                llama = ws_snap.get("llama", {})
+                io_tot = (stor.get("read_mbps") or 0.0) + (stor.get("write_mbps") or 0.0)
+                snapshot_row = (
+                    datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    cpu.get("usage_pct"),
+                    cpu.get("temp_c"),
+                    int(cpu["freq_mhz"]) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
+                    mem.get("used_pct"),
+                    mem.get("used_gb"),
+                    gpu.get("util_pct"),
+                    gpu.get("vram_used_mb"),
+                    gpu.get("temp_c"),
+                    round(io_tot, 2),
+                    1 if llama.get("online") and llama.get("model") else 0,
+                    llama.get("model"),
+                    llama.get("prompt_tok_s"),
+                    llama.get("gen_tok_s"),
+                )
+
+        if snapshot_row is not None:
+            enqueue_db_write("snapshot", snapshot_row)
+
+        if need_broadcast and ws_copy is not None:
+            score, alerts, events = alert_engine.evaluate(ws_copy, new_stale, new_online)
+            with state_lock:
+                latest_state["health_score"] = score
+                latest_state["alerts"] = alerts
+            for ev_type, summary, details in events:
+                enqueue_db_write(
+                    "event",
+                    (datetime.datetime.now(datetime.timezone.utc).isoformat(), ev_type, summary, details),
+                )
+            broadcast_sse(build_ui_payload())
+
+        if (now_mono - last_purge) >= 86400:
+            purge_old_data()
+            last_purge = now_mono
+
+        shutdown_event.wait(timeout=1.0)
+
+
+# ==========================================
+# HTTP HANDLER (INGEST, SSE, REST, STATIC DIST)
+# ==========================================
+class HubAPIHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _is_ip_allowed(self):
+        try:
+            ip = ipaddress.ip_address(self.client_address[0])
+            return any(ip in net for net in ALLOWED_NETWORKS)
+        except Exception:
+            return False
+
+    def _send_json(self, code: int, data: dict):
+        body = json.dumps(data, separators=(",", ":")).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def do_GET(self):
+    def do_POST(self):
         if not self._is_ip_allowed():
-            self._send_json(403, {"error": "Forbidden: Client IP not allowed"})
+            self._send_json(403, {"error": "Forbidden"})
             return
 
         path_clean = self.path.split("?")[0].rstrip("/")
-        query_string = self.path.split("?")[1] if "?" in self.path else ""
-
-        # ----------------------------------------------------
-        # ENDPOINT 1: /history
-        # ----------------------------------------------------
-        if path_clean == "/history":
-            range_arg = "24h"
-            limit_arg = MAX_CHART_POINTS
-            
-            if query_string:
-                for param in query_string.split("&"):
-                    if param.startswith("range="):
-                        val = param.split("=")[-1].strip().lower()
-                        if val in ("1h", "24h", "7d", "30d"):
-                            range_arg = val
-                        else:
-                            self._send_json(400, {"error": f"Invalid range parameter: '{val}'. Supported: 1h, 24h, 7d, 30d"})
-                            return
-                    elif param.startswith("limit="):
-                        try:
-                            limit_arg = max(10, min(1000, int(param.split("=")[-1])))
-                        except ValueError:
-                            pass
-
-            hours = 24
-            if range_arg == "1h": hours = 1
-            elif range_arg == "24h": hours = 24
-            elif range_arg == "7d": hours = 24 * 7
-            elif range_arg == "30d": hours = 24 * 30
-
-            cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)).isoformat()
-
-            try:
-                with get_db_connection(timeout=5.0) as conn:
-                    cur = conn.cursor()
-                    cur.execute("SELECT min(id), max(id), count(1) FROM snapshots WHERE timestamp >= ?", (cutoff,))
-                    min_id, max_id, count_val = cur.fetchone()
-
-                    if count_val is None or count_val == 0:
-                        records = []
-                    elif count_val <= limit_arg:
-                        # Bounded query: return exact records
-                        cur.execute("""
-                            SELECT timestamp, cpu_pct, cpu_temp, ram_pct, gpu_util_pct, gpu_vram_mb,
-                                   ollama_model, throughput, spend_usd, fresh_tokens, burn_rate
-                            FROM snapshots
-                            WHERE timestamp >= ?
-                            ORDER BY timestamp ASC
-                            LIMIT ?
-                        """, (cutoff, limit_arg))
-                        rows = cur.fetchall()
-                        records = [
-                            {
-                                "ts": r[0], "cpu": r[1], "cpu_temp": r[2], "ram": r[3],
-                                "gpu": r[4], "vram": r[5], "model": r[6], "throughput": r[7],
-                                "spend": r[8], "fresh_tok": r[9], "burn_rate": r[10]
-                            } for r in rows
-                        ]
-                    else:
-                        # Efficient downsampling: index stride with strict limit
-                        id_span = max_id - min_id
-                        id_step = max(1, round(id_span / limit_arg))
-                        cur.execute("""
-                            SELECT timestamp, cpu_pct, cpu_temp, ram_pct, gpu_util_pct, gpu_vram_mb,
-                                   ollama_model, throughput, spend_usd, fresh_tokens, burn_rate
-                            FROM snapshots
-                            WHERE timestamp >= ? AND (id - ?) % ? = 0
-                            ORDER BY timestamp ASC
-                            LIMIT ?
-                        """, (cutoff, min_id, id_step, limit_arg))
-                        rows = cur.fetchall()
-
-                        # Fallback for large deletion gaps if stride returned too few points
-                        if len(rows) < (limit_arg // 2) and count_val > limit_arg:
-                            stride = max(1, count_val // limit_arg)
-                            cur.execute("""
-                                SELECT timestamp, cpu_pct, cpu_temp, ram_pct, gpu_util_pct, gpu_vram_mb,
-                                       ollama_model, throughput, spend_usd, fresh_tokens, burn_rate
-                                FROM (
-                                    SELECT timestamp, cpu_pct, cpu_temp, ram_pct, gpu_util_pct, gpu_vram_mb,
-                                           ollama_model, throughput, spend_usd, fresh_tokens, burn_rate,
-                                           ROW_NUMBER() OVER (ORDER BY timestamp ASC) as rn
-                                    FROM snapshots WHERE timestamp >= ?
-                                ) WHERE (rn - 1) % ? = 0 ORDER BY timestamp ASC LIMIT ?
-                            """, (cutoff, stride, limit_arg))
-                            rows = cur.fetchall()
-
-                        records = [
-                            {
-                                "ts": r[0], "cpu": r[1], "cpu_temp": r[2], "ram": r[3],
-                                "gpu": r[4], "vram": r[5], "model": r[6], "throughput": r[7],
-                                "spend": r[8], "fresh_tok": r[9], "burn_rate": r[10]
-                            } for r in rows
-                        ]
-
-                self._send_json(200, {
-                    "range": range_arg,
-                    "count": len(records),
-                    "data": records
-                })
-            except Exception as e:
-                logger.error(f"API /history error: {e}")
-                self._send_json(500, {"error": f"Internal database error: {e}"})
+        if path_clean != "/api/ingest/workstation":
+            self._send_json(404, {"error": "Not Found"})
             return
 
-        # ----------------------------------------------------
-        # ENDPOINT 2: /events
-        # ----------------------------------------------------
-        elif path_clean == "/events":
-            limit = 50
-            if query_string:
-                for param in query_string.split("&"):
-                    if param.startswith("limit="):
-                        try:
-                            limit = max(1, min(200, int(param.split("=")[-1])))
-                        except ValueError:
-                            pass
-            try:
-                with get_db_connection(timeout=5.0) as conn:
-                    cur = conn.cursor()
-                    cur.execute(
-                        "SELECT timestamp, event_type, summary, details FROM events ORDER BY id DESC LIMIT ?",
-                        (limit,)
-                    )
-                    rows = cur.fetchall()
-                events = [{"ts": r[0], "type": r[1], "summary": r[2], "details": r[3]} for r in rows]
-                self._send_json(200, {"count": len(events), "events": events})
-            except Exception as e:
-                logger.error(f"API /events error: {e}")
-                self._send_json(500, {"error": f"Internal database error: {e}"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 262144:
+                self._send_json(400, {"error": "Invalid Content-Length"})
+                return
+            raw = self.rfile.read(length)
+            ws_frame = json.loads(raw.decode("utf-8"))
+            if not isinstance(ws_frame, dict):
+                self._send_json(400, {"error": "Payload must be JSON object"})
+                return
+        except Exception as exc:
+            self._send_json(400, {"error": f"Bad JSON: {exc}"})
             return
 
-        # ----------------------------------------------------
-        # ENDPOINT 3: /health
-        # ----------------------------------------------------
-        elif path_clean == "/health":
-            db_ok = False
-            storage = get_storage_stats()
-            try:
-                with get_db_connection(timeout=3.0) as conn:
-                    conn.execute("SELECT 1;").fetchone()
-                    db_ok = True
-            except Exception as e:
-                logger.error(f"DB Connectivity check failed: {e}")
+        mini_frame = sample_minipc_local()
+        score, alerts, events = alert_engine.evaluate(ws_frame, ws_stale=False, ws_online=True)
 
-            # Health classification
-            last_mono = runtime_health["last_success_monotonic"]
-            sec_since_last = round(time.monotonic() - last_mono, 1) if last_mono is not None else None
-            last_err = runtime_health["last_error"]
-            
-            # Determine overall status
-            if not db_ok:
-                overall_status = "error"
-                collector_status = "error"
-            elif not runtime_health["collector_running"]:
-                overall_status = "stopped"
-                collector_status = "stopped"
-            elif sec_since_last is None:
-                overall_status = "starting"
-                collector_status = "starting"
-            elif sec_since_last > (POLL_INTERVAL_SEC * 3.0):  # Stale after 3 missed intervals (90s)
-                overall_status = "stale"
-                collector_status = "stale"
-            elif last_err is not None:
-                overall_status = "degraded"
-                collector_status = "degraded"
-            else:
-                overall_status = "healthy"
-                collector_status = "running"
+        now_mono = time.monotonic()
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        with state_lock:
+            latest_state["workstation"] = ws_frame
+            latest_state["minipc"] = mini_frame
+            latest_state["health_score"] = score
+            latest_state["alerts"] = alerts
+            latest_state["last_ws_ingest_mono"] = now_mono
+            latest_state["last_ws_ingest_iso"] = now_iso
+            latest_state["last_ws_seq"] = ws_frame.get("collector_seq")
+            latest_state["workstation_online"] = True
+            latest_state["workstation_stale"] = False
 
-            health_payload = {
-                # Backward-compatible fields
-                "status": overall_status,
-                "db_size_mb": storage["total_mb"],
-                "retention_days": RETENTION_DAYS,
-                # Enhanced diagnostics
-                "collector_status": collector_status,
-                "api_status": "healthy",
-                "db_connectivity": db_ok,
-                "db_file_bytes": storage["total_bytes"],
-                "last_success_timestamp": runtime_health["last_success_iso"],
-                "last_collection_duration_ms": round(runtime_health["last_duration_ms"], 2) if runtime_health["last_duration_ms"] is not None else None,
-                "seconds_since_last_success": sec_since_last,
-                "last_error": last_err,
-                "total_cycles": runtime_health["total_cycles"],
-                "successful_cycles": runtime_health["successful_cycles"],
-                "failed_cycles": runtime_health["failed_cycles"]
-            }
-            self._send_json(200, health_payload)
+        if events:
+            for ev_type, summary, details in events:
+                enqueue_db_write("event", (now_iso, ev_type, summary, details))
+            cpu = ws_frame.get("cpu", {})
+            mem = ws_frame.get("memory", {})
+            gpu = ws_frame.get("gpu", {})
+            stor = ws_frame.get("storage", {})
+            llama = ws_frame.get("llama", {})
+            io_tot = (stor.get("read_mbps") or 0.0) + (stor.get("write_mbps") or 0.0)
+            enqueue_db_write(
+                "snapshot",
+                (
+                    now_iso,
+                    cpu.get("usage_pct"),
+                    cpu.get("temp_c"),
+                    int(cpu["freq_mhz"]) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
+                    mem.get("used_pct"),
+                    mem.get("used_gb"),
+                    gpu.get("util_pct"),
+                    gpu.get("vram_used_mb"),
+                    gpu.get("temp_c"),
+                    round(io_tot, 2),
+                    1 if llama.get("online") and llama.get("model") else 0,
+                    llama.get("model"),
+                    llama.get("prompt_tok_s"),
+                    llama.get("gen_tok_s"),
+                ),
+            )
+
+        broadcast_sse(build_ui_payload())
+        self._send_json(200, {"ok": True, "seq": ws_frame.get("collector_seq")})
+
+    def do_GET(self):
+        if not self._is_ip_allowed():
+            self._send_json(403, {"error": "Forbidden"})
             return
 
-        # 404 for unknown endpoints
-        self._send_json(404, {"error": "Not Found", "endpoints": ["/history", "/events", "/health"]})
+        path_clean = self.path.split("?")[0].rstrip("/") or "/"
+        qs = self.path.split("?")[1] if "?" in self.path else ""
+
+        if path_clean == "/api/telemetry/stream":
+            self._handle_sse()
+            return
+
+        if path_clean in ("/api/telemetry", "/api/status"):
+            self._send_json(200, build_ui_payload())
+            return
+
+        if path_clean in ("/api/correlations", "/api/telemetry/correlations"):
+            self._send_json(200, compute_correlations())
+            return
+
+        if path_clean in ("/api/baselines", "/api/telemetry/baselines"):
+            self._send_json(200, compute_baselines())
+            return
+
+        if path_clean in ("/api/alerts", "/api/telemetry/alerts"):
+            with state_lock:
+                alerts = list(latest_state["alerts"])
+            self._send_json(200, {"alerts": alerts})
+            return
+
+        if path_clean in ("/history", "/api/history", "/api/telemetry/history"):
+            self._handle_history(qs)
+            return
+
+        if path_clean == "/events":
+            self._handle_events()
+            return
+
+        if path_clean == "/health":
+            self._send_json(
+                200,
+                {
+                    "status": "healthy",
+                    "mode": "minipc_push_1hz",
+                    "workstation_online": latest_state["workstation_online"],
+                    "workstation_stale": latest_state["workstation_stale"],
+                    "dist_available": os.path.isdir(DIST_DIR),
+                },
+            )
+            return
+
+        self._serve_static(path_clean)
+
+    def _handle_sse(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+
+        client_q: queue.Queue = queue.Queue(maxsize=2)
+        with sse_lock:
+            sse_clients.add(client_q)
+
+        try:
+            # Send immediate initial snapshot
+            init_msg = f"event: telemetry\ndata: {json.dumps(build_ui_payload(), separators=(',', ':'))}\n\n".encode("utf-8")
+            self.wfile.write(init_msg)
+            self.wfile.flush()
+
+            while not shutdown_event.is_set():
+                try:
+                    msg = client_q.get(timeout=5.0)
+                    self.wfile.write(msg)
+                    self.wfile.flush()
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with sse_lock:
+                sse_clients.discard(client_q)
+
+    def _handle_history(self, qs: str):
+        hours = 1
+        limit = MAX_CHART_POINTS
+        for param in qs.split("&"):
+            if param.startswith("range="):
+                val = param.split("=")[-1].strip().lower()
+                hours = {"1h": 1, "24h": 24, "7d": 168, "30d": 720}.get(val, 1)
+            elif param.startswith("limit="):
+                try:
+                    limit = max(10, min(1000, int(param.split("=")[-1])))
+                except ValueError:
+                    pass
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)).isoformat()
+        try:
+            with get_db_connection(timeout=5.0) as conn:
+                rows = conn.execute(
+                    """
+                    SELECT timestamp, cpu_pct, cpu_temp, ram_pct, gpu_util_pct, gpu_vram_mb, ollama_model, eval_speed
+                    FROM snapshots WHERE timestamp >= ? ORDER BY id DESC LIMIT ?
+                    """,
+                    (cutoff, limit),
+                ).fetchall()
+            rows.reverse()
+            self._send_json(
+                200,
+                {
+                    "records": [
+                        {
+                            "ts": r[0],
+                            "cpu": r[1],
+                            "cpu_temp": r[2],
+                            "ram": r[3],
+                            "gpu": r[4],
+                            "vram": r[5],
+                            "model": r[6],
+                            "eval_speed": r[7],
+                        }
+                        for r in rows
+                    ]
+                },
+            )
+        except Exception as exc:
+            self._send_json(500, {"error": str(exc)})
+
+    def _handle_events(self):
+        try:
+            with get_db_connection(timeout=5.0) as conn:
+                rows = conn.execute(
+                    "SELECT timestamp, event_type, summary, details FROM events ORDER BY id DESC LIMIT 100"
+                ).fetchall()
+            self._send_json(
+                200,
+                {
+                    "events": [
+                        {"ts": r[0], "type": r[1], "summary": r[2], "details": r[3]} for r in rows
+                    ]
+                },
+            )
+        except Exception as exc:
+            self._send_json(500, {"error": str(exc)})
+
+    def _serve_static(self, path_clean: str):
+        if not os.path.isdir(DIST_DIR):
+            self._send_json(404, {"error": "Dashboard dist/ not deployed"})
+            return
+        rel = path_clean.lstrip("/") or "index.html"
+        target = os.path.abspath(os.path.join(DIST_DIR, rel))
+        if not target.startswith(DIST_DIR) or not os.path.isfile(target):
+            target = os.path.join(DIST_DIR, "index.html")
+        if not os.path.isfile(target):
+            self._send_json(404, {"error": "index.html missing"})
+            return
+        mime, _ = mimetypes.guess_type(target)
+        with open(target, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", mime or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def log_message(self, format, *args):
-        # Suppress routine request logging to prevent log pollution
         return
 
-# ==========================================
-# SERVER LIFECYCLE
-# ==========================================
-class ThreadedHistoricalServer(ThreadingHTTPServer):
+
+class ThreadedHubServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-def run_api_server(server):
-    try:
-        logger.info(f"Historical Query API listening on http://{API_HOST}:{API_PORT}")
-        server.serve_forever(poll_interval=0.5)
-    except Exception as e:
-        if not shutdown_event.is_set():
-            logger.error(f"API Server encountered fatal error: {e}")
 
-# ==========================================
-# MAIN DAEMON ENTRYPOINT
-# ==========================================
-def handle_signal(sig, frame):
-    sig_name = signal.Signals(sig).name
-    logger.info(f"Received signal {sig_name}. Initiating graceful shutdown...")
-    runtime_health["collector_running"] = False
+def _handle_signal(sig, _frame):
     shutdown_event.set()
 
-def main():
-    global last_model_seen
-    logger.info("Starting Mini PC Telemetry Capture Daemon (Optimised v1.1)...")
-    
-    # Register termination signals
-    signal.signal(signal.SIGINT, handle_signal)
-    signal.signal(signal.SIGTERM, handle_signal)
 
-    # Initialise Database
+def main():
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+
     init_db()
-    last_model_seen = recover_last_model()
-    log_event("DAEMON_START", "Mini PC Telemetry Capture service initialized")
     purge_old_data()
 
-    # Start Multi-Threaded Historical API Server
+    writer_thread = threading.Thread(target=db_writer_loop, daemon=True, name="SQLite-Writer")
+    writer_thread.start()
+
+    watchdog_thread = threading.Thread(target=watchdog_and_snapshot_loop, daemon=True, name="Watchdog")
+    watchdog_thread.start()
+
+    server = ThreadedHubServer((API_HOST, API_PORT), HubAPIHandler)
+    logger.info(f"Mini PC Hub listening on http://{API_HOST}:{API_PORT} (dist={DIST_DIR})")
     try:
-        api_server = ThreadedHistoricalServer((API_HOST, API_PORT), HistoryAPIHandler)
-    except Exception as e:
-        logger.error(f"Failed to bind API server to {API_HOST}:{API_PORT}: {e}")
-        sys.exit(1)
-
-    api_thread = threading.Thread(target=run_api_server, args=(api_server,), daemon=True, name="API-Server")
-    api_thread.start()
-
-    last_purge_mono = time.monotonic()
-    next_poll_mono = time.monotonic()
-
-    # Main collection loop with monotonic interval scheduling
-    try:
-        while not shutdown_event.is_set():
-            # Check API thread health
-            if not api_thread.is_alive() and not shutdown_event.is_set():
-                logger.error("API server thread died unexpectedly! Re-spawning...")
-                try:
-                    api_server = ThreadedHistoricalServer((API_HOST, API_PORT), HistoryAPIHandler)
-                    api_thread = threading.Thread(target=run_api_server, args=(api_server,), daemon=True, name="API-Server")
-                    api_thread.start()
-                except Exception as e:
-                    logger.error(f"Failed to re-spawn API server: {e}")
-
-            # Execute capture cycle
-            capture_cycle()
-
-            # Schedule next cycle using monotonic time to prevent cumulative drift
-            next_poll_mono += POLL_INTERVAL_SEC
-            now_mono = time.monotonic()
-            
-            # If a cycle severely overran the window, reset target to avoid burst polling
-            if next_poll_mono < now_mono:
-                next_poll_mono = now_mono + POLL_INTERVAL_SEC
-
-            sleep_time = max(0.0, next_poll_mono - now_mono)
-            
-            # Daily retention purge check
-            if (time.monotonic() - last_purge_mono) >= 86400:
-                purge_old_data()
-                last_purge_mono = time.monotonic()
-
-            # Responsive wait interrupted immediately by shutdown signal
-            shutdown_event.wait(timeout=sleep_time)
-
-    except KeyboardInterrupt:
-        logger.info("KeyboardInterrupt received in main loop.")
+        server.serve_forever(poll_interval=0.5)
     finally:
-        logger.info("Stopping Mini PC Telemetry Capture Daemon...")
-        runtime_health["collector_running"] = False
         shutdown_event.set()
-        try:
-            api_server.shutdown()
-            api_server.server_close()
-            logger.info("API server shut down successfully.")
-        except Exception as e:
-            logger.warning(f"Error closing API server: {e}")
-        logger.info("Daemon exited cleanly.")
+        server.shutdown()
+        server.server_close()
+        writer_thread.join(timeout=3.0)
+
 
 if __name__ == "__main__":
     main()

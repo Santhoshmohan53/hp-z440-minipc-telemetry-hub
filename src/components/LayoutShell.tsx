@@ -161,9 +161,9 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 type="button"
                 onClick={onToggleDemoPlayback}
                 title={
-                  liveConnected
-                    ? 'Connected to live MiniPC telemetry collector (5s polling)'
-                    : 'Collector offline — waiting for connection'
+                    liveConnected
+                      ? 'Connected to Mini PC 1 Hz SSE live stream'
+                      : 'Collector offline — waiting for connection'
                 }
                 className={`px-space-sm py-space-xs rounded-lg font-badge-caps text-badge-caps uppercase cursor-pointer transition-colors whitespace-nowrap ${
                   liveConnected
@@ -171,7 +171,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                     : 'bg-surface-container-high text-on-surface-variant opacity-60 border border-outline-variant/30'
                 }`}
               >
-                {liveConnected ? 'LIVE · 5s' : 'OFFLINE'}
+                {liveConnected ? 'LIVE · 1s SSE' : 'OFFLINE'}
               </button>
               <button
                 type="button"
@@ -231,7 +231,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                       <div>INVENTORY: {profile.verifiedInventory ? 'VERIFIED' : 'UNVERIFIED'}</div>
                       <div>WINDOW: {timeWindow} ROLLING</div>
                       <div>SOURCE: {liveConnected ? 'MINIPC COLLECTOR (:8085)' : 'OFFLINE'}</div>
-                      <div>POLLING: {liveConnected ? '5s LIVE' : 'DISCONNECTED'}</div>
+                      <div>STREAM: {liveConnected ? '1s SSE LIVE' : 'DISCONNECTED'}</div>
                     </div>
                     <button
                       type="button"
