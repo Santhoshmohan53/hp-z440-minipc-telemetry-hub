@@ -101,6 +101,7 @@ latest_state = {
     "workstation_online": False,
     "workstation_stale": True,
     "clock_skew_sec": None,
+    "persisted_clock_skew_sec": None,
     "ws_mono_offset": None,
     "db_ok": True,
 }
@@ -116,72 +117,120 @@ _cached_baselines_mono = 0.0
 _cached_corr = None
 _cached_corr_mono = 0.0
 _api_metrics_lock = threading.Lock()
-_api_latencies_ms: deque = deque(maxlen=500)
-_api_timestamps_mono: deque = deque(maxlen=2000)
-_api_req_total = 0
-_api_req_errors = 0
-_api_route_stats: dict[str, dict] = {}
+_api_latencies_ms: deque = deque(maxlen=2000)
+_api_timestamps_mono: deque = deque()
+_api_counts = {"total": 0, "2xx": 0, "4xx": 0, "5xx": 0}
+_api_route_stats: dict[tuple[str, str], dict] = {}
 
 
-def _record_api_metric(route: str, latency_ms: float, is_error: bool):
-    global _api_req_total, _api_req_errors
+def _pct(sorted_vals: list[float], p: float) -> float | None:
+    if not sorted_vals:
+        return None
+    idx = min(len(sorted_vals) - 1, max(0, int(math.ceil(p * len(sorted_vals))) - 1))
+    return round(sorted_vals[idx], 2)
+
+
+def _record_api_metric(method: str, route: str, status_code: int, latency_ms: float):
     now_m = time.monotonic()
+    cutoff = now_m - 60.0
+    m_upper = (method or "GET").upper()
+    lat = round(max(0.0, latency_ms), 2)
     with _api_metrics_lock:
-        _api_req_total += 1
-        if is_error:
-            _api_req_errors += 1
-        _api_latencies_ms.append(round(latency_ms, 2))
+        _api_counts["total"] += 1
+        if 200 <= status_code < 300:
+            _api_counts["2xx"] += 1
+        elif 400 <= status_code < 500:
+            _api_counts["4xx"] += 1
+        elif status_code >= 500:
+            _api_counts["5xx"] += 1
+        _api_latencies_ms.append(lat)
         _api_timestamps_mono.append(now_m)
+        while _api_timestamps_mono and _api_timestamps_mono[0] < cutoff:
+            _api_timestamps_mono.popleft()
         st = _api_route_stats.setdefault(
-            route,
-            {"count": 0, "errors": 0, "latencies": deque(maxlen=200), "timestamps": deque(maxlen=500)},
+            (m_upper, route),
+            {
+                "method": m_upper,
+                "path": route,
+                "count": 0,
+                "count_2xx": 0,
+                "count_4xx": 0,
+                "count_5xx": 0,
+                "latencies": deque(maxlen=1000),
+                "timestamps": deque(),
+            },
         )
         st["count"] += 1
-        if is_error:
-            st["errors"] += 1
-        st["latencies"].append(round(latency_ms, 2))
+        if 200 <= status_code < 300:
+            st["count_2xx"] += 1
+        elif 400 <= status_code < 500:
+            st["count_4xx"] += 1
+        elif status_code >= 500:
+            st["count_5xx"] += 1
+        st["latencies"].append(lat)
         st["timestamps"].append(now_m)
+        while st["timestamps"] and st["timestamps"][0] < cutoff:
+            st["timestamps"].popleft()
 
 
 def _get_api_metrics() -> dict:
     now_m = time.monotonic()
     cutoff = now_m - 60.0
     with _api_metrics_lock:
+        while _api_timestamps_mono and _api_timestamps_mono[0] < cutoff:
+            _api_timestamps_mono.popleft()
         lats = sorted(_api_latencies_ms)
-        tot = _api_req_total
-        errs = _api_req_errors
-        recent_count = sum(1 for ts in _api_timestamps_mono if ts >= cutoff)
+        tot = _api_counts["total"]
+        c2xx = _api_counts["2xx"]
+        c4xx = _api_counts["4xx"]
+        c5xx = _api_counts["5xx"]
+        recent_count = len(_api_timestamps_mono)
         routes_out = []
-        for path, st in sorted(_api_route_stats.items(), key=lambda kv: kv[1]["count"], reverse=True):
+        for (_m, _p), st in sorted(_api_route_stats.items(), key=lambda kv: kv[1]["count"], reverse=True):
+            while st["timestamps"] and st["timestamps"][0] < cutoff:
+                st["timestamps"].popleft()
             r_lats = sorted(st["latencies"])
-            r_recent = sum(1 for ts in st["timestamps"] if ts >= cutoff)
-            r_p95 = r_lats[min(len(r_lats) - 1, int(math.ceil(0.95 * len(r_lats))) - 1)] if r_lats else None
+            r_recent = len(st["timestamps"])
             routes_out.append(
                 {
-                    "path": path,
+                    "method": st["method"],
+                    "path": st["path"],
                     "count": st["count"],
+                    "count_2xx": st["count_2xx"],
+                    "count_4xx": st["count_4xx"],
+                    "count_5xx": st["count_5xx"],
+                    "errors": st["count_4xx"] + st["count_5xx"],
                     "rps": round(r_recent / 60.0, 3),
-                    "p95_ms": round(r_p95, 2) if r_p95 is not None else None,
-                    "errors": st["errors"],
+                    "p50_ms": _pct(r_lats, 0.50),
+                    "p95_ms": _pct(r_lats, 0.95),
+                    "p99_ms": _pct(r_lats, 0.99),
                 }
             )
     if not lats:
         return {
             "total_requests": tot,
-            "error_count": errs,
-            "rps": 0.0,
+            "count_2xx": c2xx,
+            "count_4xx": c4xx,
+            "count_5xx": c5xx,
+            "error_count": c5xx,
+            "rps": round(recent_count / 60.0, 3),
             "avg_latency_ms": None,
+            "p50_latency_ms": None,
             "p95_latency_ms": None,
+            "p99_latency_ms": None,
             "routes": routes_out,
         }
-    n = len(lats)
-    p95 = lats[min(n - 1, int(math.ceil(0.95 * n)) - 1)]
     return {
         "total_requests": tot,
-        "error_count": errs,
+        "count_2xx": c2xx,
+        "count_4xx": c4xx,
+        "count_5xx": c5xx,
+        "error_count": c5xx,
         "rps": round(recent_count / 60.0, 3),
-        "avg_latency_ms": round(sum(lats) / n, 2),
-        "p95_latency_ms": round(p95, 2),
+        "avg_latency_ms": round(sum(lats) / len(lats), 2),
+        "p50_latency_ms": _pct(lats, 0.50),
+        "p95_latency_ms": _pct(lats, 0.95),
+        "p99_latency_ms": _pct(lats, 0.99),
         "routes": routes_out,
     }
 
@@ -400,6 +449,11 @@ def migrate_db():
                 (2, "v2_inference_incidents_audit", now_utc),
             )
         conn.commit()
+        row = cur.execute(
+            "SELECT clock_skew_sec FROM snapshots WHERE clock_skew_sec IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        with state_lock:
+            latest_state["persisted_clock_skew_sec"] = float(row[0]) if row and row[0] is not None else None
 
 
 def db_writer_loop():
@@ -1650,6 +1704,10 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         return True
 
     def _send_json(self, code: int, data: dict):
+        if getattr(self, "_req_t0", None) is not None and not getattr(self, "_req_recorded", False):
+            route = getattr(self, "_req_route", self.path.split("?")[0].rstrip("/") or "/")
+            _record_api_metric(self.command, route, code, (time.perf_counter() - self._req_t0) * 1000.0)
+            self._req_recorded = True
         body = json.dumps(data, separators=(",", ":")).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1674,7 +1732,9 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_PATCH(self):
-        t0 = time.perf_counter()
+        self._req_t0 = time.perf_counter()
+        self._req_route = self.path.split("?")[0].rstrip("/") or "/"
+        self._req_recorded = False
         if not self._is_ip_allowed():
             self._send_json(403, {"error": "Forbidden"})
             return
@@ -1702,13 +1762,14 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             actor=str(body.get("actor") or "operator"),
             silence_minutes=int(body.get("silenceMinutes") or 60),
         )
-        _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, code >= 500)
         if code == 200:
             broadcast_sse(build_ui_payload())
         self._send_json(code, res)
 
     def do_POST(self):
-        t0 = time.perf_counter()
+        self._req_t0 = time.perf_counter()
+        self._req_route = self.path.split("?")[0].rstrip("/") or "/"
+        self._req_recorded = False
         if not self._is_ip_allowed():
             self._send_json(403, {"error": "Forbidden"})
             return
@@ -1731,7 +1792,6 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                     if c == 200 and r.get("changed"):
                         silenced += 1
             broadcast_sse(build_ui_payload())
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             self._send_json(200, {"ok": True, "silencedCount": silenced})
             return
 
@@ -1776,15 +1836,20 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         ws_mono = ws_frame.get("monotonic_ts")
         transit_delay = 0.0
         new_mono_offset = None
+        with state_lock:
+            base_offset = latest_state.get("ws_mono_offset")
+            persisted_skew = latest_state.get("persisted_clock_skew_sec")
+        if base_offset is None and persisted_skew is not None and clock_skew_sec is not None:
+            first_frame_delay = clock_skew_sec - persisted_skew
+            if first_frame_delay > STALE_AFTER_SEC:
+                transit_delay = max(transit_delay, first_frame_delay)
         if isinstance(ws_mono, (int, float)) and not isinstance(ws_mono, bool):
             raw_offset = now_mono - float(ws_mono)
-            with state_lock:
-                base_offset = latest_state.get("ws_mono_offset")
             if base_offset is None:
                 new_mono_offset = raw_offset
             else:
-                transit_delay = raw_offset - base_offset
-                if transit_delay < -0.5:
+                transit_delay = max(transit_delay, raw_offset - base_offset)
+                if raw_offset - base_offset < -0.5:
                     new_mono_offset = raw_offset
                     transit_delay = 0.0
 
@@ -1825,6 +1890,8 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             latest_state["workstation_online"] = True
             latest_state["workstation_stale"] = False
             latest_state["clock_skew_sec"] = clock_skew_sec
+            if clock_skew_sec is not None:
+                latest_state["persisted_clock_skew_sec"] = clock_skew_sec
             if new_mono_offset is not None:
                 latest_state["ws_mono_offset"] = new_mono_offset
 
@@ -1854,31 +1921,31 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                 )
 
         broadcast_sse(build_ui_payload())
-        _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
         self._send_json(200, {"ok": True, "seq": ws_frame.get("collector_seq")})
 
     def do_GET(self):
-        t0 = time.perf_counter()
+        self._req_t0 = time.perf_counter()
+        self._req_route = self.path.split("?")[0].rstrip("/") or "/"
+        self._req_recorded = False
         if not self._is_ip_allowed():
             self._send_json(403, {"error": "Forbidden"})
             return
 
-        path_clean = self.path.split("?")[0].rstrip("/") or "/"
+        path_clean = self._req_route
         qs = self.path.split("?")[1] if "?" in self.path else ""
 
         if path_clean == "/api/telemetry/stream":
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
+            _record_api_metric(self.command, path_clean, 200, (time.perf_counter() - self._req_t0) * 1000.0)
+            self._req_recorded = True
             self._handle_sse()
             return
 
         if path_clean in ("/api/telemetry", "/api/status"):
             self._send_json(200, build_ui_payload())
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/api/correlations", "/api/telemetry/correlations"):
             self._send_json(200, compute_correlations())
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/api/baselines", "/api/telemetry/baselines"):
@@ -1887,27 +1954,22 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                 if param.startswith("window="):
                     win = param.split("=")[-1].strip().lower()
             self._send_json(200, compute_baselines(win))
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean == "/api/inference/requests":
             self._handle_inference_requests()
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/api/alerts", "/api/telemetry/alerts"):
             self._send_json(200, {"alerts": alert_engine.get_ui_incidents()})
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/history", "/api/history", "/api/telemetry/history"):
             self._handle_history(qs)
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean == "/events":
             self._handle_events()
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean == "/health":
@@ -1931,7 +1993,6 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                     "db_writable": latest_state["db_ok"],
                 },
             )
-            _record_api_metric(path_clean, (time.perf_counter() - t0) * 1000.0, False)
             return
 
         self._serve_static(path_clean)

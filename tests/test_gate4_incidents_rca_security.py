@@ -28,6 +28,11 @@ class TestGate4IncidentsRcaSecurity(unittest.TestCase):
         collector.ADMIN_TOKEN = "secret-admin-tok"
         collector._cached_corr = None
         collector._cached_corr_mono = 0.0
+        with collector._api_metrics_lock:
+            collector._api_latencies_ms.clear()
+            collector._api_timestamps_mono.clear()
+            collector._api_counts.update({"total": 0, "2xx": 0, "4xx": 0, "5xx": 0})
+            collector._api_route_stats.clear()
         collector.init_db()
         collector.alert_engine = collector.AlertEngine()
 
@@ -178,9 +183,44 @@ class TestGate4IncidentsRcaSecurity(unittest.TestCase):
                 paths = [r["path"] for r in api_m["routes"]]
                 self.assertIn("/api/ingest/workstation", paths)
                 self.assertIn("/api/incidents/ALERT-CPU-HIGH", paths)
+                self.assertGreaterEqual(api_m.get("count_4xx", 0), 2)
+                self.assertEqual(api_m.get("count_5xx", -1), 0)
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_api_accounting_4xx_methods_and_over_500_rps(self):
+        with collector._api_metrics_lock:
+            collector._api_latencies_ms.clear()
+            collector._api_timestamps_mono.clear()
+            collector._api_counts.update({"total": 0, "2xx": 0, "4xx": 0, "5xx": 0})
+            collector._api_route_stats.clear()
+
+        for i in range(540):
+            collector._record_api_metric("GET", "/api/status", 200, 1.5 + (i % 10))
+        for i in range(10):
+            collector._record_api_metric("GET", "/api/status", 404, 2.0)
+        collector._record_api_metric("POST", "/api/ingest/workstation", 401, 0.8)
+        collector._record_api_metric("PATCH", "/api/incidents/ALERT-CPU-HIGH", 500, 12.0)
+
+        m = collector._get_api_metrics()
+        self.assertEqual(m["total_requests"], 552)
+        self.assertEqual(m["count_2xx"], 540)
+        self.assertEqual(m["count_4xx"], 11)
+        self.assertEqual(m["count_5xx"], 1)
+        self.assertAlmostEqual(m["rps"], round(552 / 60.0, 3), places=3)
+
+        status_route = next(r for r in m["routes"] if r["method"] == "GET" and r["path"] == "/api/status")
+        self.assertEqual(status_route["count"], 550)
+        self.assertEqual(status_route["count_2xx"], 540)
+        self.assertEqual(status_route["count_4xx"], 10)
+        self.assertEqual(status_route["count_5xx"], 0)
+        self.assertAlmostEqual(status_route["rps"], round(550 / 60.0, 3), places=3)
+
+        ingest_route = next(r for r in m["routes"] if r["method"] == "POST" and r["path"] == "/api/ingest/workstation")
+        self.assertEqual(ingest_route["count_4xx"], 1)
+        patch_route = next(r for r in m["routes"] if r["method"] == "PATCH" and r["path"] == "/api/incidents/ALERT-CPU-HIGH")
+        self.assertEqual(patch_route["count_5xx"], 1)
 
 
 if __name__ == "__main__":

@@ -34,6 +34,8 @@ class TestGate1DataIntegrity(unittest.TestCase):
             collector.latest_state["workstation_online"] = False
             collector.latest_state["workstation_stale"] = True
             collector.latest_state["clock_skew_sec"] = None
+            collector.latest_state["persisted_clock_skew_sec"] = None
+            collector.latest_state["ws_mono_offset"] = None
             collector._seen_sample_ids.clear()
             collector._seen_sample_set.clear()
 
@@ -173,7 +175,8 @@ class TestGate1DataIntegrity(unittest.TestCase):
 
             # 2b. Delayed entire frame via monotonic transit_delay > STALE_AFTER_SEC (e.g. collector slept 10s while monotonic_ts stayed at 1000.0)
             with collector.state_lock:
-                collector.latest_state["ws_mono_offset"] = collector.latest_state["ws_mono_offset"] - 10.0
+                orig_mono_offset = collector.latest_state["ws_mono_offset"]
+                collector.latest_state["ws_mono_offset"] = orig_mono_offset - 10.0
                 collector.latest_state["workstation_online"] = False
             delayed_mono_req = urllib.request.Request(
                 f"http://127.0.0.1:{port}/api/ingest/workstation",
@@ -194,7 +197,7 @@ class TestGate1DataIntegrity(unittest.TestCase):
             self.assertFalse(collector.latest_state["workstation_online"])
             # Restore baseline offset for subsequent valid frame tests
             with collector.state_lock:
-                collector.latest_state["ws_mono_offset"] = None
+                collector.latest_state["ws_mono_offset"] = orig_mono_offset
 
             # 3. Invalid timestamp (400) must NOT cache sample_id
             bad_ts_req = urllib.request.Request(
@@ -278,6 +281,72 @@ class TestGate1DataIntegrity(unittest.TestCase):
                 self.assertEqual(st3["metrics"]["z440.cpu_utilization"]["quality"], "LIVE")
                 self.assertEqual(st3["metrics"]["z440.gpu_utilization"]["quality"], "STALE")
                 self.assertGreaterEqual(st3["metrics"]["z440.gpu_utilization"]["age_seconds"], 20.0)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_delayed_first_frame_after_collector_restart(self):
+        # Pre-restart DB has a persisted clock_skew_sec = 0.0
+        collector.init_db()
+        conn = sqlite3.connect(self.db_path)
+        conn.execute(
+            "INSERT INTO snapshots (sample_id, timestamp, clock_skew_sec, quality, cpu_pct) VALUES (?, ?, ?, 'LIVE', ?)",
+            ("pre-restart-1", datetime.datetime.now(datetime.timezone.utc).isoformat(), 0.0, 10.0),
+        )
+        conn.commit()
+        conn.close()
+
+        # Simulate collector restart: reset in-memory state and call init_db()
+        with collector.state_lock:
+            collector.latest_state["ws_mono_offset"] = None
+            collector.latest_state["workstation_online"] = False
+            collector.latest_state["workstation_stale"] = True
+            collector.latest_state["persisted_clock_skew_sec"] = None
+        collector.init_db()
+        self.assertEqual(collector.latest_state["persisted_clock_skew_sec"], 0.0)
+
+        server = collector.ThreadedHubServer(("127.0.0.1", 0), collector.HubAPIHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            # First frame after restart is delayed 20s (no frame_age_sec, fresh monotonic_ts)
+            delayed_first_ts = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=20)).isoformat()
+            req_delayed = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps({
+                    "sample_id": "first-delayed-1",
+                    "monotonic_ts": 5000.0,
+                    "source_timestamp": delayed_first_ts,
+                    "cpu": {"usage_pct": 33.0, "source_timestamp": delayed_first_ts},
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_delayed, timeout=2)
+            self.assertEqual(ctx.exception.code, 422)
+            self.assertIsNone(collector.latest_state["ws_mono_offset"])
+            self.assertFalse(collector.latest_state["workstation_online"])
+            self.assertNotIn("first-delayed-1", collector._seen_sample_set)
+
+            # Subsequent genuinely fresh first frame succeeds and establishes ws_mono_offset
+            fresh_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            req_fresh = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps({
+                    "sample_id": "first-fresh-1",
+                    "monotonic_ts": 5002.0,
+                    "source_timestamp": fresh_ts,
+                    "cpu": {"usage_pct": 14.0, "source_timestamp": fresh_ts},
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_fresh, timeout=2) as resp:
+                self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
+            self.assertIsNotNone(collector.latest_state["ws_mono_offset"])
+            self.assertTrue(collector.latest_state["workstation_online"])
         finally:
             server.shutdown()
             server.server_close()

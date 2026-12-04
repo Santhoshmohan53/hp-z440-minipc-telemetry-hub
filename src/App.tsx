@@ -120,19 +120,30 @@ export interface LiveHistoryPayload {
 }
 
 export interface ApiRouteMetric {
+  method?: string;
   path: string;
   count: number;
+  count_2xx?: number;
+  count_4xx?: number;
+  count_5xx?: number;
   rps: number;
+  p50_ms?: number | null;
   p95_ms: number | null;
+  p99_ms?: number | null;
   errors: number;
 }
 
 export interface ApiMetricsSummary {
   total_requests: number;
+  count_2xx?: number;
+  count_4xx?: number;
+  count_5xx?: number;
   error_count: number;
   rps?: number;
   avg_latency_ms: number | null;
+  p50_latency_ms?: number | null;
   p95_latency_ms: number | null;
+  p99_latency_ms?: number | null;
   routes?: ApiRouteMetric[];
 }
 
