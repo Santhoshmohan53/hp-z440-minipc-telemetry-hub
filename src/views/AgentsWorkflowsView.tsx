@@ -97,6 +97,7 @@ const LOG_ENTRIES: {
 }[] = [];
 
 export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
+  profile,
   timeWindow,
 }) => {
   const [selectedDagNode, setSelectedDagNode] = useState<DagNodeKey>('router');
@@ -105,13 +106,46 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
   const activeStage = DAG_STAGES.find((s) => s.key === selectedDagNode) ?? DAG_STAGES[2];
   const visibleLogs =
     logFilter === 'ALL' ? LOG_ENTRIES : LOG_ENTRIES.filter((entry) => entry.level === logFilter);
+  const discoveredProcs = profile?.agents?.discovered_processes ?? [];
 
   return (
-    <div className="flex flex-col w-full gap-space-xl pb-space-xl opacity-55 grayscale">
+    <div className="flex flex-col w-full gap-space-xl pb-space-xl">
       <div className="mt-4 rounded-xl bg-surface-container-low border border-outline-variant/30 px-4 py-2.5 flex items-center justify-between font-mono-data text-[11px] text-on-surface-variant">
-        <span>INACTIVE SUBSYSTEM — NO AGENT WORKFLOW COLLECTOR FEED CONNECTED</span>
-        <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">INACTIVE</span>
+        <span>NOT CONFIGURED · NO AGENT ORCHESTRATOR ({discoveredProcs.length} local agent processes discovered)</span>
+        <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">NOT CONFIGURED</span>
       </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter">
+        {[
+          { label: 'ACTIVE AGENTS', val: profile?.agents?.configured ? String(discoveredProcs.length) : 'NOT CONFIGURED' },
+          { label: 'IDLE AGENTS', val: 'NOT CONFIGURED' },
+          { label: 'FAILED AGENTS', val: 'NOT CONFIGURED' },
+          { label: 'TASK QUEUE / ACTIVE WORKFLOWS', val: 'NOT CONFIGURED' },
+          { label: 'COMPLETED TASKS', val: 'NOT CONFIGURED' },
+          { label: 'FAILED TASKS', val: 'NOT CONFIGURED' },
+          { label: 'LAST HEARTBEAT', val: 'NOT CONFIGURED' },
+          { label: 'AGENT REGISTRY', val: `${discoveredProcs.length} PROC` },
+        ].map((k) => (
+          <div key={k.label} className="bg-surface-container rounded-xl p-space-md">
+            <div className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">{k.label}</div>
+            <div className="font-mono-data text-mono-data text-on-surface mt-1">{k.val}</div>
+          </div>
+        ))}
+      </div>
+      {discoveredProcs.length > 0 && (
+        <div className="bg-surface-container rounded-xl p-space-lg">
+          <div className="font-panel-heading text-panel-heading uppercase text-on-surface mb-2">
+            AGENT REGISTRY (DISCOVERED LOCAL PROCESSES — NO ORCHESTRATOR)
+          </div>
+          <div className="flex flex-col gap-1 font-mono-data text-mono-data">
+            {discoveredProcs.map((p) => (
+              <div key={p.pid} className="flex justify-between bg-surface-container-low rounded px-3 py-1.5">
+                <span className="text-primary">{p.name} (PID {p.pid})</span>
+                <span className="text-on-surface-variant">CPU: {p.cpu_sec}s · RAM: {p.ram_mb} MB</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {/* Sector Header & Freshness Legend */}
       <div className="flex flex-wrap items-center justify-between gap-space-md pt-space-md">
         <div className="flex items-center gap-space-md min-w-0">

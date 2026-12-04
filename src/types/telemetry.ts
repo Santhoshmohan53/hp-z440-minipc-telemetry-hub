@@ -23,12 +23,26 @@ export type TimeWindow = '15m' | '1h' | '6h' | '24h' | '7d';
  */
 export type DataQualityState =
   | 'LIVE'
+  | 'DERIVED'
   | 'STALE'
-  | 'UNAVAILABLE'
+  | 'UNSUPPORTED'
+  | 'NOT_CONFIGURED'
   | 'ERROR'
+  | 'WARMUP'
+  | 'NOT_RUNNING'
+  | 'UNAVAILABLE'
   | 'UNKNOWN'
   | 'CALCULATED'
   | 'SIMULATED';
+
+export interface ContractField<T = number | string> {
+  value: T | null;
+  unit: string;
+  source: string;
+  quality: DataQualityState;
+  timestamp: string | null;
+  reason?: string | null;
+}
 
 export interface CanonicalMetric<T = number> {
   metric: string;
@@ -183,7 +197,7 @@ export interface MachineProfile {
   storageLatMs: number | null;
   storageHealthPct: number | null;
   storageDrives: StorageDriveSpec[];
-  activeModel: string;
+  activeModel: string | null;
   concurrentReq: number | null;
   tokensPerSec: number | null;
   promptEvalTps: number | null;
@@ -194,13 +208,67 @@ export interface MachineProfile {
   servicesUp: number | null;
   servicesTotal: number | null;
   osLabel: string;
+  collectorTimestampIso?: string | null;
+  cpuBaseMhz?: number | null;
+  cpuVcore?: number | null;
+  cpuFanRpm?: number | null;
+  sysFanRpm?: number | null;
+  vrmTemp?: number | null;
+  pchTemp?: number | null;
+  psuPower?: number | null;
+  discoveredSensors?: Array<{
+    sensor: string;
+    label: string;
+    value: number;
+    unit: string;
+    type: number;
+    source: string;
+  }>;
+  hwinfoLastOkIso?: string | null;
+  hwinfoError?: string | null;
+  cpuInterruptRate?: number | null;
+  cpuContextSwitchesSec?: number | null;
+  cpuQueueLen?: number | null;
   perCorePct?: Array<number | null>;
   perCoreMhz?: number[];
+  gpuDriverVersion?: string | null;
+  gpuPciBusId?: string | null;
+  gpuPciVendorId?: string | null;
+  gpuPciDeviceId?: string | null;
+  gpuPowerSupported?: boolean;
+  gpuPcieGenCurrent?: number | null;
+  gpuPcieWidthCurrent?: number | null;
+  gpuPcieGenMax?: number | null;
+  gpuPcieWidthMax?: number | null;
   wddmDedicatedMb?: number | null;
   wddmSharedMb?: number | null;
+  pagefileTotalMb?: number | null;
+  pagefileUsedMb?: number | null;
+  pagefilePct?: number | null;
+  committedMb?: number | null;
+  commitLimitMb?: number | null;
+  handleCount?: number | null;
+  processCount?: number | null;
+  threadCount?: number | null;
+  storageReadIops?: number | null;
+  storageWriteIops?: number | null;
+  storageReadLatMs?: number | null;
+  storageWriteLatMs?: number | null;
+  storageQueueDepth?: number | null;
+  perDiskIo?: Record<string, {
+    read_mbps: number;
+    write_mbps: number;
+    read_iops: number;
+    write_iops: number;
+    avg_read_latency_ms: number | null;
+    avg_write_latency_ms: number | null;
+    queue_depth: number;
+  }>;
   disks?: Array<{
     device_id: string;
     model: string;
+    manufacturer?: string | null;
+    serial?: string | null;
     media_type: string;
     bus_type: string;
     capacity_gb: number | null;
@@ -211,36 +279,102 @@ export interface MachineProfile {
   volumes?: Array<{
     drive: string;
     label: string;
+    physical_disk_id?: string | null;
     total_gb: number;
     free_gb: number;
     used_pct: number;
   }>;
   networkInterfaces?: Record<string, {
     name: string;
+    mac_address?: string | null;
     interface_type: string;
     link_speed_mbps: number | null;
     down_mbps: number | null;
     up_mbps: number | null;
+    counter_reset?: boolean;
     rx_errors?: number;
     tx_errors?: number;
     quality?: DataQualityState;
   }>;
+  osInfo?: { caption?: string; version?: string; build_number?: string; boot_time?: string };
+  tcpSummary?: { established?: number; listening?: number };
+  firewall?: Record<string, boolean>;
+  dnsProbeMs?: number | null;
   services?: Record<string, {
     online: boolean;
     listening: boolean;
     port: number;
     pid: number | null;
+    process_name?: string | null;
     http_status: number | null;
     critical: boolean;
   }>;
-  winServices?: { total?: number; running?: number; stopped?: number };
+  winServices?: { total?: number; running?: number; stopped?: number; start_pending?: number; stop_pending?: number };
+  winServicesList?: Array<{
+    name: string;
+    display_name: string;
+    state: string;
+    startup_type: string;
+    pid: number;
+    cpu_sec: number | null;
+    ram_mb: number | null;
+  }>;
+  containerRuntime?: { installed: boolean; runtime?: string | null; status: string };
   processes?: Array<{ pid: number; name: string; cpu_sec: number; ram_mb: number }>;
-  scheduledTasks?: Array<{ name: string; state: string; last_run: string | null; last_result: number | null }>;
-  sensorSources?: Record<string, boolean>;
+  scheduledTasks?: Array<{ name: string; state: string; last_run: string | null; next_run?: string | null; last_result: number | null; failure_count?: number | null }>;
+  memoryLayers?: {
+    available?: boolean;
+    db_path?: string;
+    index_size_mb?: number;
+    last_index_run?: string;
+    document_count?: number;
+    indexed_record_count?: number;
+    vector_count?: number;
+    chunk_1bit_count?: number;
+    graph_edge_count?: number;
+    query_latency_ms?: number | null;
+    retrieval_results?: number | null;
+    recall_at_10?: number | null;
+    index_error_count?: number;
+    layers?: Array<{
+      id: string;
+      name: string;
+      implemented: boolean;
+      document_count: number;
+      indexed_count: number;
+      vector_count: number | null;
+      edge_count?: number;
+      query_latency_ms: number | null;
+      retrieval_results: number | null;
+      recall_at_10: number | null;
+      status: string;
+    }>;
+  };
+  agents?: {
+    configured: boolean;
+    orchestrator?: string | null;
+    status: string;
+    reason?: string;
+    discovered_processes?: Array<{ pid: number; name: string; cpu_sec: number; ram_mb: number }>;
+  };
+  sensorSources?: Record<string, boolean | string | null>;
   inferenceState?: string;
+  modelPath?: string | null;
+  contextSize?: number | null;
+  batchSize?: number | null;
+  kvCacheTokens?: number | null;
   slotsTotal?: number | null;
   lifetimeGenTps?: number | null;
   lifetimePromptTps?: number | null;
+  lastInferenceRequest?: {
+    request_id?: string;
+    prompt_tokens?: number;
+    gen_tokens?: number;
+    prompt_tok_s?: number;
+    gen_tok_s?: number;
+    duration_ms?: number;
+  } | null;
   ollama?: { online: boolean; state: string; models: Array<{ name: string; size_mb: number; vram_mb: number }> };
+  contract?: Record<string, ContractField<any>>;
   clockSkewSec?: number | null;
 }

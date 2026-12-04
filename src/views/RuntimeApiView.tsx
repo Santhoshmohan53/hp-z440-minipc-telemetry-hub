@@ -85,8 +85,8 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
       <div className="rounded-xl bg-surface-container-low border border-outline-variant/30 px-4 py-2.5 flex items-center justify-between font-mono-data text-[11px] text-on-surface-variant">
         <span>
           {apiMetrics
-            ? `LIVE COLLECTOR API (:8085) — ${apiMetrics.total_requests} REQUESTS · AVG ${formatMetricValue(apiMetrics.avg_latency_ms, 'ms', 2)} · P95 ${formatMetricValue(apiMetrics.p95_latency_ms, 'ms', 2)} · 5XX ${apiMetrics.error_count}`
-            : 'COLLECTOR API (:8085) — WAITING FOR INSTRUMENTATION DATA'}
+            ? `INSTRUMENTED API REQUESTS (:8085) — TOTAL REQUESTS: ${apiMetrics.total_requests} · WINDOW: ${apiMetrics.window_sec ?? 60}s (n=${apiMetrics.sample_population ?? 0}) · DB: ${apiMetrics.db_write_status ?? 'OK'} · INGESTION: ${apiMetrics.collector_ingestion_status ?? 'UNKNOWN'}`
+            : 'INSTRUMENTED API REQUESTS (:8085) — WAITING FOR INSTRUMENTATION DATA'}
         </span>
         <span className="px-2 py-0.5 rounded bg-surface-container-high font-badge-caps text-[9px] uppercase">
           {liveConnected && apiMetrics ? 'LIVE' : 'UNAVAILABLE'}
@@ -142,7 +142,7 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
             <div className="flex items-start justify-between gap-space-sm">
               <div className="flex flex-col gap-space-xs">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  AGGREGATE REQUEST RATE
+                  REQUESTS / SECOND (INSTRUMENTED API REQUESTS)
                 </span>
                 <div className="flex items-baseline gap-space-sm">
                   <span className="font-kpi-value-hero text-kpi-value-hero text-primary tabular-nums">
@@ -190,9 +190,9 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
                 <div className="h-full bg-error" style={{ width: totReq > 0 ? `${(g5xx * 100) / totReq}%` : '0%' }} />
               </div>
               <div className="flex items-center justify-between font-mono-data text-mono-data">
-                <span className="text-primary">2xx: {apiMetrics ? g2xx : 'UNAVAIL'}</span>
-                <span className="text-secondary">4xx: {apiMetrics ? g4xx : 'UNAVAIL'}</span>
-                <span className="text-error">5xx: {apiMetrics ? g5xx : 'UNAVAIL'}</span>
+                <span className="text-primary">2XX RESPONSES: {apiMetrics ? g2xx : 'UNSUPPORTED'}</span>
+                <span className="text-secondary">4XX RESPONSES: {apiMetrics ? g4xx : 'UNSUPPORTED'}</span>
+                <span className="text-error">5XX RESPONSES: {apiMetrics ? g5xx : 'UNSUPPORTED'}</span>
               </div>
             </div>
             <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
@@ -207,7 +207,7 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
             <div className="flex items-start justify-between gap-space-sm">
               <div className="flex flex-col gap-space-xs">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  GLOBAL LATENCY (P50 / P95 / P99)
+                  P50 LATENCY / P95 LATENCY / P99 LATENCY (n={apiMetrics?.sample_population ?? 0})
                 </span>
                 <div className="flex items-baseline gap-space-sm">
                   <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
@@ -248,33 +248,35 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
             </div>
           </div>
 
-          {/* Stream & Queue Saturation */}
+          {/* Active SSE, DB Write & Collector Ingestion */}
           <div className="relative overflow-hidden rounded-xl bg-surface-container/90 backdrop-blur-md p-space-lg shadow-md flex flex-col justify-between gap-space-md">
             <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container via-primary-container to-transparent" />
             <div className="flex items-start justify-between gap-space-sm">
               <div className="flex flex-col gap-space-xs">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  STREAM &amp; QUEUE SATURATION
+                  ACTIVE SSE CONNECTIONS
                 </span>
                 <div className="flex items-baseline gap-space-sm">
-                  <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAIL</span>
-                  <span className="font-mono-data text-mono-data text-on-surface-variant">NO QUEUE PROBE</span>
+                  <span className="font-kpi-value-hero text-kpi-value-hero text-primary tabular-nums">
+                    {apiMetrics?.active_sse_connections != null ? apiMetrics.active_sse_connections : 'UNSUPPORTED'}
+                  </span>
                 </div>
               </div>
-              <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
-                UNAVAILABLE
+              <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-primary font-badge-caps text-badge-caps">
+                {apiMetrics?.active_sse_connections != null ? 'LIVE' : 'UNSUPPORTED'}
               </span>
             </div>
-            <div className="flex flex-col gap-space-xs">
-              <div className="flex justify-between font-mono-data text-mono-data text-on-surface-variant">
-                <span>WORKER QUEUE DEPTH</span>
-                <span>UNAVAILABLE</span>
+            <div className="flex flex-col gap-1 font-mono-data text-[11px]">
+              <div className="flex justify-between">
+                <span className="text-on-surface-variant">DATABASE WRITE STATUS</span>
+                <span className={apiMetrics?.db_write_status === 'OK' ? 'text-primary' : 'text-error'}>
+                  {apiMetrics?.db_write_status ?? 'UNKNOWN'} (Q: {apiMetrics?.db_queue_depth ?? 0})
+                </span>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-surface-container-lowest overflow-hidden" />
-            </div>
-            <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
-              <span>SSE DROPS: UNAVAIL</span>
-              <span>NOT IMPLEMENTED</span>
+              <div className="flex justify-between">
+                <span className="text-on-surface-variant">COLLECTOR INGESTION STATUS</span>
+                <span className="text-on-surface">{apiMetrics?.collector_ingestion_status ?? 'UNKNOWN'}</span>
+              </div>
             </div>
           </div>
         </div>

@@ -65,47 +65,47 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const histRecords = liveHistory?.records ?? [];
 
   // Live telemetry values (exact collector values when liveConnected; null when unavailable — never coerced)
-  const cpuUtil = isVerified && profile.cpuUtil !== null ? profile.cpuUtil : 0;
-  const cpuTemp = isVerified ? profile.cpuTemp : null;
-  const cpuPower = isVerified ? profile.cpuPower : null;
-  const cpuClock = isVerified && profile.cpuClock !== null ? profile.cpuClock : 0;
+  const cpuUtil = isVerified && liveConnected && profile.cpuUtil !== null ? profile.cpuUtil : null;
+  const cpuTemp = isVerified && liveConnected ? profile.cpuTemp : null;
+  const cpuPower = isVerified && liveConnected ? profile.cpuPower : null;
+  const cpuClock = isVerified && liveConnected && profile.cpuClock !== null ? profile.cpuClock : null;
 
-  const gpuLoad = isVerified && profile.gpuLoad !== null ? profile.gpuLoad : 0;
-  const gpuTemp = isVerified ? profile.gpuTemp : null;
-  const gpuPower = isVerified ? profile.gpuPower : null;
+  const gpuLoad = isVerified && liveConnected && profile.gpuLoad !== null ? profile.gpuLoad : null;
+  const gpuTemp = isVerified && liveConnected ? profile.gpuTemp : null;
+  const gpuPower = isVerified && liveConnected ? profile.gpuPower : null;
   const vramPct =
-    isVerified && profile.gpuVramUsed !== null && profile.gpuVramTotal
+    isVerified && liveConnected && profile.gpuVramUsed !== null && profile.gpuVramTotal
       ? Math.round((profile.gpuVramUsed / profile.gpuVramTotal) * 100)
-      : 0;
+      : null;
 
-  const ramPct = isVerified && profile.ramPct !== null ? profile.ramPct : 0;
-  const storageRead = isVerified && profile.storageReadMbps !== null ? profile.storageReadMbps : 0;
-  const storageWrite = isVerified && profile.storageWriteMbps !== null ? profile.storageWriteMbps : 0;
-  const storageLat = isVerified && profile.storageLatMs !== null ? profile.storageLatMs : 0;
+  const ramPct = isVerified && liveConnected && profile.ramPct !== null ? profile.ramPct : null;
+  const storageRead = isVerified && liveConnected && profile.storageReadMbps !== null ? profile.storageReadMbps : null;
+  const storageWrite = isVerified && liveConnected && profile.storageWriteMbps !== null ? profile.storageWriteMbps : null;
+  const storageLat = isVerified && liveConnected && profile.storageLatMs !== null ? profile.storageLatMs : null;
 
-  const tokensPerSec = isVerified && profile.tokensPerSec !== null ? profile.tokensPerSec : 0;
-  const promptEval = isVerified && profile.promptEvalTps !== null ? profile.promptEvalTps : 0;
-  const ttftMs = isVerified && profile.ttftMs !== null ? profile.ttftMs : 0;
-  const e2eLatencyS = isVerified && profile.e2eLatencyS !== null ? profile.e2eLatencyS : 0;
-  const kvCachePct = 0;
+  const tokensPerSec = isVerified && liveConnected && profile.tokensPerSec !== null ? profile.tokensPerSec : null;
+  const promptEval = isVerified && liveConnected && profile.promptEvalTps !== null ? profile.promptEvalTps : null;
+  const ttftMs = isVerified && liveConnected && profile.ttftMs !== null ? profile.ttftMs : null;
+  const e2eLatencyS = isVerified && liveConnected && profile.e2eLatencyS !== null ? profile.e2eLatencyS : null;
+  const kvCacheTokens = isVerified && liveConnected ? (profile.kvCacheTokens ?? null) : null;
 
-  const apiRps = apiMetrics?.rps ?? 0;
-  const apiP95Ms = apiMetrics?.p95_latency_ms ?? 0;
+  const apiRps = apiMetrics?.rps ?? null;
+  const apiP95Ms = apiMetrics?.p95_latency_ms ?? null;
   const apiErrPct = apiMetrics && apiMetrics.total_requests > 0
     ? +((apiMetrics.error_count * 100) / apiMetrics.total_requests).toFixed(2)
-    : 0;
-  const activeStreams = 0;
+    : null;
+  const activeStreams = apiMetrics?.active_sse_connections ?? null;
 
-  const activeWorkloads = 0;
-  const queueDepth = 0;
-  const completionPct = 0;
+  const activeWorkloads = profile.agents?.configured ? (profile.agents.discovered_processes?.length ?? 0) : null;
+  const queueDepth = null;
+  const completionPct = null;
 
-  const queryLatMs = 0;
-  const recallAt10 = 0;
+  const queryLatMs = isVerified && liveConnected ? (profile.memoryLayers?.query_latency_ms ?? null) : null;
+  const recallAt10 = isVerified && liveConnected ? (profile.memoryLayers?.recall_at_10 ?? null) : null;
 
-  const netRx = isVerified && profile.netRxMbps !== null ? profile.netRxMbps : 0;
-  const netTx = isVerified && profile.netTxMbps !== null ? profile.netTxMbps : 0;
-  const pagefilePct = 0;
+  const netRx = isVerified && liveConnected && profile.netRxMbps !== null ? profile.netRxMbps : null;
+  const netTx = isVerified && liveConnected && profile.netTxMbps !== null ? profile.netTxMbps : null;
+  const pagefilePct = isVerified && liveConnected ? (profile.pagefilePct ?? null) : null;
 
   // Database-backed trends & sparklines (zero seeded synthesis)
   const cpuUtilTrend = computeTrendFromHistory(histRecords.map((r) => r.cpu), profile.cpuUtil);
@@ -116,7 +116,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const gpuTempTrend = computeMetricTrend({ current: gpuTemp, timeWindow });
   const gpuPowerTrend = computeMetricTrend({ current: gpuPower, timeWindow });
 
-  const storageIoTrend = computeMetricTrend({ current: storageRead + storageWrite, timeWindow });
+  const storageIoTrend = computeMetricTrend({ current: storageRead !== null && storageWrite !== null ? storageRead + storageWrite : null, timeWindow });
   const storageLatTrend = computeMetricTrend({ current: profile.storageLatMs, timeWindow });
 
   const tokensTrend = computeTrendFromHistory(histRecords.map((r) => r.eval_speed), profile.tokensPerSec);
@@ -153,7 +153,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           ],
         };
       })
-    : isVerified && liveConnected && profile.cpuUtil !== null
+    : isVerified && liveConnected && cpuUtil !== null
     ? [
         {
           id: 'core-agg',
@@ -163,7 +163,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           status: cpuUtil >= 88 ? 'crit' : cpuUtil >= 74 ? 'warn' : 'ok',
           tooltipRows: [
             { label: 'Aggregate Load', value: `${cpuUtil}%`, tone: cpuUtil >= 88 ? 'error' : 'primary' },
-            { label: 'Clock Freq', value: `${cpuClock} GHz`, tone: 'muted' },
+            { label: 'Clock Freq', value: cpuClock !== null ? `${cpuClock} GHz` : 'UNSUPPORTED', tone: 'muted' },
           ],
         },
       ]
@@ -179,7 +179,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
       ];
 
   // Category 05: System RAM Aggregate (per-DIMM utilization is not exposed by Windows)
-  const eccSlotCells: HeatmapCellItem[] = isVerified && liveConnected && profile.ramPct !== null
+  const eccSlotCells: HeatmapCellItem[] = isVerified && liveConnected && ramPct !== null
     ? [
         {
           id: 'ram-agg',
@@ -190,7 +190,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           tooltipRows: [
             { label: 'Spec', value: profile.ramSpec, tone: 'primary' },
             { label: 'Aggregate Used', value: `${ramPct}%`, tone: 'muted' },
-            { label: 'Per-DIMM Util', value: 'UNAVAILABLE (aggregate only)', tone: 'muted' },
+            { label: 'Per-DIMM Util', value: 'UNSUPPORTED (aggregate only)', tone: 'muted' },
           ],
         },
       ]
@@ -438,8 +438,8 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             <div className="grid grid-cols-4 gap-1.5">
               <MicroKpiCard
                 label="UTIL"
-                value={cpuUtil}
-                unit="%"
+                value={cpuUtil ?? 'UNSUPP'}
+                unit={cpuUtil !== null ? '%' : ''}
                 valueColor="text-primary"
                 sparkData={cpuUtilTrend.series}
                 sparkBaseline={cpuUtilTrend.prevWindowAvg}
@@ -517,8 +517,8 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               />
               <MicroKpiCard
                 label="CLK"
-                value={cpuClock}
-                unit="G"
+                value={cpuClock ?? 'UNSUPP'}
+                unit={cpuClock !== null ? 'G' : ''}
                 sparkData={cpuClockTrend.series}
                 sparkBaseline={cpuClockTrend.prevWindowAvg}
                 sparkColor={getTrendPalette(cpuClockTrend.direction, 'neutral').strokeColor}
@@ -574,30 +574,37 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                 title={`${profile.gpuModel} Compute`}
                 align="left"
                 rows={[
-                  { label: 'GPU Load', value: profile.gpuLoad !== null ? `${profile.gpuLoad}%` : 'N/A', tone: 'primary' },
-                  { label: 'VRAM Used', value: profile.gpuVramUsed !== null ? `${profile.gpuVramUsed.toFixed(2)} GB` : 'N/A', tone: 'tertiary' },
-                  { label: 'PCIe Link', value: isVerified ? 'Gen3 x16' : 'UNAVAILABLE', tone: 'muted' },
-                  { label: 'State', value: liveConnected && profile.gpuTemp !== null ? 'LIVE' : 'INACTIVE', tone: 'primary' },
+                  { label: 'GPU Load', value: profile.gpuLoad !== null ? `${profile.gpuLoad}%` : 'UNSUPPORTED', tone: 'primary' },
+                  { label: 'VRAM Used', value: profile.gpuVramUsed !== null ? `${profile.gpuVramUsed.toFixed(2)} GB` : 'UNSUPPORTED', tone: 'tertiary' },
+                  {
+                    label: 'PCIe Link',
+                    value:
+                      profile.gpuPcieGenCurrent != null && profile.gpuPcieWidthCurrent != null
+                        ? `Gen${profile.gpuPcieGenCurrent} x${profile.gpuPcieWidthCurrent}`
+                        : 'UNVERIFIED',
+                    tone: 'muted',
+                  },
+                  { label: 'State', value: liveConnected && profile.gpuTemp !== null ? 'LIVE' : 'UNSUPPORTED', tone: 'primary' },
                 ]}
               >
                 <CircularGauge
-                  value={gpuLoad}
+                  value={gpuLoad ?? 0}
                   label="GPU"
                   size={52}
                   strokeColor="#e4c4ff"
-                  valueText={profile.gpuLoad !== null ? `${gpuLoad}%` : 'N/A'}
+                  valueText={gpuLoad !== null ? `${gpuLoad}%` : 'UNSUPP'}
                 />
               </HoverDetailPanel>
 
               <div className="flex-1 flex flex-col gap-1.5 min-w-0">
                 <SegmentedStatusBar
-                  percent={vramPct}
+                  percent={vramPct ?? 0}
                   segments={14}
                   label="VRAM ALLOC"
                   rightText={
-                    isVerified && profile.gpuVramUsed !== null && profile.gpuVramTotal !== null
-                      ? `${profile.gpuVramUsed.toFixed(1)}/${profile.gpuVramTotal.toFixed(0)}G (${vramPct}%)`
-                      : 'UNAVAILABLE'
+                    isVerified && profile.gpuVramUsed !== null && profile.gpuVramTotal !== null && vramPct !== null
+                      ? `${profile.gpuVramUsed.toFixed(1)}/${profile.gpuVramTotal.toFixed(1)}G (${vramPct}%)`
+                      : 'UNSUPPORTED'
                   }
                   tone="auto"
                 />
@@ -675,22 +682,22 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             >
               <div className="flex items-center gap-2">
                 <CircularGauge
-                  value={ramPct}
+                  value={ramPct ?? 0}
                   label="RAM"
                   size={48}
                   strokeColor="#adc6ff"
-                  valueText={isVerified ? `${Math.round(ramPct)}%` : 'N/A'}
+                  valueText={ramPct !== null ? `${Math.round(ramPct)}%` : 'UNSUPP'}
                 />
                 <div className="flex-1 flex flex-col gap-1 min-w-0">
                   <SegmentedStatusBar
-                    percent={ramPct}
+                    percent={ramPct ?? 0}
                     segments={10}
                     label="ALLOC"
-                    rightText={isVerified ? `${profile.ramUsedGb}/${profile.ramTotalGb}G` : 'UNAVAILABLE'}
+                    rightText={ramPct !== null && profile.ramTotalGb != null ? `${profile.ramUsedGb}/${profile.ramTotalGb}G` : 'UNSUPPORTED'}
                     tone="blue"
                   />
                   <span className="font-mono-data text-[9px] text-primary truncate">
-                    {isVerified ? `FREE ${profile.ramFreeGb}G · 0 SBE/MBE` : 'UNAVAILABLE (UNVERIFIED)'}
+                    {ramPct !== null && profile.ramFreeGb != null ? `FREE ${profile.ramFreeGb}G · ECC` : 'UNSUPPORTED'}
                   </span>
                 </div>
               </div>
@@ -710,16 +717,16 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               <div className="grid grid-cols-2 gap-1.5">
                 <MicroKpiCard
                   label="R/W MB/S"
-                  value={isVerified ? `${storageRead}` : 'N/A'}
+                  value={storageRead !== null ? `${storageRead}` : 'UNSUPP'}
                   valueColor="text-primary"
-                  sublabel={isVerified ? `W ${storageWrite} · ${profile.storagePct}%` : 'UNAVAILABLE'}
+                  sublabel={storageWrite !== null && profile.storagePct != null ? `W ${storageWrite} · ${profile.storagePct}%` : 'UNSUPPORTED'}
                   sparkData={storageIoTrend.series}
                   sparkColor={getTrendPalette(storageIoTrend.direction, 'neutral').strokeColor}
                 />
                 <MicroKpiCard
                   label="IO LAT"
-                  value={isVerified ? storageLat : 'N/A'}
-                  unit={isVerified ? 'ms' : ''}
+                  value={storageLat !== null ? storageLat : 'UNSUPP'}
+                  unit={storageLat !== null ? 'ms' : ''}
                   sparkData={storageLatTrend.series}
                   sparkColor={getTrendPalette(storageLatTrend.direction, 'lower-good').strokeColor}
                   trend={
@@ -749,20 +756,20 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             telemetry={
               isVerified && liveConnected
                 ? {
-                    cpuUtil,
+                    cpuUtil: cpuUtil ?? 0,
                     cpuTemp: cpuTemp ?? 0,
                     cpuPower: cpuPower ?? 0,
-                    gpuLoad,
-                    gpuVramPct: vramPct,
+                    gpuLoad: gpuLoad ?? 0,
+                    gpuVramPct: vramPct ?? 0,
                     gpuTemp: gpuTemp ?? 0,
                     gpuPower: gpuPower ?? 0,
-                    ramPct,
+                    ramPct: ramPct ?? 0,
                     storagePct: profile.storagePct ?? 0,
-                    storageLatMs: storageLat,
-                    tokensPerSec,
-                    ttftMs,
-                    queryLatMs,
-                    netRxMbps: netRx,
+                    storageLatMs: storageLat ?? 0,
+                    tokensPerSec: tokensPerSec ?? 0,
+                    ttftMs: ttftMs ?? 0,
+                    queryLatMs: queryLatMs ?? 0,
+                    netRxMbps: netRx ?? 0,
                     activeCriticalCount,
                   }
                 : null
@@ -797,58 +804,30 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             <div className="flex-1 grid grid-cols-4 gap-1.5 min-w-0">
               <MicroKpiCard
                 label="TOK/S"
-                value={tokensPerSec}
+                value={tokensPerSec ?? (profile.inferenceState === 'STOPPED' ? 'STOPPED' : 'IDLE')}
                 valueColor="text-primary"
                 sparkData={tokensTrend.series}
                 sparkColor={getTrendPalette(tokensTrend.direction, 'higher-good').strokeColor}
-                trend={{
-                  direction: tokensTrend.direction,
-                  polarity: 'higher-good',
-                  deltaText: formatSignedPct(tokensTrend.deltaPct),
-                  timeWindow,
-                  metricName: 'Decode Throughput',
-                }}
               />
               <MicroKpiCard
                 label="PROMPT"
-                value={promptEval}
+                value={promptEval ?? 'UNSUPP'}
                 sparkData={promptEvalTrend.series}
                 sparkColor={getTrendPalette(promptEvalTrend.direction, 'higher-good').strokeColor}
-                trend={{
-                  direction: promptEvalTrend.direction,
-                  polarity: 'higher-good',
-                  deltaText: formatSignedPct(promptEvalTrend.deltaPct),
-                  timeWindow,
-                  metricName: 'Prompt Eval',
-                }}
               />
               <MicroKpiCard
                 label="TTFT"
-                value={ttftMs}
-                unit="ms"
+                value={ttftMs ?? 'UNSUPP'}
+                unit={ttftMs !== null ? 'ms' : ''}
                 sparkData={ttftTrend.series}
                 sparkColor={getTrendPalette(ttftTrend.direction, 'lower-good').strokeColor}
-                trend={{
-                  direction: ttftTrend.direction,
-                  polarity: 'lower-good',
-                  deltaText: formatSignedDelta(ttftTrend.deltaAbs, 'ms', 0),
-                  timeWindow,
-                  metricName: 'Time to First Token',
-                }}
               />
               <MicroKpiCard
                 label="E2E"
-                value={e2eLatencyS}
-                unit="s"
+                value={e2eLatencyS ?? 'UNSUPP'}
+                unit={e2eLatencyS !== null ? 's' : ''}
                 sparkData={e2eTrend.series}
                 sparkColor={getTrendPalette(e2eTrend.direction, 'lower-good').strokeColor}
-                trend={{
-                  direction: e2eTrend.direction,
-                  polarity: 'lower-good',
-                  deltaText: formatSignedDelta(e2eTrend.deltaAbs, 's', 2),
-                  timeWindow,
-                  metricName: 'End-to-End Latency',
-                }}
               />
             </div>
 
@@ -908,7 +887,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           title="Runtime & API"
           icon="hub"
           accent="cyan"
-          inactive
+          inactive={!apiMetrics}
           colSpanClass="col-span-1 xl:col-span-3"
           onDrillDown={() => onNavigate('runtime-&-api')}
           drillLabel="API"
@@ -917,42 +896,43 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             <div className="flex-1 grid grid-cols-3 gap-1.5 min-w-0">
               <MicroKpiCard
                 label="REQ/S"
-                value={apiRps}
+                value={apiRps ?? 'UNSUPP'}
                 valueColor="text-primary"
                 sparkData={apiRpsTrend.series}
                 sparkColor={getTrendPalette(apiRpsTrend.direction, 'neutral').strokeColor}
               />
               <MicroKpiCard
                 label="P95"
-                value={apiP95Ms}
-                unit="ms"
+                value={apiP95Ms ?? 'UNSUPP'}
+                unit={apiP95Ms !== null ? 'ms' : ''}
                 sparkData={apiP95Trend.series}
                 sparkColor={getTrendPalette(apiP95Trend.direction, 'lower-good').strokeColor}
               />
               <MicroKpiCard
                 label="ERR%"
-                value={apiErrPct}
-                unit="%"
-                valueColor={apiErrPct > 0.25 ? 'text-error' : 'text-on-surface'}
+                value={apiErrPct ?? 'UNSUPP'}
+                unit={apiErrPct !== null ? '%' : ''}
+                valueColor={(apiErrPct ?? 0) > 0.25 ? 'text-error' : 'text-on-surface'}
                 sparkData={apiErrTrend.series}
                 sparkColor={getTrendPalette(apiErrTrend.direction, 'lower-good').strokeColor}
               />
             </div>
 
             <HoverDetailPanel
-              title="Active Streaming Sockets"
+              title="Instrumented API & SSE"
               align="right"
               rows={[
-                { label: 'Total Requests', value: apiMetrics ? String(apiMetrics.total_requests) : 'UNAVAILABLE', tone: 'primary' },
-                { label: '5XX Errors', value: apiMetrics ? String(apiMetrics.error_count) : 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Total Requests', value: apiMetrics ? String(apiMetrics.total_requests) : 'UNSUPPORTED', tone: 'primary' },
+                { label: 'Active SSE', value: activeStreams !== null ? String(activeStreams) : 'UNSUPPORTED', tone: 'primary' },
+                { label: '5XX Errors', value: apiMetrics ? String(apiMetrics.error_count) : 'UNSUPPORTED', tone: 'muted' },
               ]}
             >
               <CircularGauge
-                value={0}
-                label="API"
+                value={activeStreams ?? 0}
+                label="SSE"
                 size={46}
                 strokeColor="#00e5ff"
-                valueText={apiMetrics ? String(apiMetrics.total_requests) : '—'}
+                valueText={activeStreams !== null ? String(activeStreams) : '—'}
               />
             </HoverDetailPanel>
           </div>
@@ -1001,31 +981,31 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           <div className="grid grid-cols-2 gap-1.5">
             <MicroKpiCard
               label="ACTIVE CHAINS"
-              value="UNAVAIL"
+              value={activeWorkloads !== null ? activeWorkloads : 'NOT CONFIGURED'}
               valueColor="text-on-surface-variant"
-              sublabel="NOT IMPLEMENTED"
+              sublabel={profile.agents?.configured ? 'LIVE' : 'NO ORCHESTRATOR'}
               hoverDetail={{
                 title: 'Active Agent Fleet',
-                rows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }],
+                rows: [{ label: 'Status', value: profile.agents?.status ?? 'NOT_CONFIGURED', tone: 'muted' }],
               }}
             />
             <MicroKpiCard
-              label="QUEUE / FAIL"
-              value="UNAVAIL"
+              label="QUEUE DEPTH"
+              value={queueDepth !== null ? queueDepth : 'NOT CONFIGURED'}
               valueColor="text-on-surface-variant"
-              sublabel="NOT IMPLEMENTED"
+              sublabel={profile.agents?.discovered_processes?.length ? `${profile.agents.discovered_processes.length} proc` : 'NO QUEUE'}
               hoverDetail={{
                 title: 'Scheduler Queue',
-                rows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }],
+                rows: [{ label: 'Status', value: 'NOT CONFIGURED', tone: 'muted' }],
               }}
             />
           </div>
 
           <SegmentedStatusBar
-            percent={completionPct}
+            percent={completionPct ?? 0}
             segments={14}
             label="DAG COMPLETION"
-            rightText={`${completionPct}%`}
+            rightText={completionPct !== null ? `${completionPct}%` : 'NOT CONFIGURED'}
             tone="cyan"
           />
 
@@ -1045,7 +1025,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           title="Memory Retrieval (B0–B5)"
           icon="layers"
           accent="violet"
-          inactive
+          inactive={!profile.memoryLayers?.available}
           colSpanClass="col-span-1 xl:col-span-3"
           onDrillDown={() => onNavigate('memory-b0-b5')}
           drillLabel="B0–B5"
@@ -1055,40 +1035,34 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           <div className="grid grid-cols-2 gap-1.5">
             <MicroKpiCard
               label="QUERY LAT"
-              value={queryLatMs}
-              unit="ms"
+              value={queryLatMs !== null ? queryLatMs : 'UNSUPP'}
+              unit={queryLatMs !== null ? 'ms' : ''}
               valueColor="text-primary"
               sparkData={queryLatTrend.series}
               sparkColor={getTrendPalette(queryLatTrend.direction, 'lower-good').strokeColor}
-              trend={{
-                direction: queryLatTrend.direction,
-                polarity: 'lower-good',
-                deltaText: formatSignedDelta(queryLatTrend.deltaAbs, 'ms', 1),
-                timeWindow,
-                metricName: 'Vector Query Latency',
-              }}
             />
             <MicroKpiCard
               label="RECALL@10"
-              value={recallAt10.toFixed(2)}
+              value={recallAt10 !== null ? recallAt10.toFixed(2) : 'UNSUPP'}
               valueColor="text-tertiary-container"
               sparkData={recallTrend.series}
               sparkColor={getTrendPalette(recallTrend.direction, 'higher-good').strokeColor}
-              trend={{
-                direction: recallTrend.direction,
-                polarity: 'higher-good',
-                deltaText: formatSignedDelta(recallTrend.deltaAbs, '', 2),
-                timeWindow,
-                metricName: 'Retrieval Recall@10',
-              }}
             />
           </div>
 
           <SegmentedStatusBar
-            percent={56}
+            percent={profile.memoryLayers?.available ? 100 : 0}
             segments={12}
-            label="EMBED BATCH · 2.41M VEC"
-            rightText="142/256 · B5 STALE"
+            label={
+              profile.memoryLayers?.available
+                ? `VAULT · ${profile.memoryLayers.document_count ?? 0} DOCS`
+                : 'MEMORY INDEX'
+            }
+            rightText={
+              profile.memoryLayers?.available
+                ? `${profile.memoryLayers.vector_count ?? 0} VEC · LIVE`
+                : 'UNSUPPORTED'
+            }
             tone="violet"
           />
         </CockpitPanel>
@@ -1113,16 +1087,16 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             <div className="flex-1 grid grid-cols-2 gap-1.5 min-w-0">
               <MicroKpiCard
                 label="NET RX"
-                value={netRx}
-                unit="Mb"
+                value={netRx !== null ? netRx : 'UNSUPP'}
+                unit={netRx !== null ? 'Mb' : ''}
                 valueColor="text-primary"
                 sparkData={netRxTrend.series}
                 sparkColor={getTrendPalette(netRxTrend.direction, 'neutral').strokeColor}
               />
               <MicroKpiCard
                 label="NET TX"
-                value={netTx}
-                unit="Mb"
+                value={netTx !== null ? netTx : 'UNSUPP'}
+                unit={netTx !== null ? 'Mb' : ''}
                 sparkData={netTxTrend.series}
                 sparkColor={getTrendPalette(netTxTrend.direction, 'neutral').strokeColor}
               />
@@ -1132,14 +1106,14 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               title="OS Kernel & Paging"
               align="right"
               rows={[
-                { label: 'OS Build', value: profile.osLabel, tone: 'primary' },
-                { label: 'Pagefile Use', value: 'UNAVAILABLE', tone: 'muted' },
-                { label: 'Handles', value: 'UNAVAILABLE', tone: 'muted' },
-                { label: 'Ctx Switch', value: 'UNAVAILABLE', tone: 'muted' },
+                { label: 'OS Build', value: profile.osInfo?.build_number ? `${profile.osInfo.caption ?? 'Windows'} (${profile.osInfo.build_number})` : profile.osLabel, tone: 'primary' },
+                { label: 'Pagefile Use', value: pagefilePct !== null ? `${pagefilePct}%` : 'UNSUPPORTED', tone: 'muted' },
+                { label: 'Handles', value: profile.handleCount != null ? profile.handleCount.toLocaleString() : 'UNSUPPORTED', tone: 'muted' },
+                { label: 'Ctx Switch', value: profile.cpuContextSwitchesSec != null ? `${profile.cpuContextSwitchesSec}/s` : 'UNSUPPORTED', tone: 'muted' },
               ]}
             >
               <CircularGauge
-                value={0}
+                value={pagefilePct ?? 0}
                 label="PAGE"
                 size={46}
                 strokeColor="#adc6ff"
@@ -1159,11 +1133,17 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             </div>
             <div className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-1">
               <span className="text-on-surface-variant">DNS</span>
-              <span className="text-on-surface tabular-nums">3.2ms · OK</span>
+              <span className="text-on-surface tabular-nums">
+                {profile.dnsProbeMs != null ? `${profile.dnsProbeMs}ms · OK` : 'UNSUPPORTED'}
+              </span>
             </div>
             <div className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-1">
               <span className="text-on-surface-variant">FW</span>
-              <span className="text-primary">4 PORTS</span>
+              <span className="text-primary">
+                {profile.firewall && Object.keys(profile.firewall).length > 0
+                  ? `${Object.values(profile.firewall).filter(Boolean).length}/3 ON`
+                  : 'UNSUPPORTED'}
+              </span>
             </div>
           </div>
         </CockpitPanel>

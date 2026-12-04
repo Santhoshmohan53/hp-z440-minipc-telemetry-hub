@@ -206,6 +206,13 @@ def _get_api_metrics() -> dict:
                     "p99_ms": _pct(r_lats, 0.99),
                 }
             )
+    with sse_lock:
+        active_sse = len(sse_clients)
+    with state_lock:
+        db_ok = latest_state["db_ok"]
+        ws_online = latest_state["workstation_online"]
+        ws_stale = latest_state["workstation_stale"]
+    ingestion_status = "OFFLINE" if not ws_online else ("STALE" if ws_stale else "LIVE")
     if not lats:
         return {
             "total_requests": tot,
@@ -214,6 +221,12 @@ def _get_api_metrics() -> dict:
             "count_5xx": c5xx,
             "error_count": c5xx,
             "rps": round(recent_count / 60.0, 3),
+            "window_sec": 60,
+            "sample_population": 0,
+            "active_sse_connections": active_sse,
+            "db_write_status": "OK" if db_ok else "ERROR",
+            "db_queue_depth": db_write_queue.qsize(),
+            "collector_ingestion_status": ingestion_status,
             "avg_latency_ms": None,
             "p50_latency_ms": None,
             "p95_latency_ms": None,
@@ -227,6 +240,12 @@ def _get_api_metrics() -> dict:
         "count_5xx": c5xx,
         "error_count": c5xx,
         "rps": round(recent_count / 60.0, 3),
+        "window_sec": 60,
+        "sample_population": len(lats),
+        "active_sse_connections": active_sse,
+        "db_write_status": "OK" if db_ok else "ERROR",
+        "db_queue_depth": db_write_queue.qsize(),
+        "collector_ingestion_status": ingestion_status,
         "avg_latency_ms": round(sum(lats) / len(lats), 2),
         "p50_latency_ms": _pct(lats, 0.50),
         "p95_latency_ms": _pct(lats, 0.95),
@@ -1131,6 +1150,17 @@ def _metric_envelope(
     }
 
 
+def _contract_field(value, unit: str, source: str, quality: str, timestamp: str | None, reason: str | None = None) -> dict:
+    return {
+        "value": value,
+        "unit": unit,
+        "source": source,
+        "quality": quality,
+        "timestamp": timestamp,
+        "reason": reason,
+    }
+
+
 def build_ui_payload() -> dict:
     with state_lock:
         ws = dict(latest_state["workstation"])
@@ -1161,10 +1191,59 @@ def build_ui_payload() -> dict:
     gpu = ws.get("gpu", {})
     stor = ws.get("storage", {})
     llama = ws.get("llama", {})
+    ollama = ws.get("ollama") or {"online": False, "state": "STOPPED", "models": []}
     sensors = ws.get("sensors", {})
+    sensor_sources = ws.get("sensor_sources") or {}
+    os_info = ws.get("os_info") or {}
+    tcp_summary = ws.get("tcp_summary") or {}
+    firewall = ws.get("firewall") or {}
+    mem_layers = ws.get("memory_layers") or {}
+    agents_data = ws.get("agents") or {"configured": False, "status": "NOT_CONFIGURED", "discovered_processes": []}
+
+    vols = stor.get("volumes") or []
+    disks = stor.get("disks") or []
+    stor_total_gb = round(sum(float(v["total_gb"]) for v in vols if isinstance(v.get("total_gb"), (int, float))), 1) if vols else None
+    stor_used_gb = round(sum(float(v["total_gb"]) - float(v.get("free_gb", 0)) for v in vols if isinstance(v.get("total_gb"), (int, float))), 1) if vols else None
+    stor_pct = round(stor_used_gb * 100.0 / stor_total_gb, 1) if (stor_total_gb and stor_used_gb is not None) else stor.get("c_used_pct")
+    if not ws_online:
+        stor_total_gb = None
+        stor_used_gb = None
+        stor_pct = None
+
+    def _hwinfo_quality(val, supported_key: str | None = None) -> str:
+        if not ws_online:
+            return "STALE" if last_mono is not None else "UNSUPPORTED"
+        if val is not None:
+            return "STALE" if ws_stale else "LIVE"
+        if not sensor_sources.get("hwinfo_available"):
+            return "NOT_RUNNING" if sensor_sources.get("hwinfo_error") else "UNSUPPORTED"
+        if supported_key and not sensor_sources.get(supported_key):
+            return "UNSUPPORTED"
+        return "UNSUPPORTED"
 
     ws_source_iso = ws.get("source_timestamp") or ws.get("iso_timestamp")
     ws_source_dt = _parse_iso_utc(ws_source_iso) if isinstance(ws_source_iso, str) else None
+    hwinfo_ts = sensor_sources.get("hwinfo_last_ok_iso") or sensors.get("source_timestamp")
+    gpu_ts = gpu.get("source_timestamp") or ws_source_iso
+    cpu_ts = cpu.get("source_timestamp") or ws_source_iso
+    mem_ts = mem.get("source_timestamp") or ws_source_iso
+
+    z440_contract = {
+        "cpu_temp": _contract_field(sensors.get("cpu_temp_c") if ws_online else None, "°C", "HWiNFO", _hwinfo_quality(sensors.get("cpu_temp_c") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("cpu_temp_c") is None else None)),
+        "cpu_package_power": _contract_field(sensors.get("package_power_w") if ws_online else None, "W", "HWiNFO", _hwinfo_quality(sensors.get("package_power_w") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("package_power_w") is None else None)),
+        "cpu_vcore": _contract_field(sensors.get("vcore_v") if ws_online else None, "V", "HWiNFO", _hwinfo_quality(sensors.get("vcore_v") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("vcore_v") is None else None)),
+        "cpu_fan_rpm": _contract_field(sensors.get("cpu_fan_rpm") if ws_online else None, "RPM", "HWiNFO", _hwinfo_quality(sensors.get("cpu_fan_rpm") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("cpu_fan_rpm") is None else None)),
+        "system_fan_rpm": _contract_field(sensors.get("system_fan_rpm") if ws_online else None, "RPM", "HWiNFO", _hwinfo_quality(sensors.get("system_fan_rpm") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("system_fan_rpm") is None else None)),
+        "vrm_temp": _contract_field(sensors.get("vrm_temp_c") if ws_online else None, "°C", "HWiNFO", _hwinfo_quality(sensors.get("vrm_temp_c") if ws_online else None, "vrm_temp_supported"), hwinfo_ts, "Sensor not exposed by hardware" if sensors.get("vrm_temp_c") is None else None),
+        "pch_temp": _contract_field(sensors.get("pch_temp_c") if ws_online else None, "°C", "HWiNFO", _hwinfo_quality(sensors.get("pch_temp_c") if ws_online else None, "pch_temp_supported"), hwinfo_ts, "Sensor not exposed by hardware" if sensors.get("pch_temp_c") is None else None),
+        "psu_power": _contract_field(sensors.get("psu_power_w") if ws_online else None, "W", "HWiNFO", _hwinfo_quality(sensors.get("psu_power_w") if ws_online else None, "psu_telemetry_supported"), hwinfo_ts, "PSU telemetry not exposed" if sensors.get("psu_power_w") is None else None),
+        "gpu_temp": _contract_field(gpu.get("temp_c") if ws_online else None, "°C", "NVML", "STALE" if ws_stale else ("LIVE" if (ws_online and gpu.get("temp_c") is not None) else "UNSUPPORTED"), gpu_ts, None if gpu.get("temp_c") is not None else "NVML unavailable"),
+        "gpu_power": _contract_field(gpu.get("power_w") if (ws_online and gpu.get("power_supported")) else None, "W", "NVML", "STALE" if (ws_stale and gpu.get("power_w") is not None) else ("LIVE" if (ws_online and gpu.get("power_w") is not None) else "UNSUPPORTED"), gpu_ts, None if gpu.get("power_supported") else "Not supported by Quadro P400 driver"),
+        "cpu_util": _contract_field(cpu.get("usage_pct") if ws_online else None, "%", "Win32_GetSystemTimes", "STALE" if ws_stale else ("LIVE" if (ws_online and cpu.get("usage_pct") is not None) else "ERROR"), cpu_ts),
+        "ram_pct": _contract_field(mem.get("used_pct") if ws_online else None, "%", "Win32_GlobalMemoryStatusEx", "STALE" if ws_stale else ("LIVE" if (ws_online and mem.get("used_pct") is not None) else "ERROR"), mem_ts),
+        "llama_state": _contract_field(llama.get("runtime_state") or llama.get("state") or "STOPPED", "", "llama.cpp", "NOT_RUNNING" if not llama.get("online") else ("STALE" if ws_stale else "LIVE"), llama.get("source_timestamp")),
+    }
+
     mini_ts = mini.get("timestamp")
     mini_source_iso = (
         datetime.datetime.fromtimestamp(mini_ts, tz=datetime.timezone.utc).isoformat()
@@ -1201,55 +1280,107 @@ def build_ui_payload() -> dict:
         "sampledAtIso": ws_source_iso,
         "collectorTimestampIso": last_ingest_iso,
         "clockSkewSec": clock_skew_sec,
-        "uptime": _format_uptime(ws.get("uptime_sec")),
+        "uptime": _format_uptime(ws.get("uptime_sec")) if ws_online else "OFFLINE",
         "healthScore": health_score,
-        "cpuUtil": cpu.get("usage_pct"),
-        "cpuClock": round(cpu["freq_mhz"] / 1000.0, 2) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
-        "cpuTemp": cpu.get("temp_c"),
-        "perCorePct": cpu.get("per_core_pct") or [],
-        "perCoreMhz": cpu.get("per_core_mhz") or [],
-        "gpuLoad": gpu.get("util_pct"),
-        "gpuTemp": gpu.get("temp_c"),
-        "gpuVramUsed": round(gpu["vram_used_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_used_mb"), (int, float)) else None,
-        "gpuVramTotal": round(gpu["vram_total_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_total_mb"), (int, float)) else None,
-        "gpuPower": gpu.get("power_w"),
-        "wddmDedicatedMb": gpu.get("wddm_dedicated_mb"),
-        "wddmSharedMb": gpu.get("wddm_shared_mb"),
-        "ramPct": mem.get("used_pct"),
-        "ramUsedGb": mem.get("used_gb"),
-        "ramFreeGb": mem.get("available_gb"),
-        "ramTotalGb": round(mem["total_gb"], 1) if isinstance(mem.get("total_gb"), (int, float)) else None,
-        "storagePct": stor.get("c_used_pct"),
-        "storageTotalGb": round(stor["c_total_gb"]) if isinstance(stor.get("c_total_gb"), (int, float)) else None,
-        "storageUsedGb": (
-            round(stor["c_total_gb"] - stor["c_free_gb"])
-            if isinstance(stor.get("c_total_gb"), (int, float)) and isinstance(stor.get("c_free_gb"), (int, float))
-            else None
-        ),
-        "storageReadMbps": stor.get("read_mbps"),
-        "storageWriteMbps": stor.get("write_mbps"),
-        "disks": stor.get("disks") or [],
-        "volumes": stor.get("volumes") or [],
-        "activeModel": llama.get("model") or "UNAVAILABLE",
-        "inferenceState": llama.get("state") or ("STOPPED" if ws_online else "UNAVAILABLE"),
-        "concurrentReq": llama.get("slots_active"),
-        "slotsTotal": llama.get("slots_total"),
-        "tokensPerSec": llama.get("gen_tok_s"),
-        "promptEvalTps": llama.get("prompt_tok_s"),
-        "lifetimeGenTps": llama.get("lifetime_gen_tok_s"),
-        "lifetimePromptTps": llama.get("lifetime_prompt_tok_s"),
-        "ollama": ws.get("ollama") or {"online": False, "state": "STOPPED", "models": []},
-        "netRxMbps": ws_rx,
-        "netTxMbps": ws_tx,
-        "networkInterfaces": ws.get("network") or {},
-        "servicesUp": srv_up if srv_vals else None,
-        "servicesTotal": len(srv_vals) if srv_vals else None,
-        "services": services,
-        "winServices": ws.get("win_services") or {},
-        "processes": ws.get("processes") or [],
-        "scheduledTasks": ws.get("scheduled_tasks") or [],
-        "sensors": sensors,
-        "sensorSources": ws.get("sensor_sources") or {},
+        "cpuModel": cpu.get("name") or "Intel Xeon E5-1650 v4",
+        "cpuBaseMhz": cpu.get("base_mhz"),
+        "cpuUtil": cpu.get("usage_pct") if ws_online else None,
+        "cpuClock": round(cpu["freq_mhz"] / 1000.0, 2) if (ws_online and isinstance(cpu.get("freq_mhz"), (int, float))) else None,
+        "cpuTemp": (sensors.get("cpu_temp_c") if sensors.get("cpu_temp_c") is not None else cpu.get("temp_c")) if ws_online else None,
+        "cpuPower": sensors.get("package_power_w") if ws_online else None,
+        "cpuVcore": sensors.get("vcore_v") if ws_online else None,
+        "cpuFanRpm": sensors.get("cpu_fan_rpm") if ws_online else None,
+        "sysFanRpm": sensors.get("system_fan_rpm") if ws_online else None,
+        "vrmTemp": sensors.get("vrm_temp_c") if ws_online else None,
+        "pchTemp": sensors.get("pch_temp_c") if ws_online else None,
+        "psuPower": sensors.get("psu_power_w") if ws_online else None,
+        "discoveredSensors": sensors.get("discovered_sensors") or [],
+        "hwinfoLastOkIso": sensor_sources.get("hwinfo_last_ok_iso"),
+        "hwinfoError": sensor_sources.get("hwinfo_error"),
+        "cpuInterruptRate": cpu.get("interrupt_rate") if ws_online else None,
+        "cpuContextSwitchesSec": cpu.get("context_switches_sec") if ws_online else None,
+        "cpuQueueLen": cpu.get("processor_queue_len") if ws_online else None,
+        "perCorePct": (cpu.get("per_core_pct") or []) if ws_online else [],
+        "perCoreMhz": (cpu.get("per_core_mhz") or []) if ws_online else [],
+        "gpuModel": gpu.get("name") or "NVIDIA Quadro P400",
+        "gpuDriverVersion": gpu.get("driver_version") if ws_online else None,
+        "gpuPciBusId": gpu.get("pci_bus_id") if ws_online else None,
+        "gpuPciVendorId": gpu.get("pci_vendor_id") if ws_online else None,
+        "gpuPciDeviceId": gpu.get("pci_device_id") if ws_online else None,
+        "gpuLoad": gpu.get("util_pct") if ws_online else None,
+        "gpuComputeLoad": gpu.get("util_pct") if ws_online else None,
+        "gpuMemCtrlLoad": gpu.get("mem_util_pct") if ws_online else None,
+        "gpuTemp": gpu.get("temp_c") if ws_online else None,
+        "gpuVramUsed": round(gpu["vram_used_mb"] / 1024.0, 2) if (ws_online and isinstance(gpu.get("vram_used_mb"), (int, float))) else None,
+        "gpuVramTotal": round(gpu["vram_total_mb"] / 1024.0, 2) if (ws_online and isinstance(gpu.get("vram_total_mb"), (int, float))) else None,
+        "gpuPower": gpu.get("power_w") if (ws_online and gpu.get("power_supported")) else None,
+        "gpuPowerSupported": bool(gpu.get("power_supported")),
+        "gpuPcieGenCurrent": gpu.get("pcie_gen_current") if ws_online else None,
+        "gpuPcieWidthCurrent": gpu.get("pcie_width_current") if ws_online else None,
+        "gpuPcieGenMax": gpu.get("pcie_gen_max") if ws_online else None,
+        "gpuPcieWidthMax": gpu.get("pcie_width_max") if ws_online else None,
+        "wddmDedicatedMb": gpu.get("wddm_dedicated_mb") if ws_online else None,
+        "wddmSharedMb": gpu.get("wddm_shared_mb") if ws_online else None,
+        "ramPct": mem.get("used_pct") if ws_online else None,
+        "ramUsedGb": mem.get("used_gb") if ws_online else None,
+        "ramFreeGb": mem.get("available_gb") if ws_online else None,
+        "ramTotalGb": round(mem["total_gb"], 1) if (ws_online and isinstance(mem.get("total_gb"), (int, float))) else None,
+        "pagefileTotalMb": mem.get("pagefile_total_mb") if ws_online else None,
+        "pagefileUsedMb": mem.get("pagefile_used_mb") if ws_online else None,
+        "pagefilePct": mem.get("pagefile_pct") if ws_online else None,
+        "committedMb": mem.get("committed_mb") if ws_online else None,
+        "commitLimitMb": mem.get("commit_limit_mb") if ws_online else None,
+        "handleCount": mem.get("handle_count") if ws_online else None,
+        "processCount": mem.get("process_count") if ws_online else None,
+        "threadCount": mem.get("thread_count") if ws_online else None,
+        "storagePct": stor_pct,
+        "storageTotalGb": stor_total_gb,
+        "storageUsedGb": stor_used_gb,
+        "storageReadMbps": stor.get("read_mbps") if ws_online else None,
+        "storageWriteMbps": stor.get("write_mbps") if ws_online else None,
+        "storageReadIops": stor.get("read_iops") if ws_online else None,
+        "storageWriteIops": stor.get("write_iops") if ws_online else None,
+        "storageReadLatMs": stor.get("avg_read_latency_ms") if ws_online else None,
+        "storageWriteLatMs": stor.get("avg_write_latency_ms") if ws_online else None,
+        "storageLatMs": stor.get("avg_read_latency_ms") if ws_online else None,
+        "storageQueueDepth": stor.get("queue_depth") if ws_online else None,
+        "perDiskIo": (stor.get("per_disk_io") or {}) if ws_online else {},
+        "disks": disks if ws_online else [],
+        "volumes": vols if ws_online else [],
+        "activeModel": (llama.get("model") or None) if ws_online else None,
+        "modelPath": llama.get("model_path") if ws_online else None,
+        "contextSize": llama.get("context_size") if ws_online else None,
+        "batchSize": llama.get("batch_size") if ws_online else None,
+        "kvCacheTokens": llama.get("kv_cache_tokens") if ws_online else None,
+        "inferenceState": (llama.get("runtime_state") or llama.get("state") or "STOPPED") if ws_online else "UNSUPPORTED",
+        "concurrentReq": llama.get("slots_active") if ws_online else None,
+        "slotsTotal": llama.get("slots_total") if ws_online else None,
+        "tokensPerSec": llama.get("active_gen_tok_s") if ws_online else None,
+        "promptEvalTps": llama.get("active_prompt_tok_s") if ws_online else None,
+        "lifetimeGenTps": llama.get("lifetime_gen_tok_s") if ws_online else None,
+        "lifetimePromptTps": llama.get("lifetime_prompt_tok_s") if ws_online else None,
+        "lastInferenceRequest": llama.get("last_request") if ws_online else None,
+        "ollama": ollama if ws_online else {"online": False, "state": "STOPPED", "models": []},
+        "netRxMbps": ws_rx if ws_online else None,
+        "netTxMbps": ws_tx if ws_online else None,
+        "networkInterfaces": (ws.get("network") or {}) if ws_online else {},
+        "osInfo": os_info if ws_online else {},
+        "tcpSummary": tcp_summary if ws_online else {},
+        "firewall": firewall if ws_online else {},
+        "dnsProbeMs": ws.get("dns_probe_ms") if ws_online else None,
+        "servicesUp": srv_up if (ws_online and srv_vals) else None,
+        "servicesTotal": len(srv_vals) if (ws_online and srv_vals) else None,
+        "services": services if ws_online else {},
+        "winServices": (ws.get("win_services") or {}) if ws_online else {},
+        "winServicesList": (ws.get("win_services_list") or []) if ws_online else [],
+        "containerRuntime": (ws.get("container_runtime") or {"installed": False, "status": "NOT_INSTALLED"}) if ws_online else {"installed": False, "status": "NOT_INSTALLED"},
+        "processes": (ws.get("processes") or []) if ws_online else [],
+        "scheduledTasks": (ws.get("scheduled_tasks") or []) if ws_online else [],
+        "memoryLayers": mem_layers if ws_online else {},
+        "agents": agents_data if ws_online else {"configured": False, "status": "NOT_CONFIGURED", "discovered_processes": []},
+        "sensors": sensors if ws_online else {},
+        "sensorSources": sensor_sources,
+        "contract": z440_contract,
     }
 
     mini_mem = mini.get("memory", {})
@@ -1958,6 +2089,28 @@ class HubAPIHandler(BaseHTTPRequestHandler):
 
         if path_clean == "/api/inference/requests":
             self._handle_inference_requests()
+            return
+
+        if path_clean == "/api/memory/layers":
+            with state_lock:
+                ml = dict((latest_state["workstation"] or {}).get("memory_layers") or {})
+            self._send_json(200, ml if ml else {"available": False, "reason": "No memory layer telemetry received"})
+            return
+
+        if path_clean == "/api/contracts":
+            build_sha = "unknown"
+            ver_file = os.path.join(DIST_DIR, "version.json")
+            if os.path.isfile(ver_file):
+                try:
+                    with open(ver_file, "r", encoding="utf-8") as vf:
+                        build_sha = json.load(vf).get("gitSha", "unknown")
+                except Exception:
+                    pass
+            self._send_json(200, {
+                "build_sha": build_sha,
+                "db_status": "OK" if latest_state["db_ok"] else "ERROR",
+                "api_metrics": _get_api_metrics(),
+            })
             return
 
         if path_clean in ("/api/alerts", "/api/telemetry/alerts"):

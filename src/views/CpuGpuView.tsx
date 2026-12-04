@@ -217,20 +217,34 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-space-sm">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-space-sm">
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">POWER DRAW</span>
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">GPU POWER</span>
                 <span className="font-mono-data text-mono-data text-on-surface">
-                  {profile.gpuPower !== null ? `${profile.gpuPower}W / 30W` : 'UNAVAILABLE'}
+                  {profile.gpuPower != null ? `${profile.gpuPower} W` : 'UNSUPPORTED'}
                 </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">FAN SPEED</span>
-                <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAILABLE</span>
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">GPU DRIVER VERSION</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.gpuDriverVersion || 'UNSUPPORTED'}
+                </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">PCIE LINK</span>
-                <span className="font-mono-data text-mono-data text-on-surface">Gen3 x16</span>
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">CURRENT PCIe LINK</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.gpuPcieGenCurrent != null && profile.gpuPcieWidthCurrent != null
+                    ? `Gen${profile.gpuPcieGenCurrent} x${profile.gpuPcieWidthCurrent}`
+                    : 'UNVERIFIED'}
+                </span>
+              </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">MAXIMUM SUPPORTED PCIe LINK</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.gpuPcieGenMax != null && profile.gpuPcieWidthMax != null
+                    ? `Gen${profile.gpuPcieGenMax} x${profile.gpuPcieWidthMax}`
+                    : 'UNSUPPORTED'}
+                </span>
               </div>
             </div>
           </div>
@@ -331,60 +345,51 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
           <div className="p-space-lg flex flex-col gap-space-md">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-space-sm">
-                <span className="material-symbols-outlined text-primary text-[18px]">thermostat</span>
+                <span className="material-symbols-outlined text-primary text-[18px]">speed</span>
                 <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                  C-State Residency &amp; Throttling Flags
+                  Windows OS Processor Counters &amp; Inventory
                 </h2>
               </div>
               <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
-                UNAVAILABLE
+                {liveConnected ? 'LIVE · WIN32' : 'STALE'}
               </span>
             </div>
 
-            <div className="flex flex-col gap-space-xs">
-              <div className="font-mono-data text-mono-data text-on-surface-variant py-space-sm">
-                Hardware C-State residency counters are not exported by the Windows collector.
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-space-sm">
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">BASE / MAX CLOCK</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.cpuBaseMhz != null ? `${(profile.cpuBaseMhz / 1000).toFixed(2)} GHz` : 'UNSUPPORTED'}
+                </span>
               </div>
-              <div className="grid grid-cols-4 gap-space-sm pt-space-xs">
-                <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C0 ACTIVE</span>
-                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
-                </div>
-                <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C1 HALT</span>
-                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
-                </div>
-                <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C3 SLEEP</span>
-                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
-                </div>
-                <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C6 DEEP</span>
-                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
-                </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">PROCESSOR QUEUE LEN</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.cpuQueueLen != null ? String(profile.cpuQueueLen) : 'UNSUPPORTED'}
+                </span>
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-space-sm">
-              {[
-                { name: 'PROCHOT#', status: 'OK', warn: false },
-                { name: 'PWR_LIM', status: 'OK', warn: false },
-                { name: 'VR_TEMP', status: 'OK', warn: false },
-                { name: 'EDP_MAX', status: 'WARN', warn: true },
-              ].map((flag) => (
-                <div key={flag.name} className="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between">
-                  <span className="font-mono-data text-mono-data text-on-surface-variant">{flag.name}</span>
-                  <span
-                    className={`px-space-xs py-space-xs rounded font-badge-caps text-badge-caps ${
-                      flag.warn
-                        ? 'bg-error-container text-on-error-container'
-                        : 'bg-primary-container text-on-primary-container'
-                    }`}
-                  >
-                    {flag.status}
-                  </span>
-                </div>
-              ))}
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">CONTEXT SWITCHES / S</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.cpuContextSwitchesSec != null ? profile.cpuContextSwitchesSec.toLocaleString() : 'UNSUPPORTED'}
+                </span>
+              </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">INTERRUPT RATE / S</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.cpuInterruptRate != null ? profile.cpuInterruptRate.toLocaleString() : 'UNSUPPORTED'}
+                </span>
+              </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">THROTTLE / UNCORE</span>
+                <span className="font-mono-data text-mono-data text-on-surface-variant">UNSUPPORTED</span>
+              </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">CPU VCORE</span>
+                <span className="font-mono-data text-mono-data text-on-surface">
+                  {profile.cpuVcore != null ? `${profile.cpuVcore.toFixed(3)} V` : 'UNSUPPORTED'}
+                </span>
+              </div>
             </div>
           </div>
         </section>
@@ -396,20 +401,30 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
               <div className="flex items-center gap-space-sm">
                 <span className="material-symbols-outlined text-tertiary text-[18px]">neurology</span>
                 <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                  CUDA / Tensor Core Activity &amp; PCIe Bandwidth
+                  NVML GPU Utilization &amp; PCIe Hardware Identity
                 </h2>
               </div>
-              <span className="px-space-sm py-space-xs rounded bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+              <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                {liveConnected && profile.gpuLoad != null ? 'LIVE · NVML' : 'UNSUPPORTED'}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-space-sm">
               {[
-                { label: 'CUDA CORES', val: '78%', pct: 78, text: 'text-primary', bar: 'bg-primary-container' },
-                { label: 'TENSOR CORES', val: '42%', pct: 42, text: 'text-tertiary', bar: 'bg-tertiary-container' },
-                { label: 'PCIe TX (H2D)', val: '6.4 GB/s', pct: 40, text: 'text-secondary', bar: 'bg-secondary-container' },
-                { label: 'PCIe RX (D2H)', val: '4.1 GB/s', pct: 26, text: 'text-primary', bar: 'bg-primary-container' },
+                {
+                  label: 'GPU COMPUTE UTILIZATION',
+                  val: profile.gpuLoad != null ? `${profile.gpuLoad}%` : 'UNSUPPORTED',
+                  pct: profile.gpuLoad ?? 0,
+                  text: 'text-primary',
+                  bar: 'bg-primary-container',
+                },
+                {
+                  label: 'GPU MEMORY UTILIZATION',
+                  val: profile.gpuMemCtrlLoad != null ? `${profile.gpuMemCtrlLoad}%` : 'UNSUPPORTED',
+                  pct: profile.gpuMemCtrlLoad ?? 0,
+                  text: 'text-secondary',
+                  bar: 'bg-secondary-container',
+                },
               ].map((item) => (
                 <div key={item.label} className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
                   <div className="flex items-center justify-between">
@@ -421,6 +436,26 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="grid grid-cols-3 gap-space-sm font-mono-data text-[11px]">
+              <div className="bg-surface-container-low rounded-lg p-space-sm">
+                <div className="text-on-surface-variant text-[9px] uppercase">PCI BUS ID</div>
+                <div className="text-on-surface">{profile.gpuPciBusId || 'UNSUPPORTED'}</div>
+              </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm">
+                <div className="text-on-surface-variant text-[9px] uppercase">VENDOR / DEVICE</div>
+                <div className="text-on-surface">
+                  {profile.gpuPciVendorId && profile.gpuPciDeviceId
+                    ? `${profile.gpuPciVendorId}:${profile.gpuPciDeviceId}`
+                    : 'UNSUPPORTED'}
+                </div>
+              </div>
+              <div className="bg-surface-container-low rounded-lg p-space-sm">
+                <div className="text-on-surface-variant text-[9px] uppercase">NVML POWER</div>
+                <div className="text-on-surface">
+                  {profile.gpuPower != null ? `${profile.gpuPower} W` : 'UNSUPPORTED'}
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -435,27 +470,50 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
               <div className="flex items-center gap-space-sm">
                 <span className="material-symbols-outlined text-secondary text-[18px]">pie_chart</span>
                 <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                  VRAM Allocation ({profile.gpuVramTotal !== null ? `${profile.gpuVramTotal.toFixed(1)} GB` : 'UNAVAILABLE'})
+                  GPU MEMORY ({profile.gpuVramTotal !== null ? `${profile.gpuVramTotal.toFixed(1)} GB` : 'UNSUPPORTED'})
                 </h2>
               </div>
-              <span className="px-space-sm py-space-xs rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                CALCULATED
+              <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                {liveConnected && profile.gpuVramUsed !== null ? 'LIVE · NVML' : 'UNSUPPORTED'}
               </span>
             </div>
 
             <div className="w-full h-5 bg-surface-container-lowest rounded-full overflow-hidden flex">
-              <div className="h-full bg-primary-container" style={{ width: '42.5%' }} title="LLM Weights 6.8 GB" />
-              <div className="h-full bg-secondary-container" style={{ width: '18.1%' }} title="KV Cache 2.9 GB" />
-              <div className="h-full bg-tertiary-container" style={{ width: '5.6%' }} title="Display/Xorg 0.9 GB" />
-              <div className="h-full bg-surface-bright" style={{ width: '5.0%' }} title="CUDA Context 0.8 GB" />
+              <div
+                className="h-full bg-primary-container"
+                style={{
+                  width: `${
+                    profile.gpuVramUsed != null && profile.gpuVramTotal
+                      ? Math.min(100, Math.round((profile.gpuVramUsed / profile.gpuVramTotal) * 100))
+                      : 0
+                  }%`,
+                }}
+              />
             </div>
 
             <div className="flex flex-col gap-space-xs">
               {[
-                { dot: 'bg-primary-container', label: 'LLM Weights (Llama-3-8B)', val: '6.8 GB', valColor: 'text-on-surface' },
-                { dot: 'bg-secondary-container', label: 'KV Cache & Activations', val: '2.9 GB', valColor: 'text-on-surface' },
-                { dot: 'bg-tertiary-container', label: 'Display / Xorg / CUDA Ctx', val: '1.7 GB', valColor: 'text-on-surface' },
-                { dot: 'bg-surface-container-highest', label: 'Free Headroom', val: '4.6 GB', valColor: 'text-primary' },
+                {
+                  dot: 'bg-primary-container',
+                  label: 'GPU MEMORY USED',
+                  val: profile.gpuVramUsed != null ? `${profile.gpuVramUsed.toFixed(2)} GB` : 'UNSUPPORTED',
+                  valColor: 'text-on-surface',
+                },
+                {
+                  dot: 'bg-surface-container-highest',
+                  label: 'GPU MEMORY TOTAL',
+                  val: profile.gpuVramTotal != null ? `${profile.gpuVramTotal.toFixed(2)} GB` : 'UNSUPPORTED',
+                  valColor: 'text-primary',
+                },
+                {
+                  dot: 'bg-secondary-container',
+                  label: 'WDDM DEDICATED / SHARED',
+                  val:
+                    profile.wddmDedicatedMb != null
+                      ? `${profile.wddmDedicatedMb} MB / ${profile.wddmSharedMb ?? 0} MB`
+                      : 'UNSUPPORTED',
+                  valColor: 'text-on-surface-variant',
+                },
               ].map((row) => (
                 <div
                   key={row.label}

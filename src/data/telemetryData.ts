@@ -32,7 +32,49 @@ export const DATA_QUALITY_META: Record<
     label: 'LIVE',
     badgeClass: 'bg-primary-container/20 text-primary border border-primary/35',
     dotClass: 'bg-primary',
-    description: 'Measured directly from an active backend collector.',
+    description: 'Directly measured and current.',
+  },
+  DERIVED: {
+    label: 'DERIVED',
+    badgeClass: 'bg-tertiary-container/35 text-tertiary border border-tertiary/35',
+    dotClass: 'bg-tertiary',
+    description: 'Calculated from current measured inputs.',
+  },
+  STALE: {
+    label: 'STALE',
+    badgeClass: 'bg-[#ffb74d]/15 text-[#ffd180] border border-[#ffb74d]/40',
+    dotClass: 'bg-[#ffb74d]',
+    description: 'Previously measured but outside its freshness threshold.',
+  },
+  UNSUPPORTED: {
+    label: 'UNSUPPORTED',
+    badgeClass: 'bg-surface-container-highest text-on-surface-variant border border-outline-variant/45',
+    dotClass: 'bg-on-surface-variant',
+    description: 'Source hardware or API cannot provide this metric.',
+  },
+  NOT_CONFIGURED: {
+    label: 'NOT CONFIGURED',
+    badgeClass: 'bg-surface-container-highest text-on-surface-variant border border-outline-variant/45',
+    dotClass: 'bg-on-surface-variant',
+    description: 'Required integration is not configured.',
+  },
+  ERROR: {
+    label: 'ERROR',
+    badgeClass: 'bg-error-container/25 text-error border border-error/40',
+    dotClass: 'bg-error',
+    description: 'Collection attempted but failed.',
+  },
+  WARMUP: {
+    label: 'WARMUP',
+    badgeClass: 'bg-[#ffb74d]/15 text-[#ffd180] border border-[#ffb74d]/40',
+    dotClass: 'bg-[#ffb74d]',
+    description: 'Insufficient valid baseline samples.',
+  },
+  NOT_RUNNING: {
+    label: 'NOT RUNNING',
+    badgeClass: 'bg-surface-container-highest text-on-surface-variant border border-outline-variant/45',
+    dotClass: 'bg-on-surface-variant',
+    description: 'The monitored application or service is stopped.',
   },
   SIMULATED: {
     label: 'SIMULATED',
@@ -41,28 +83,16 @@ export const DATA_QUALITY_META: Record<
     description: 'Static or playback demonstration fixture; not a live hardware reading.',
   },
   CALCULATED: {
-    label: 'CALCULATED',
+    label: 'DERIVED',
     badgeClass: 'bg-tertiary-container/35 text-tertiary border border-tertiary/35',
     dotClass: 'bg-tertiary',
-    description: 'Derived from demonstration metrics or rolling baseline formulas.',
-  },
-  STALE: {
-    label: 'STALE',
-    badgeClass: 'bg-[#ffb74d]/15 text-[#ffd180] border border-[#ffb74d]/40',
-    dotClass: 'bg-[#ffb74d]',
-    description: 'Sample age exceeded freshness threshold.',
+    description: 'Calculated from current measured inputs.',
   },
   UNAVAILABLE: {
-    label: 'UNAVAILABLE',
+    label: 'UNSUPPORTED',
     badgeClass: 'bg-surface-container-highest text-on-surface-variant border border-outline-variant/45',
     dotClass: 'bg-on-surface-variant',
     description: 'Unverified or missing telemetry; never coerced to zero or healthy.',
-  },
-  ERROR: {
-    label: 'ERROR',
-    badgeClass: 'bg-error-container/25 text-error border border-error/40',
-    dotClass: 'bg-error',
-    description: 'Collection attempted but failed.',
   },
   UNKNOWN: {
     label: 'UNKNOWN',
@@ -76,12 +106,34 @@ export function formatMetricValue(
   value: number | null | undefined,
   unit = '',
   decimals = 1,
+  fallback = 'UNSUPPORTED',
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'UNAVAILABLE';
+    return fallback;
   }
   const formatted = decimals === 0 ? String(Math.round(value)) : value.toFixed(decimals);
   return unit ? `${formatted} ${unit}` : formatted;
+}
+
+export function formatContractDisplay(
+  quality: DataQualityState,
+  valueText?: string | null,
+  timestampIso?: string | null,
+  coveragePct?: number | null,
+): string {
+  if (quality === 'LIVE') return valueText ? `LIVE · ${valueText}` : 'LIVE';
+  if (quality === 'DERIVED' || quality === 'CALCULATED') return valueText ? `DERIVED · ${valueText}` : 'DERIVED';
+  if (quality === 'STALE') {
+    const t = timestampIso ? new Date(timestampIso).toLocaleTimeString('en-GB', { hour12: false }) : 'UNKNOWN';
+    return `STALE · Last update ${t}`;
+  }
+  if (quality === 'WARMUP') {
+    return coveragePct != null ? `WARMUP · ${coveragePct.toFixed(1)}% coverage` : 'WARMUP';
+  }
+  if (quality === 'NOT_CONFIGURED') return 'NOT CONFIGURED';
+  if (quality === 'NOT_RUNNING') return 'NOT RUNNING';
+  if (quality === 'ERROR') return 'ERROR';
+  return 'UNSUPPORTED';
 }
 
 const DEMO_SAMPLE_ISO = '2026-12-01T00:00:00.000Z';
@@ -104,12 +156,12 @@ export const MACHINE_PROFILES: Record<MachineId, MachineProfile> = {
     cpuUtil: null,
     cpuTemp: null,
     cpuPower: null,
-    cpuTdp: 140,
+    cpuTdp: null,
     cpuClock: null,
     gpuModel: 'NVIDIA Quadro P400',
     gpuLoad: null,
     gpuVramUsed: null,
-    gpuVramTotal: 2.0,
+    gpuVramTotal: null,
     gpuTemp: null,
     gpuPower: null,
     gpuComputeLoad: null,
@@ -117,34 +169,17 @@ export const MACHINE_PROFILES: Record<MachineId, MachineProfile> = {
     ramPct: null,
     ramFreeGb: null,
     ramUsedGb: null,
-    ramTotalGb: 32,
-    ramSpec: 'QUAD · ECC DDR4-2133',
+    ramTotalGb: null,
+    ramSpec: 'DDR4 ECC',
     storageUsedGb: null,
-    storageTotalGb: 640,
+    storageTotalGb: null,
     storagePct: null,
     storageReadMbps: null,
     storageWriteMbps: null,
     storageLatMs: null,
     storageHealthPct: null,
-    storageDrives: [
-      {
-        id: 'disk-os',
-        name: 'SanDisk 512GB OS Drive',
-        role: 'OS (C:)',
-        capacityGb: 512,
-        interfaceLabel: 'SATA / AHCI',
-        quality: 'UNAVAILABLE',
-      },
-      {
-        id: 'disk-backup',
-        name: 'Kingston 128GB Backup Drive',
-        role: 'BACKUP (D:)',
-        capacityGb: 128,
-        interfaceLabel: 'SATA / AHCI',
-        quality: 'UNAVAILABLE',
-      },
-    ],
-    activeModel: 'UNAVAILABLE',
+    storageDrives: [],
+    activeModel: null,
     concurrentReq: null,
     tokensPerSec: null,
     promptEvalTps: null,

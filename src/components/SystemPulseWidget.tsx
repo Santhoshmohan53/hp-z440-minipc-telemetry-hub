@@ -85,7 +85,7 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
     animationPlayState: isActive || (isDemoPlayback && isVerifiedHost) ? 'running' : 'paused',
   } as React.CSSProperties;
 
-  const scoreDisplay = healthScore === null || !isActive ? 'N/A' : String(healthScore);
+  const scoreDisplay = healthScore === null || !isActive ? 'DEGRADED' : String(healthScore);
   const stateDisplay = !isVerifiedHost ? 'UNAVAILABLE' : !liveConnected ? 'OFFLINE' : pulse.stateLabel;
 
   return (
@@ -205,36 +205,36 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
         className="pointer-events-none opacity-0 scale-95 group-hover/pulse:opacity-100 group-hover/pulse:scale-100 group-focus-within/pulse:opacity-100 group-focus-within/pulse:scale-100 transition-all duration-150 absolute top-full right-0 mt-1.5 z-50 w-64 rounded-lg bg-surface-container-lowest/98 backdrop-blur-xl border border-primary-container/35 shadow-[0_12px_28px_rgba(0,0,0,0.68)] p-2.5"
       >
         <div className="flex items-center justify-between gap-2 pb-1 mb-1.5 border-b border-outline-variant/25">
-          <span className="font-kpi-label text-[9.5px] uppercase text-primary">System Pulse</span>
+          <span className="font-kpi-label text-[9.5px] uppercase text-primary">OVERALL SYSTEM STATUS</span>
           <span
             className={`font-badge-caps text-[9.5px] uppercase ${
-              isActive ? pulse.textClass : 'text-on-surface-variant'
+              isActive ? pulse.textClass : 'text-error'
             }`}
           >
-            {stateDisplay}
+            {isActive ? stateDisplay : 'DEGRADED / STALE'}
           </span>
         </div>
         <div className="flex flex-col gap-1 font-mono-data text-[10px]">
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Health Score</span>
-            <span className={`tabular-nums font-bold ${isActive ? pulse.textClass : 'text-on-surface-variant'}`}>
-              {isActive ? `${scoreDisplay} / 100` : 'UNAVAILABLE'}
+            <span className="text-on-surface-variant">HARDWARE / COLLECTOR HEALTH</span>
+            <span className={`tabular-nums font-bold ${isActive ? pulse.textClass : 'text-error'}`}>
+              {isActive ? `${scoreDisplay} / 100` : 'DEGRADED'}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Active Alerts</span>
+            <span className="text-on-surface-variant">ACTIVE CRITICAL ALERTS</span>
             <span className={`tabular-nums ${activeCriticalCount > 0 ? 'text-error font-bold' : 'text-primary'}`}>
               {activeCriticalCount} CRITICAL
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-on-surface-variant">Stream Cadence</span>
+            <span className="text-on-surface-variant">LAST SUCCESSFUL UPDATE</span>
             <span className="text-on-surface tabular-nums">
-              {!isActive ? 'OFFLINE' : '1s SSE LIVE'}
+              {!isActive ? 'STALE / OFFLINE' : '1s SSE LIVE'}
             </span>
           </div>
           <div className="pt-1 mt-0.5 border-t border-outline-variant/15 text-[9px] text-on-surface-variant">
-            {liveConnected ? 'Live telemetry from MiniPC collector (:8085).' : 'Collector offline — waiting for connection.'}
+            {liveConnected ? 'Live telemetry from MiniPC collector (:8085).' : 'Collector offline or stale — system degraded.'}
           </div>
         </div>
       </div>

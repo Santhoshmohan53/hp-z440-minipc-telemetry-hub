@@ -50,131 +50,126 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
   const [imgError, setImgError] = useState(false);
 
   const isVerified = profile.verifiedInventory;
-  const mult = liveConnected ? 1 : TIME_WINDOW_MULTIPLIER[timeWindow];
-  const jitter = !liveConnected && isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.4 : 0;
-
-  const cpuTemp = isVerified && profile.cpuTemp !== null ? +(profile.cpuTemp * (liveConnected ? 1 : 0.95 + mult * 0.05) + jitter * 0.4).toFixed(1) : null;
-  const gpuTemp = isVerified && profile.gpuTemp !== null ? +(profile.gpuTemp * (liveConnected ? 1 : 0.95 + mult * 0.05) + jitter * 0.5).toFixed(1) : null;
-  const vrmTemp = null;
-  const diskTemp = null;
-  const eccTemp = null;
-  const pchTemp = null;
-  const psuWattage = null;
+  const cpuTemp = isVerified && liveConnected ? profile.cpuTemp : null;
+  const gpuTemp = isVerified && liveConnected ? profile.gpuTemp : null;
+  const vrmTemp = isVerified && liveConnected ? (profile.vrmTemp ?? null) : null;
+  const pchTemp = isVerified && liveConnected ? (profile.pchTemp ?? null) : null;
+  const psuWattage = isVerified && liveConnected ? (profile.psuPower ?? null) : null;
   const psuCap = isVerified && machine === 'z440' ? 700 : null;
   const psuPct = psuWattage !== null && psuCap !== null ? Math.min(98, Math.round((psuWattage / psuCap) * 100)) : null;
 
   const hotspots: HotspotInfo[] = [
     {
       key: 'cpu',
-      label: cpuTemp !== null ? `CPU ${Math.round(cpuTemp)}°C` : profile.cpuUtil !== null ? `CPU ${profile.cpuUtil}%` : 'CPU N/A',
+      label: cpuTemp !== null ? `CPU ${Math.round(cpuTemp)}°C` : profile.cpuUtil !== null ? `CPU ${profile.cpuUtil}%` : 'CPU UNSUPPORTED',
       pos: 'top-[28%] left-[36%]',
       heatPos: 'top-[28%] left-[36%]',
       heatColor: 'rgba(0, 229, 255, 0.38)',
       title: `CPU · ${profile.cpuModel}`,
-      badge: liveConnected && isVerified ? 'LIVE' : 'OFFLINE',
+      badge: liveConnected && isVerified ? (cpuTemp !== null ? 'LIVE' : 'UNSUPPORTED') : 'STALE',
       desc: isVerified
-        ? `${profile.cpuTopology} · ${profile.cpuUtil ?? '—'}% util${profile.cpuClock ? ` @ ${profile.cpuClock.toFixed(2)} GHz` : ''}`
+        ? `${profile.cpuTopology} · ${profile.cpuUtil ?? 'UNSUPPORTED'}% util${profile.cpuClock ? ` @ ${profile.cpuClock.toFixed(2)} GHz` : ''}`
         : 'CPU telemetry unavailable.',
-      temp: cpuTemp !== null ? `${cpuTemp}°C` : 'N/A',
-      power: profile.cpuPower !== null ? `${profile.cpuPower}W` : 'N/A',
-      headroom: cpuTemp !== null ? `+${(84 - cpuTemp).toFixed(0)}°C` : 'N/A',
+      temp: cpuTemp !== null ? `${cpuTemp}°C` : 'UNSUPPORTED',
+      power: profile.cpuPower != null ? `${profile.cpuPower}W` : 'UNSUPPORTED',
+      headroom: cpuTemp !== null ? `+${(84 - cpuTemp).toFixed(0)}°C` : 'UNSUPPORTED',
       targetTab: 'cpu-&-gpu',
       statusColor: liveConnected && isVerified ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
     {
       key: 'vrm',
-      label: 'VRM N/A',
+      label: vrmTemp !== null ? `VRM ${Math.round(vrmTemp)}°C` : 'VRM UNSUPPORTED',
       pos: 'top-[17%] left-[23%]',
       heatPos: 'top-[17%] left-[23%]',
       heatColor: 'rgba(228, 196, 255, 0.20)',
-      title: 'VRM · NO SENSOR',
-      badge: 'INACTIVE',
-      desc: 'VRM sensor telemetry not connected.',
-      temp: 'N/A',
-      power: 'N/A',
-      headroom: 'N/A',
+      title: vrmTemp !== null ? 'VRM · HWiNFO' : 'VRM · UNSUPPORTED',
+      badge: vrmTemp !== null ? 'LIVE' : 'UNSUPPORTED',
+      desc: vrmTemp !== null ? 'Measured from HWiNFO VRM sensor.' : 'VRM sensor not exposed by hardware.',
+      temp: vrmTemp !== null ? `${vrmTemp}°C` : 'UNSUPPORTED',
+      power: 'UNSUPPORTED',
+      headroom: vrmTemp !== null ? `+${(105 - vrmTemp).toFixed(0)}°C` : 'UNSUPPORTED',
       targetTab: 'hardware-&-thermal',
-      statusColor: 'bg-on-surface-variant',
+      statusColor: vrmTemp !== null ? 'bg-secondary' : 'bg-on-surface-variant',
     },
     {
       key: 'gpu',
-      label: gpuTemp !== null ? `GPU ${Math.round(gpuTemp)}°C` : 'GPU N/A',
+      label: gpuTemp !== null ? `GPU ${Math.round(gpuTemp)}°C` : 'GPU UNSUPPORTED',
       pos: 'top-[58%] left-[41%]',
       heatPos: 'top-[58%] left-[41%]',
       heatColor: 'rgba(255, 180, 171, 0.34)',
       title: `GPU · ${profile.gpuModel}`,
-      badge: liveConnected && gpuTemp !== null ? 'LIVE' : 'INACTIVE',
+      badge: liveConnected && gpuTemp !== null ? 'LIVE' : 'UNSUPPORTED',
       desc:
         gpuTemp !== null
-          ? `Load ${profile.gpuLoad ?? 0}% · VRAM ${profile.gpuVramUsed?.toFixed(2) ?? '—'}/${profile.gpuVramTotal?.toFixed(0) ?? '—'}GB`
+          ? `Load ${profile.gpuLoad ?? '—'}% · VRAM ${profile.gpuVramUsed?.toFixed(2) ?? '—'}/${profile.gpuVramTotal?.toFixed(0) ?? '—'}GB`
           : 'No discrete GPU sensor on this host.',
-      temp: gpuTemp !== null ? `${gpuTemp}°C` : 'N/A',
-      power: profile.gpuPower !== null ? `${profile.gpuPower}W` : 'N/A',
-      headroom: gpuTemp !== null ? `+${(88 - gpuTemp).toFixed(0)}°C` : 'N/A',
+      temp: gpuTemp !== null ? `${gpuTemp}°C` : 'UNSUPPORTED',
+      power: profile.gpuPower != null ? `${profile.gpuPower}W` : 'UNSUPPORTED',
+      headroom: gpuTemp !== null ? `+${(88 - gpuTemp).toFixed(0)}°C` : 'UNSUPPORTED',
       targetTab: 'cpu-&-gpu',
       statusColor: liveConnected && gpuTemp !== null ? 'bg-secondary' : 'bg-on-surface-variant',
     },
     {
       key: 'ecc',
-      label: profile.ramPct !== null ? `RAM ${profile.ramPct}%` : 'RAM N/A',
+      label: profile.ramPct !== null ? `RAM ${profile.ramPct}%` : 'RAM UNSUPPORTED',
       pos: 'top-[27%] left-[61%]',
       heatPos: 'top-[27%] left-[61%]',
       heatColor: 'rgba(173, 198, 255, 0.34)',
-      title: isVerified ? `MEMORY (${profile.ramUsedGb}/${profile.ramTotalGb}G)` : 'MEMORY · UNAVAILABLE',
-      badge: liveConnected && profile.ramPct !== null ? 'LIVE' : 'OFFLINE',
+      title: isVerified && profile.ramTotalGb != null ? `MEMORY (${profile.ramUsedGb ?? '—'}/${profile.ramTotalGb}G)` : 'MEMORY · UNSUPPORTED',
+      badge: liveConnected && profile.ramPct !== null ? 'LIVE' : 'UNSUPPORTED',
       desc: isVerified ? `${profile.ramSpec} · ${profile.ramFreeGb ?? '—'}GB free` : 'Memory telemetry unavailable.',
-      temp: 'N/A',
-      power: 'N/A',
-      headroom: 'N/A',
+      temp: 'UNSUPPORTED',
+      power: 'UNSUPPORTED',
+      headroom: 'UNSUPPORTED',
       targetTab: 'memory-b0-b5',
       statusColor: liveConnected && profile.ramPct !== null ? 'bg-secondary' : 'bg-on-surface-variant',
     },
     {
       key: 'nvme',
-      label: profile.storagePct !== null ? `DISK ${profile.storagePct}%` : 'DISK N/A',
+      label: profile.storagePct !== null ? `DISK ${profile.storagePct}%` : 'DISK UNSUPPORTED',
       pos: 'top-[47%] left-[66%]',
       heatPos: 'top-[47%] left-[66%]',
       heatColor: 'rgba(0, 229, 255, 0.28)',
-      title: isVerified ? `${profile.storageUsedGb}/${profile.storageTotalGb}GB USED` : 'STORAGE · UNAVAILABLE',
-      badge: liveConnected && profile.storagePct !== null ? 'LIVE' : 'OFFLINE',
-      desc: isVerified
-        ? `${profile.storageReadMbps ?? 0}R / ${profile.storageWriteMbps ?? 0}W MB/s`
+      title: isVerified && profile.storageTotalGb != null ? `${profile.storageUsedGb ?? '—'}/${profile.storageTotalGb}GB USED` : 'STORAGE · UNSUPPORTED',
+      badge: liveConnected && profile.storagePct !== null ? 'LIVE' : 'UNSUPPORTED',
+      desc: isVerified && profile.storageReadMbps != null
+        ? `${profile.storageReadMbps}R / ${profile.storageWriteMbps ?? 0}W MB/s`
         : 'Storage telemetry unavailable.',
-      temp: 'N/A',
-      power: 'N/A',
-      headroom: 'N/A',
+      temp: 'UNSUPPORTED',
+      power: 'UNSUPPORTED',
+      headroom: 'UNSUPPORTED',
       targetTab: 'storage-&-disk',
       statusColor: liveConnected && profile.storagePct !== null ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
     {
       key: 'chipset',
-      label: 'PCH N/A',
+      label: pchTemp !== null ? `PCH ${Math.round(pchTemp)}°C` : 'PCH UNSUPPORTED',
       pos: 'top-[69%] left-[59%]',
       heatPos: 'top-[69%] left-[59%]',
       heatColor: 'rgba(5, 102, 217, 0.20)',
-      title: 'CHIPSET · NO SENSOR',
-      badge: 'INACTIVE',
-      desc: 'Chipset sensor telemetry not connected.',
-      temp: 'N/A',
-      power: 'N/A',
-      headroom: 'N/A',
+      title: pchTemp !== null ? 'CHIPSET · HWiNFO' : 'CHIPSET · UNSUPPORTED',
+      badge: pchTemp !== null ? 'LIVE' : 'UNSUPPORTED',
+      desc: pchTemp !== null ? 'Measured from HWiNFO PCH sensor.' : 'Chipset sensor not exposed by hardware.',
+      temp: pchTemp !== null ? `${pchTemp}°C` : 'UNSUPPORTED',
+      power: 'UNSUPPORTED',
+      headroom: pchTemp !== null ? `+${(95 - pchTemp).toFixed(0)}°C` : 'UNSUPPORTED',
       targetTab: 'hardware-&-thermal',
       statusColor: 'bg-on-surface-variant',
     },
     {
       key: 'psu',
-      label: 'PSU N/A',
+      label: psuWattage !== null ? `PSU ${Math.round(psuWattage)}W` : 'PSU UNSUPPORTED',
       pos: 'top-[83%] left-[21%]',
       heatPos: 'top-[83%] left-[21%]',
       heatColor: 'rgba(0, 229, 255, 0.20)',
-      title: 'PSU · NO SENSOR',
-      badge: 'INACTIVE',
-      desc: 'PSU sensor telemetry not connected.',
-      temp: 'N/A',
-      power: 'N/A',
-      headroom: 'N/A',
+      title: psuWattage !== null ? 'PSU · HWiNFO' : 'PSU · UNSUPPORTED',
+      badge: psuWattage !== null ? 'LIVE' : 'UNSUPPORTED',
+      desc: psuWattage !== null ? 'Measured PSU power draw.' : 'PSU telemetry not exposed by hardware.',
+      temp: 'UNSUPPORTED',
+      power: psuWattage !== null ? `${psuWattage}W` : 'UNSUPPORTED',
+      headroom: 'UNSUPPORTED',
       targetTab: 'hardware-&-thermal',
-      statusColor: 'bg-on-surface-variant',
+      statusColor: psuWattage !== null ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
   ];
 
@@ -310,12 +305,6 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
                 strokeDasharray="5 4"
                 markerEnd="url(#twin-airflow-arrow)"
               />
-              <text x="488" y="76" fill="#9cf0ff" fontSize="9" fontFamily="JetBrains Mono, monospace">
-                IN 24.8°C
-              </text>
-              <text x="14" y="48" fill="#ffb4ab" fontSize="9" fontFamily="JetBrains Mono, monospace">
-                OUT 46.2°C
-              </text>
             </svg>
           )}
 
@@ -378,45 +367,45 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
           </div>
         </div>
 
-        {/* Category 02: Integrated Thermal, Power Rails & Cooling Micro-Strip (No Sensor Feed — Inactive) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 opacity-45 grayscale">
+        {/* Category 02: Integrated Thermal, Power Rails & Cooling Micro-Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between gap-1">
             <SegmentedStatusBar
               percent={psuPct ?? 0}
               segments={10}
               label="PSU"
-              rightText={psuWattage !== null ? `${Math.round(psuWattage)}W` : 'N/A'}
+              rightText={psuWattage !== null ? `${Math.round(psuWattage)}W` : 'UNSUPPORTED'}
               tone="auto"
             />
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {psuPct !== null ? `${psuPct}% · LIVE` : 'INACTIVE · NO SENSOR'}
+              {psuPct !== null ? `LIVE · ${psuPct}%` : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
             </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
             <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">RAILS / VCORE</span>
-            <span className="font-mono-data text-[11px] text-on-surface-variant tabular-nums">
-              N/A
+            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+              {liveConnected && profile.cpuVcore != null ? `${profile.cpuVcore.toFixed(3)} V` : 'UNSUPPORTED'}
             </span>
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              INACTIVE · NO SENSOR
+              {liveConnected && profile.cpuVcore != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
             </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
             <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">COOLING FANS</span>
-            <span className="font-mono-data text-[11px] text-on-surface-variant tabular-nums">
-              N/A
+            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+              {liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNSUPPORTED'}
             </span>
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              INACTIVE · NO SENSOR
+              {liveConnected && profile.cpuFanRpm != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
             </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
-            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">THERMAL Δ</span>
-            <span className="font-mono-data text-[11px] text-on-surface-variant tabular-nums">
-              N/A
+            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CPU PKG PWR</span>
+            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+              {liveConnected && profile.cpuPower != null ? `${profile.cpuPower.toFixed(1)} W` : 'UNSUPPORTED'}
             </span>
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              INACTIVE · NO SENSOR
+              {liveConnected && profile.cpuPower != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
             </span>
           </div>
         </div>

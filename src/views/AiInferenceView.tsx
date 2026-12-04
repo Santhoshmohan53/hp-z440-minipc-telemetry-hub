@@ -1,6 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatMetricValue, MACHINE_PROFILES } from '../data/telemetryData';
 import { MachineId, MachineProfile, TimeWindow } from '../types/telemetry';
+
+interface InferenceRequestRecord {
+  request_id: string;
+  ts_utc: string;
+  engine: string;
+  model: string;
+  prompt_tokens: number;
+  gen_tokens: number;
+  prompt_tok_s: number;
+  gen_tok_s: number;
+  duration_ms: number;
+}
 
 interface AiInferenceViewProps {
   machine: MachineId;
@@ -210,36 +222,65 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
   onToggleLiveStream,
 }) => {
   const [runtimeFilter, setRuntimeFilter] = useState<RuntimeFilter>('all');
-  const profile = profileProp ?? MACHINE_PROFILES[machine];
+  const [recentReqs, setRecentReqs] = useState<InferenceRequestRecord[]>([]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadReqs = async () => {
+      try {
+        const res = await fetch('/api/inference/requests', { headers: { Accept: 'application/json' } });
+        if (!cancelled && res.ok) {
+          const body = await res.json();
+          if (Array.isArray(body?.requests)) {
+            setRecentReqs(body.requests);
+          }
+        }
+      } catch {
+        // ignore offline
+      }
+    };
+    loadReqs();
+    const t = window.setInterval(loadReqs, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
+  }, []);
+
+  const profile = profileProp ?? MACHINE_PROFILES[machine];
   const isVerified = profile.verifiedInventory;
-  const hasLlama = Boolean(liveConnected && profile.activeModel && profile.activeModel !== 'UNAVAILABLE');
-  const displayTps = hasLlama ? formatMetricValue(profile.tokensPerSec, '', 1) : 'UNAVAIL';
-  const displayTtft = hasLlama && profile.ttftMs !== null ? String(profile.ttftMs) : 'UNAVAIL';
+  const hasLlama = Boolean(liveConnected && profile.activeModel && profile.activeModel !== 'UNAVAILABLE' && profile.activeModel !== 'UNSUPPORTED');
+  const runtimeState = profile.inferenceState || (liveConnected ? 'STOPPED' : 'UNSUPPORTED');
+  const isInferring = runtimeState === 'INFERRING';
+  const displayTps = isInferring && profile.tokensPerSec !== null ? profile.tokensPerSec.toFixed(1) : runtimeState;
+  const displayPrompt = isInferring && profile.promptEvalTps !== null ? `${profile.promptEvalTps.toFixed(1)} tok/s` : 'UNSUPPORTED';
+  const displayTtft = hasLlama && profile.ttftMs !== null ? String(profile.ttftMs) : 'UNSUPPORTED';
+  const durations = recentReqs.map((r) => r.duration_ms).filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  const pct = (p: number) => durations.length > 0 ? `${Math.round(durations[Math.min(durations.length - 1, Math.max(0, Math.ceil(p * durations.length) - 1))])} ms` : 'UNSUPPORTED';
 
   const liveRuntimeCards: RuntimeCardData[] = [
     {
       id: 'llamacpp-8089',
       runtimeKey: 'llamacpp',
-      model: hasLlama ? profile.activeModel : 'UNAVAILABLE',
-      runtimeMeta: `RUNTIME: llama.cpp :8089 // STATE: ${profile.inferenceState ?? 'UNAVAILABLE'}`,
-      dotColor: hasLlama ? 'bg-primary-container' : 'bg-on-surface-variant',
+      model: hasLlama && profile.activeModel ? profile.activeModel : 'NO LOADED MODEL',
+      runtimeMeta: `RUNTIME: llama.cpp :8089 // STATE: ${runtimeState}`,
+      dotColor: isInferring ? 'bg-primary-container' : (hasLlama ? 'bg-secondary-container' : 'bg-on-surface-variant'),
       titleColor: hasLlama ? 'text-primary' : 'text-on-surface-variant',
-      badgeText: hasLlama ? (profile.inferenceState ?? 'LIVE') : 'OFFLINE',
-      badgeClass: hasLlama ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-high text-on-surface-variant',
-      metric1Label: 'ACTIVE GEN SPEED',
-      metric1Value: hasLlama ? formatMetricValue(profile.tokensPerSec, '', 1) : 'UNAVAIL',
-      metric1Unit: 'tok/s',
+      badgeText: runtimeState,
+      badgeClass: isInferring ? 'bg-primary-container text-on-primary-container' : 'bg-surface-container-high text-on-surface-variant',
+      metric1Label: 'GENERATION TOK/S',
+      metric1Value: isInferring && profile.tokensPerSec !== null ? profile.tokensPerSec.toFixed(1) : runtimeState,
+      metric1Unit: isInferring ? 'tok/s' : '',
       metric1Color: 'text-primary',
-      metric2Label: 'LIFETIME AVG',
-      metric2Value: hasLlama ? formatMetricValue(profile.lifetimeGenTps, '', 1) : 'UNAVAIL',
-      metric2Unit: 'tok/s',
-      metric3Label: 'ACTIVE SLOTS',
-      metric3Value: hasLlama && profile.concurrentReq !== null ? `${profile.concurrentReq}/${profile.slotsTotal ?? '?'}` : 'UNAVAIL',
+      metric2Label: 'CONTEXT WINDOW',
+      metric2Value: profile.contextSize != null ? String(profile.contextSize) : 'UNSUPPORTED',
+      metric2Unit: 'tok',
+      metric3Label: 'ACTIVE REQUESTS',
+      metric3Value: hasLlama && profile.concurrentReq !== null ? `${profile.concurrentReq}/${profile.slotsTotal ?? '?'}` : 'UNSUPPORTED',
       metric3Unit: 'slots',
       metric3Color: 'text-on-surface',
-      footerLeft: `Prompt Eval: ${hasLlama ? formatMetricValue(profile.promptEvalTps, 't/s', 1) : 'UNAVAIL'}`,
-      footerRight: `Lifetime Prompt: ${hasLlama ? formatMetricValue(profile.lifetimePromptTps, 't/s', 1) : 'UNAVAIL'}`,
+      footerLeft: `MODEL FILE: ${profile.modelPath || 'UNSUPPORTED'}`,
+      footerRight: `KV CACHE: ${profile.kvCacheTokens != null ? `${profile.kvCacheTokens} tok` : 'UNSUPPORTED'}`,
       footerRightColor: 'text-on-surface-variant',
     },
     {
@@ -335,9 +376,9 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               <span className="font-kpi-value-hero text-kpi-value-hero text-primary tabular-nums">
                 {displayTps}
               </span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">tok/s</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">{isInferring ? 'tok/s' : ''}</span>
             </div>
-            <span className="font-mono-data text-mono-data text-primary">+6.4% vs {timeWindow}</span>
+            <span className="font-mono-data text-mono-data text-primary">{runtimeState}</span>
           </div>
           <div className="w-full h-10">
             <svg className="w-full h-full text-primary-container" preserveAspectRatio="none" viewBox="0 0 200 40">
@@ -374,7 +415,7 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
               </span>
               <span className="font-mono-data text-mono-data text-on-surface-variant">ms</span>
             </div>
-            <span className="font-mono-data text-mono-data text-secondary">EVAL: 1,420 tok/s</span>
+            <span className="font-mono-data text-mono-data text-secondary">PROMPT EVALUATION: {displayPrompt}</span>
           </div>
           <div className="flex items-center gap-space-xs pt-space-xs">
             <div className="flex-1 h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
@@ -433,13 +474,15 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
           <div className="flex items-baseline justify-between gap-space-sm">
             <div className="flex items-baseline gap-space-xs">
               <span className="font-kpi-value-hero text-kpi-value-hero text-tertiary tabular-nums">
-                {profile.gpuVramUsed !== null ? profile.gpuVramUsed.toFixed(1) : 'UNAVAIL'}
+                {profile.gpuVramUsed !== null ? profile.gpuVramUsed.toFixed(2) : 'UNSUPPORTED'}
               </span>
               <span className="font-mono-data text-mono-data text-on-surface-variant">
-                {profile.gpuVramTotal !== null ? `/ ${profile.gpuVramTotal.toFixed(1)} GB` : 'UNVERIFIED'}
+                {profile.gpuVramTotal !== null ? `/ ${profile.gpuVramTotal.toFixed(2)} GB` : ''}
               </span>
             </div>
-            <span className="font-mono-data text-mono-data text-tertiary">KV: 4.8 GB</span>
+            <span className="font-mono-data text-mono-data text-tertiary">
+              KV CACHE: {profile.kvCacheTokens != null ? `${profile.kvCacheTokens} tok` : 'UNSUPPORTED'}
+            </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden flex">
             <div className="h-full bg-primary-container" style={{ width: '57%' }} />
@@ -567,124 +610,79 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
           </div>
 
           <div className="flex flex-col gap-space-sm bg-surface-container-low rounded-lg p-space-md">
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between font-mono-data text-mono-data">
-                <span className="text-on-surface-variant">p50 MEDIAN</span>
-                <span className="text-primary tabular-nums">138 ms</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
-                <div className="h-full bg-primary-container rounded-full" style={{ width: '34%' }} />
-              </div>
+            <div className="flex justify-between font-mono-data text-mono-data">
+              <span className="text-on-surface-variant">p50 MEDIAN ({durations.length} reqs)</span>
+              <span className="text-primary tabular-nums">{pct(0.5)}</span>
             </div>
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between font-mono-data text-mono-data">
-                <span className="text-on-surface-variant">p95 TAIL</span>
-                <span className="text-secondary tabular-nums">284 ms</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
-                <div className="h-full bg-secondary-container rounded-full" style={{ width: '62%' }} />
-              </div>
+            <div className="flex justify-between font-mono-data text-mono-data">
+              <span className="text-on-surface-variant">p95 TAIL</span>
+              <span className="text-secondary tabular-nums">{pct(0.95)}</span>
             </div>
-            <div className="flex flex-col gap-1">
-              <div className="flex justify-between font-mono-data text-mono-data">
-                <span className="text-on-surface-variant">p99 SPIKE</span>
-                <span className="text-error tabular-nums">412 ms</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
-                <div className="h-full bg-error rounded-full" style={{ width: '84%' }} />
-              </div>
+            <div className="flex justify-between font-mono-data text-mono-data">
+              <span className="text-on-surface-variant">p99 SPIKE</span>
+              <span className="text-error tabular-nums">{pct(0.99)}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-space-md bg-surface-container-low rounded-lg p-space-md">
-            <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                <circle
-                  className="stroke-surface-container-lowest"
-                  cx="18"
-                  cy="18"
-                  fill="none"
-                  r="15.9"
-                  strokeWidth="3.5"
-                />
-                <circle
-                  className="stroke-primary-container"
-                  cx="18"
-                  cy="18"
-                  fill="none"
-                  r="15.9"
-                  strokeDasharray="74, 100"
-                  strokeLinecap="round"
-                  strokeWidth="3.5"
-                />
-              </svg>
-              <span className="absolute font-mono-data text-mono-data text-primary tabular-nums">74%</span>
-            </div>
-            <div className="flex flex-col gap-1 min-w-0">
-              <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                KV-CACHE ALLOCATION
-              </span>
-              <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">4.8 / 6.5 GB</span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant truncate">
-                PREFIX CACHE HIT: 68.2%
-              </span>
-            </div>
+          <div className="flex flex-col gap-1 bg-surface-container-low rounded-lg p-space-md">
+            <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
+              MODEL SERVER HEALTH &amp; KV CACHE
+            </span>
+            <span className="font-mono-data text-mono-data text-on-surface">
+              MODEL SERVER HEALTH: {runtimeState}
+            </span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">
+              KV CACHE: {profile.kvCacheTokens != null ? `${profile.kvCacheTokens} tokens` : 'UNSUPPORTED'} · CTX: {profile.contextSize ?? 'UNSUPPORTED'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Row 3: Model Comparison Benchmark Table */}
+      {/* Row 3: Measured Inference Request Log */}
       <div className="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-md flex flex-col gap-space-md">
         <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-secondary-container to-tertiary-container" />
         <div className="flex flex-wrap items-center justify-between gap-space-sm">
           <div className="flex items-center gap-space-sm">
             <span className="material-symbols-outlined text-primary text-[20px]">analytics</span>
             <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-              MODEL COMPARISON BENCHMARK MATRIX
+              MEASURED INFERENCE REQUEST LOG
             </h2>
           </div>
           <span className="font-mono-data text-mono-data text-on-surface-variant">
-            SORTED BY: TOKENS/SEC (DESC) // BATCH=1, CTX=4096
+            {recentReqs.length} RECORDED REQUESTS
           </span>
         </div>
         <div className="overflow-x-auto rounded-lg bg-surface-container-low">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-surface-container-high text-on-surface-variant font-kpi-label text-kpi-label uppercase">
-                <th className="py-space-sm px-space-md">MODEL IDENTIFIER</th>
-                <th className="py-space-sm px-space-md">RUNTIME</th>
-                <th className="py-space-sm px-space-md">QUANT</th>
-                <th className="py-space-sm px-space-md text-right">GEN (TOK/S)</th>
-                <th className="py-space-sm px-space-md text-right">EVAL (TOK/S)</th>
-                <th className="py-space-sm px-space-md text-right">TTFT (MS)</th>
-                <th className="py-space-sm px-space-md text-right">P95 (MS)</th>
-                <th className="py-space-sm px-space-md text-right">VRAM (GB)</th>
-                <th className="py-space-sm px-space-md text-center">FRESHNESS</th>
+                <th className="py-space-sm px-space-md">ACTIVE MODEL</th>
+                <th className="py-space-sm px-space-md">ENGINE</th>
+                <th className="py-space-sm px-space-md text-right">PROMPT EVALUATION TOK/S</th>
+                <th className="py-space-sm px-space-md text-right">GENERATION TOK/S</th>
+                <th className="py-space-sm px-space-md text-right">END-TO-END LATENCY</th>
+                <th className="py-space-sm px-space-md text-right">TIMESTAMP</th>
               </tr>
             </thead>
             <tbody className="font-mono-data text-mono-data text-on-surface">
-              {BENCHMARK_ROWS.map((row) => (
-                <tr
-                  key={row.model}
-                  className={`${row.striped ? 'bg-surface-container/40 ' : ''}hover:bg-surface-container-high transition-colors`}
-                >
-                  <td className={`py-space-sm px-space-md ${row.modelColor}`}>{row.model}</td>
-                  <td className="py-space-sm px-space-md text-on-surface-variant">{row.runtime}</td>
-                  <td className="py-space-sm px-space-md">{row.quant}</td>
-                  <td className={`py-space-sm px-space-md text-right ${row.genColor} tabular-nums`}>{row.gen}</td>
-                  <td className="py-space-sm px-space-md text-right tabular-nums">{row.evalTps}</td>
-                  <td className="py-space-sm px-space-md text-right tabular-nums">{row.ttft}</td>
-                  <td className="py-space-sm px-space-md text-right tabular-nums">{row.p95}</td>
-                  <td className="py-space-sm px-space-md text-right tabular-nums">{row.vram}</td>
-                  <td className="py-space-sm px-space-md text-center">
-                    <span
-                      className={`px-space-xs py-0.5 rounded font-badge-caps text-badge-caps uppercase ${row.freshnessClass}`}
-                    >
-                      {row.freshness}
-                    </span>
+              {recentReqs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-space-md px-space-md text-on-surface-variant">
+                    No completed inference requests recorded yet. Start an inference request on :8089 to record measured throughput.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                recentReqs.slice(0, 15).map((row) => (
+                  <tr key={row.request_id} className="hover:bg-surface-container-high transition-colors">
+                    <td className="py-space-sm px-space-md text-primary">{row.model}</td>
+                    <td className="py-space-sm px-space-md text-on-surface-variant">{row.engine}</td>
+                    <td className="py-space-sm px-space-md text-right text-secondary tabular-nums">{row.prompt_tok_s?.toFixed(1) ?? '—'}</td>
+                    <td className="py-space-sm px-space-md text-right text-primary tabular-nums">{row.gen_tok_s?.toFixed(1) ?? '—'}</td>
+                    <td className="py-space-sm px-space-md text-right tabular-nums">{row.duration_ms != null ? `${row.duration_ms} ms` : '—'}</td>
+                    <td className="py-space-sm px-space-md text-right text-on-surface-variant">{row.ts_utc}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

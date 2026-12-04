@@ -11,13 +11,6 @@ interface HardwareThermalViewProps {
 }
 
 type NodeKey = 'cpu' | 'vrm' | 'gpu' | 'ecc' | 'chipset' | 'psu';
-type CurveMode = 'silent' | 'balanced' | 'perf';
-
-const CURVES: Record<CurveMode, { path: string; label: string; rpmBoost: number }> = {
-  silent: { path: 'M 10 105 L 140 98 L 240 80 L 320 55 L 390 32', label: 'PROFILE: SILENT (20%–65%)', rpmBoost: -220 },
-  balanced: { path: 'M 10 95 L 120 85 L 220 58 L 310 28 L 390 15', label: 'PROFILE: BALANCED (35%–85%)', rpmBoost: 0 },
-  perf: { path: 'M 10 75 L 100 58 L 200 32 L 300 16 L 390 8', label: 'PROFILE: PERFORMANCE (50%–100%)', rpmBoost: 380 },
-};
 
 export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
   machine,
@@ -26,7 +19,6 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
 }) => {
   const [selectedNode, setSelectedNode] = useState<NodeKey>('cpu');
   const [overlayOn, setOverlayOn] = useState(true);
-  const [curveMode, setCurveMode] = useState<CurveMode>('balanced');
   const [imgError, setImgError] = useState(false);
 
   const profile = profileProp ?? MACHINE_PROFILES[machine];
@@ -36,51 +28,51 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
   > = {
     cpu: {
       title: `CPU PACKAGE (${profile.cpuModel.toUpperCase()})`,
-      badge: liveConnected && profile.cpuTemp !== null ? 'LIVE' : 'UNAVAILABLE',
-      desc: `${profile.cpuTopology} · ${profile.cpuTdp ?? '—'}W TDP · HWiNFO: ${profile.sensorSources?.hwinfo_available ? 'ACTIVE' : 'UNAVAILABLE'}`,
-      temp: formatMetricValue(profile.cpuTemp, '°C', 1),
-      power: formatMetricValue(profile.cpuPower, 'W', 1),
-      headroom: profile.cpuTemp !== null ? `+${(84 - profile.cpuTemp).toFixed(1)} °C` : 'UNAVAILABLE',
+      badge: liveConnected && profile.cpuTemp !== null ? 'LIVE' : 'UNSUPPORTED',
+      desc: `${profile.cpuTopology} · HWiNFO: ${profile.sensorSources?.hwinfo_available ? 'ACTIVE' : (profile.hwinfoError || 'NOT RUNNING')}`,
+      temp: profile.cpuTemp !== null ? formatMetricValue(profile.cpuTemp, '°C', 1) : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      power: profile.cpuPower !== null ? formatMetricValue(profile.cpuPower, 'W', 1) : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      headroom: profile.cpuTemp !== null ? `+${(84 - profile.cpuTemp).toFixed(1)} °C` : 'UNSUPPORTED',
     },
     vrm: {
-      title: 'VRM MOSFET BANK',
-      badge: 'UNSUPPORTED',
-      desc: 'Motherboard VRM thermal probe not exposed by Windows / standard collector.',
-      temp: 'UNAVAILABLE',
-      power: 'UNAVAILABLE',
-      headroom: 'UNAVAILABLE',
+      title: 'VRM TEMPERATURE',
+      badge: liveConnected && profile.vrmTemp != null ? 'LIVE' : 'UNSUPPORTED',
+      desc: profile.vrmTemp != null ? 'Measured from HWiNFO VRM sensor.' : 'Motherboard VRM thermal probe not exposed.',
+      temp: profile.vrmTemp != null ? `${profile.vrmTemp.toFixed(1)} °C` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      power: 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      headroom: profile.vrmTemp != null ? `+${(105 - profile.vrmTemp).toFixed(1)} °C` : 'UNSUPPORTED',
     },
     gpu: {
       title: `${profile.gpuModel.toUpperCase()}`,
-      badge: liveConnected && profile.gpuTemp !== null ? 'LIVE' : 'UNAVAILABLE',
-      desc: `NVML Sensor · VRAM ${profile.gpuVramUsed ?? '—'}/${profile.gpuVramTotal ?? '—'} GB`,
-      temp: formatMetricValue(profile.gpuTemp, '°C', 1),
-      power: formatMetricValue(profile.gpuPower, 'W', 1),
-      headroom: profile.gpuTemp !== null ? `+${(88 - profile.gpuTemp).toFixed(1)} °C` : 'UNAVAILABLE',
+      badge: liveConnected && profile.gpuTemp !== null ? 'LIVE' : 'UNSUPPORTED',
+      desc: `NVML · VRAM ${profile.gpuVramUsed ?? '—'}/${profile.gpuVramTotal ?? '—'} GB`,
+      temp: profile.gpuTemp !== null ? formatMetricValue(profile.gpuTemp, '°C', 1) : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      power: profile.gpuPower != null ? formatMetricValue(profile.gpuPower, 'W', 1) : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      headroom: profile.gpuTemp !== null ? `+${(88 - profile.gpuTemp).toFixed(1)} °C` : 'UNSUPPORTED',
     },
     ecc: {
       title: `SYSTEM RAM (${profile.ramSpec})`,
       badge: 'UNSUPPORTED',
-      desc: `${profile.ramTotalGb ?? '—'} GB installed. DIMM temperature sensors not supported.`,
-      temp: 'UNAVAILABLE',
-      power: 'UNAVAILABLE',
-      headroom: 'UNAVAILABLE',
+      desc: `${profile.ramTotalGb ?? '—'} GB installed. DIMM temperature sensors not exposed.`,
+      temp: 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      power: 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      headroom: 'UNSUPPORTED',
     },
     chipset: {
-      title: 'INTEL C612 PCH CHIPSET',
-      badge: 'UNSUPPORTED',
-      desc: 'Chipset thermal sensor not exposed by Windows / standard collector.',
-      temp: 'UNAVAILABLE',
-      power: 'UNAVAILABLE',
-      headroom: 'UNAVAILABLE',
+      title: 'PCH TEMPERATURE',
+      badge: liveConnected && profile.pchTemp != null ? 'LIVE' : 'UNSUPPORTED',
+      desc: profile.pchTemp != null ? 'Measured from HWiNFO PCH sensor.' : 'Chipset thermal sensor not exposed.',
+      temp: profile.pchTemp != null ? `${profile.pchTemp.toFixed(1)} °C` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      power: 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      headroom: profile.pchTemp != null ? `+${(95 - profile.pchTemp).toFixed(1)} °C` : 'UNSUPPORTED',
     },
     psu: {
-      title: 'HP 700W 80+ GOLD PSU',
-      badge: 'UNSUPPORTED',
-      desc: 'PSU PMBus wattage/temp telemetry not connected.',
-      temp: 'UNAVAILABLE',
-      power: 'UNAVAILABLE',
-      headroom: 'UNAVAILABLE',
+      title: 'PSU TELEMETRY',
+      badge: liveConnected && profile.psuPower != null ? 'LIVE' : 'UNSUPPORTED',
+      desc: profile.psuPower != null ? 'Measured from HWiNFO PSU sensor.' : 'PSU PMBus telemetry not exposed.',
+      temp: 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      power: profile.psuPower != null ? `${profile.psuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+      headroom: 'UNSUPPORTED',
     },
   };
 
@@ -95,9 +87,6 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
   };
 
   const info = liveNodeData[selectedNode];
-  const curve = CURVES[curveMode];
-  const jitter = 0;
-  const psuWattage = 0;
 
   return (
     <div className="flex flex-col w-full gap-space-lg pb-space-xl">
@@ -254,7 +243,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">PSU &amp; Power Rails</h2>
             </div>
             <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
-              UNAVAILABLE
+              {liveConnected && profile.psuPower != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
             </span>
           </div>
 
@@ -264,27 +253,53 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 <circle className="text-surface-container-highest" cx="50" cy="50" fill="none" r="40" stroke="currentColor" strokeWidth="10" />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-kpi-value text-kpi-value text-on-surface-variant">UNAVAIL</span>
-                <span className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">LOAD</span>
+                <span className="font-kpi-value text-kpi-value text-on-surface-variant">
+                  {liveConnected && profile.psuPower != null ? `${Math.round(profile.psuPower)}W` : 'UNSUPP'}
+                </span>
+                <span className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">PSU</span>
               </div>
             </div>
             <div className="flex-1 min-w-0">
-              <div className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">HP 700W 80+ GOLD PSU</div>
+              <div className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">PSU TELEMETRY</div>
               <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant mt-space-xs">
-                UNAVAILABLE
+                {liveConnected && profile.psuPower != null ? `${profile.psuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
               </div>
               <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                No PMBus / wattage probe
+                Last sensor update: {profile.hwinfoLastOkIso || profile.sampledAtIso || 'NONE'}
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-space-sm">
             {[
-              { label: '+12V RAIL', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No voltage probe' },
-              { label: '+5.0V RAIL', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No voltage probe' },
-              { label: '+3.3V RAIL', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No voltage probe' },
-              { label: 'CPU VCORE', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No SVID probe' },
+              {
+                label: 'CPU PACKAGE POWER',
+                badge: liveConnected && profile.cpuPower != null ? 'LIVE' : 'UNSUPPORTED',
+                badgeClass: liveConnected && profile.cpuPower != null ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                val: liveConnected && profile.cpuPower != null ? `${profile.cpuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+                sub: 'Source: HWiNFO',
+              },
+              {
+                label: 'CPU VCORE',
+                badge: liveConnected && profile.cpuVcore != null ? 'LIVE' : 'UNSUPPORTED',
+                badgeClass: liveConnected && profile.cpuVcore != null ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                val: liveConnected && profile.cpuVcore != null ? `${profile.cpuVcore.toFixed(3)} V` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+                sub: 'Source: HWiNFO',
+              },
+              {
+                label: '+12V RAIL',
+                badge: 'UNSUPPORTED',
+                badgeClass: 'bg-surface-container-high text-on-surface-variant',
+                val: 'UNSUPPORTED · SENSOR NOT EXPOSED',
+                sub: 'No voltage probe',
+              },
+              {
+                label: 'GPU POWER',
+                badge: liveConnected && profile.gpuPower != null ? 'LIVE' : 'UNSUPPORTED',
+                badgeClass: liveConnected && profile.gpuPower != null ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                val: liveConnected && profile.gpuPower != null ? `${profile.gpuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
+                sub: 'Source: NVML',
+              },
             ].map((rail) => (
               <div key={rail.label} className="bg-surface-container-low rounded-xl p-space-md">
                 <div className="flex items-center justify-between mb-space-xs">
@@ -311,77 +326,50 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
             <div className="flex items-center gap-space-sm">
               <span className="material-symbols-outlined text-primary text-[20px]">air</span>
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                Chassis Airflow &amp; Fan Curves (Simulated Preview)
+                Fan Tachometers &amp; Sensor Discovery
               </h2>
             </div>
-            <div className="flex items-center gap-space-xs">
-              <span className="px-space-xs py-space-xs rounded bg-tertiary-container/30 text-tertiary font-badge-caps text-badge-caps uppercase">
-                SIMULATED · NO LIVE TACHOMETER
-              </span>
-              <div className="flex items-center gap-space-xs bg-surface-container-low rounded-lg p-space-xs">
-              {(['silent', 'balanced', 'perf'] as CurveMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setCurveMode(mode)}
-                  className={`px-space-sm py-space-xs rounded font-badge-caps text-badge-caps uppercase cursor-pointer transition-colors ${
-                    curveMode === mode
-                      ? 'bg-primary-container text-on-primary-container'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-              </div>
-            </div>
+            <span className="px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              SOURCE: {profile.sensorSources?.hwinfo_available ? 'HWiNFO SHARED MEMORY' : 'HWiNFO NOT RUNNING'}
+            </span>
           </div>
 
-          <div className="bg-surface-container-lowest rounded-xl p-space-md">
-            <div className="flex items-center justify-between mb-space-xs">
-              <span className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">
-                PWM DUTY (%) VS. PACKAGE TEMP (°C)
-              </span>
-              <span className="font-mono-data text-mono-data text-primary">{curve.label}</span>
-            </div>
-            <svg className="w-full h-36" preserveAspectRatio="none" viewBox="0 0 400 120">
-              <line className="text-surface-container-high" stroke="currentColor" strokeDasharray="4 4" x1="0" x2="400" y1="30" y2="30" />
-              <line className="text-surface-container-high" stroke="currentColor" strokeDasharray="4 4" x1="0" x2="400" y1="60" y2="60" />
-              <line className="text-surface-container-high" stroke="currentColor" strokeDasharray="4 4" x1="0" x2="400" y1="90" y2="90" />
-              <path
-                className="text-primary-container transition-all duration-300"
-                d={curve.path}
-                fill="none"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeWidth="3"
-              />
-              <circle className="text-primary" cx="220" cy={curveMode === 'silent' ? 76 : curveMode === 'perf' ? 30 : 58} fill="currentColor" r="5" />
-            </svg>
-            <div className="flex justify-between font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-              <span>30°C</span>
-              <span>45°C</span>
-              <span>60°C (NOW)</span>
-              <span>75°C</span>
-              <span>90°C</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-space-sm">
+          <div className="grid grid-cols-2 gap-space-sm">
             {[
-              { label: 'FRONT INTAKE', rpm: 1180 + curve.rpmBoost },
-              { label: 'CPU COOLER', rpm: 1640 + curve.rpmBoost },
-              { label: 'REAR EXHAUST', rpm: 1320 + curve.rpmBoost },
-              { label: 'GPU BLOWER', rpm: 2140 + curve.rpmBoost },
+              { label: 'CPU FAN RPM', val: liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNSUPPORTED · SENSOR NOT EXPOSED' },
+              { label: 'SYSTEM FAN RPM', val: liveConnected && profile.sysFanRpm != null ? `${profile.sysFanRpm} RPM` : 'UNSUPPORTED · SENSOR NOT EXPOSED' },
             ].map((fan) => (
-              <div key={fan.label} className="bg-surface-container-low rounded-xl p-space-sm">
+              <div key={fan.label} className="bg-surface-container-low rounded-xl p-space-md">
                 <div className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">{fan.label}</div>
-                <div className="font-kpi-value text-kpi-value text-on-surface mt-space-xs">
-                  {(fan.rpm + jitter * 10).toLocaleString()}
-                </div>
-                <div className="font-mono-data text-mono-data text-tertiary">RPM · SIMULATED PREVIEW</div>
+                <div className="font-kpi-value text-kpi-value text-on-surface mt-space-xs">{fan.val}</div>
+                <div className="font-mono-data text-mono-data text-on-surface-variant">Source: HWiNFO</div>
               </div>
             ))}
+          </div>
+
+          <div className="bg-surface-container-lowest rounded-xl p-space-md max-h-48 overflow-y-auto">
+            <div className="flex items-center justify-between mb-space-xs">
+              <span className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">
+                SENSOR DISCOVERY ({profile.discoveredSensors?.length ?? 0} EXPOSED)
+              </span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {profile.hwinfoError || (profile.hwinfoLastOkIso ? `Updated ${profile.hwinfoLastOkIso}` : 'No active HWiNFO')}
+              </span>
+            </div>
+            {profile.discoveredSensors && profile.discoveredSensors.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                {profile.discoveredSensors.slice(0, 16).map((s, idx) => (
+                  <div key={`${s.label}-${idx}`} className="flex items-center justify-between font-mono-data text-[11px] py-0.5 border-b border-outline-variant/10">
+                    <span className="text-on-surface truncate">{s.sensor} · {s.label}</span>
+                    <span className="text-primary shrink-0">{s.value} {s.unit} ({s.source})</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="font-mono-data text-mono-data text-on-surface-variant py-space-sm">
+                UNSUPPORTED · SENSOR NOT EXPOSED ({profile.hwinfoError || 'Start HWiNFO64 in Sensors mode with Shared Memory enabled'})
+              </div>
+            )}
           </div>
         </section>
 
@@ -403,27 +391,41 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
             {[
               {
-                name: 'CPU PACKAGE',
+                name: 'CPU PACKAGE TEMP',
                 badge: liveNodeData.cpu.badge,
                 badgeClass: liveNodeData.cpu.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
                 temp: liveNodeData.cpu.temp,
-                rightTop: 'MAX 84°C',
+                rightTop: 'HWiNFO',
                 rightBot: liveNodeData.cpu.headroom,
                 rightColor: liveNodeData.cpu.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
               },
               {
-                name: 'GPU QUADRO P400 (2GB)',
+                name: 'GPU TEMPERATURE',
                 badge: liveNodeData.gpu.badge,
                 badgeClass: liveNodeData.gpu.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
                 temp: liveNodeData.gpu.temp,
-                rightTop: 'MAX 88°C',
+                rightTop: 'NVML',
                 rightBot: liveNodeData.gpu.headroom,
                 rightColor: liveNodeData.gpu.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
               },
-              { name: 'VRM MOSFETS', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'MAX 105°C', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
-              { name: 'INTEL C612 PCH', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'MAX 95°C', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
-              { name: 'CHASSIS AMBIENT', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'INTAKE', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
-              { name: 'ECC / DIMM TEMP', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'DIMM SPD', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
+              {
+                name: 'VRM TEMPERATURE',
+                badge: liveNodeData.vrm.badge,
+                badgeClass: liveNodeData.vrm.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                temp: liveNodeData.vrm.temp,
+                rightTop: 'HWiNFO',
+                rightBot: liveNodeData.vrm.headroom,
+                rightColor: liveNodeData.vrm.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
+              },
+              {
+                name: 'PCH TEMPERATURE',
+                badge: liveNodeData.chipset.badge,
+                badgeClass: liveNodeData.chipset.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                temp: liveNodeData.chipset.temp,
+                rightTop: 'HWiNFO',
+                rightBot: liveNodeData.chipset.headroom,
+                rightColor: liveNodeData.chipset.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
+              },
             ].map((s) => (
               <div key={s.name} className="bg-surface-container-low rounded-xl p-space-md flex items-center justify-between">
                 <div>

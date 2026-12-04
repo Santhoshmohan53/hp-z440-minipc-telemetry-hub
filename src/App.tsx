@@ -140,6 +140,12 @@ export interface ApiMetricsSummary {
   count_5xx?: number;
   error_count: number;
   rps?: number;
+  window_sec?: number;
+  sample_population?: number;
+  active_sse_connections?: number;
+  db_write_status?: string;
+  db_queue_depth?: number;
+  collector_ingestion_status?: string;
   avg_latency_ms: number | null;
   p50_latency_ms?: number | null;
   p95_latency_ms: number | null;
@@ -178,10 +184,10 @@ export default function App() {
         setLiveConnected(false);
         return;
       }
-      setProfiles((prev) => ({
-        z440: data.profiles.z440 ? { ...prev.z440, ...data.profiles.z440 } : prev.z440,
-        minipc: data.profiles.minipc ? { ...prev.minipc, ...data.profiles.minipc } : prev.minipc,
-      }));
+      setProfiles({
+        z440: data.profiles.z440 ? { ...MACHINE_PROFILES.z440, ...data.profiles.z440 } : { ...MACHINE_PROFILES.z440 },
+        minipc: data.profiles.minipc ? { ...MACHINE_PROFILES.minipc, ...data.profiles.minipc } : { ...MACHINE_PROFILES.minipc },
+      });
       if (Array.isArray(data.incidents)) {
         setIncidents(data.incidents);
       }
