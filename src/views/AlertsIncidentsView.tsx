@@ -5,6 +5,7 @@ import { IncidentItem } from '../types/telemetry';
 interface AlertsIncidentsViewProps {
   incidents: IncidentItem[];
   liveConnected?: boolean;
+  mutationError?: string | null;
   onToggleAck: (id: string) => void;
   onToggleSilence: (id: string) => void;
   onToggleResolve: (id: string) => void;
@@ -31,6 +32,7 @@ function getFreshnessBadge(fresh: IncidentItem['freshness']): string {
 export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
   incidents,
   liveConnected = false,
+  mutationError = null,
   onToggleAck,
   onToggleSilence,
   onToggleResolve,
@@ -73,6 +75,11 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
 
   return (
     <div className="flex flex-col w-full gap-gutter pb-space-xl pt-space-md">
+      {mutationError && (
+        <div className="bg-error-container/25 border border-error/40 text-error rounded-xl px-space-lg py-space-sm font-mono-data text-mono-data">
+          {mutationError}
+        </div>
+      )}
       {/* Top KPI & Severity Summary Strip */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter">
         <div className="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm">

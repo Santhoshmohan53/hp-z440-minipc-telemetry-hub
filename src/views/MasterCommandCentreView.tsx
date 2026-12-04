@@ -14,14 +14,15 @@ import {
 } from '../components/cockpit/CockpitPrimitives';
 import {
   computeMetricTrend,
+  computeTrendFromHistory,
   formatSignedDelta,
   formatSignedPct,
   getTrendPalette,
 } from '../components/MetricTrend';
 import { TopologyThermalHero } from '../components/TopologyThermalHero';
-import type { LiveBaselinesPayload, LiveCorrelationPair } from '../App';
-import { MACHINE_PROFILES, TIME_WINDOW_MULTIPLIER } from '../data/telemetryData';
-import { IncidentItem, MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
+import type { ApiMetricsSummary, LiveBaselinesPayload, LiveCorrelationPair, LiveHistoryPayload } from '../App';
+import { MACHINE_PROFILES } from '../data/telemetryData';
+import { HealthScoreBreakdown, IncidentItem, MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
 
 interface MasterCommandCentreViewProps {
   machine: MachineId;
@@ -32,32 +33,13 @@ interface MasterCommandCentreViewProps {
   liveConnected?: boolean;
   liveCorrelations?: LiveCorrelationPair[];
   liveBaselines?: LiveBaselinesPayload | null;
+  liveHistory?: LiveHistoryPayload | null;
+  healthScores?: HealthScoreBreakdown | null;
+  apiMetrics?: ApiMetricsSummary | null;
   activeCriticalCount: number;
   incidents: IncidentItem[];
   onNavigate: (id: NavSectionId) => void;
 }
-
-// 6 physical cores (C0–C5) / 12 logical processors on Intel Xeon E5-1650 v4
-const BASE_CORES = [48, 39, 44, 36, 52, 34];
-
-const ANOMALY_TIMELINE_SLOTS = [
-  { id: 't00', label: '00h', sigma: 0.4, event: 'Baseline nominal' },
-  { id: 't01', label: '01h', sigma: 0.5, event: 'Baseline nominal' },
-  { id: 't02', label: '02h', sigma: 0.9, event: 'Nightly snapshot' },
-  { id: 't03', label: '03h', sigma: 1.4, event: 'Vector compaction' },
-  { id: 't04', label: '04h', sigma: 0.6, event: 'Baseline nominal' },
-  { id: 't05', label: '05h', sigma: 0.5, event: 'Baseline nominal' },
-  { id: 't06', label: '06h', sigma: 1.1, event: 'Warmup batch' },
-  { id: 't07', label: '07h', sigma: 1.3, event: 'API traffic rise' },
-  { id: 't08', label: '08h', sigma: 1.7, event: 'Model load spike' },
-  { id: 't09', label: '09h', sigma: 2.1, event: 'VRAM pressure' },
-  { id: 't10', label: '10h', sigma: 1.6, event: 'Balanced inference' },
-  { id: 't11', label: '11h', sigma: 2.4, event: 'KV cache peak' },
-  { id: 't12', label: '12h', sigma: 1.9, event: 'Agent DAG burst' },
-  { id: 't13', label: '13h', sigma: 2.6, event: 'NVMe temp drift' },
-  { id: 't14', label: '14h', sigma: 2.2, event: 'Embeddings lag' },
-  { id: 't15', label: 'NOW', sigma: 2.9, event: 'Active NVMe/VRAM drift' },
-];
 
 export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = ({
   machine,
@@ -68,6 +50,9 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   liveConnected = false,
   liveCorrelations = [],
   liveBaselines = null,
+  liveHistory = null,
+  healthScores = null,
+  apiMetrics = null,
   activeCriticalCount,
   incidents,
   onNavigate,
@@ -77,38 +62,38 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
 
   const profile = profileProp ?? MACHINE_PROFILES[machine];
   const isVerified = profile.verifiedInventory;
-  const mult = liveConnected ? 1 : TIME_WINDOW_MULTIPLIER[timeWindow];
-  const jitter = !liveConnected && isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.4 : 0;
-  const machineSeedOffset = machine === 'z440' ? 0 : 17;
+  const histRecords = liveHistory?.records ?? [];
 
-  // Live telemetry values (exact collector values when liveConnected; 0/null when unavailable)
-  const cpuUtil = isVerified && profile.cpuUtil !== null ? +(profile.cpuUtil * mult + jitter).toFixed(1) : 0;
-  const cpuTemp = isVerified && profile.cpuTemp !== null ? Math.round(profile.cpuTemp * (liveConnected ? 1 : 0.94 + mult * 0.06) + jitter * 0.6) : null;
-  const cpuPower = isVerified && profile.cpuPower !== null ? Math.round(profile.cpuPower * mult + jitter * 1.8) : null;
-  const cpuClock = isVerified && profile.cpuClock !== null ? +(profile.cpuClock * (liveConnected ? 1 : 0.98 + mult * 0.02)).toFixed(2) : 0;
+  // Live telemetry values (exact collector values when liveConnected; null when unavailable — never coerced)
+  const cpuUtil = isVerified && profile.cpuUtil !== null ? profile.cpuUtil : 0;
+  const cpuTemp = isVerified ? profile.cpuTemp : null;
+  const cpuPower = isVerified ? profile.cpuPower : null;
+  const cpuClock = isVerified && profile.cpuClock !== null ? profile.cpuClock : 0;
 
-  const gpuLoad = isVerified && profile.gpuLoad !== null ? Math.round(profile.gpuLoad * mult + jitter * 1.5) : 0;
-  const gpuTemp = isVerified && profile.gpuTemp !== null ? Math.round(profile.gpuTemp * (liveConnected ? 1 : 0.95 + mult * 0.05) + jitter * 0.5) : null;
-  const gpuPower = isVerified && profile.gpuPower !== null ? Math.round(profile.gpuPower * mult + jitter * 2.0) : null;
+  const gpuLoad = isVerified && profile.gpuLoad !== null ? profile.gpuLoad : 0;
+  const gpuTemp = isVerified ? profile.gpuTemp : null;
+  const gpuPower = isVerified ? profile.gpuPower : null;
   const vramPct =
     isVerified && profile.gpuVramUsed !== null && profile.gpuVramTotal
       ? Math.round((profile.gpuVramUsed / profile.gpuVramTotal) * 100)
       : 0;
 
-  const ramPct = isVerified && profile.ramPct !== null ? +(profile.ramPct * (liveConnected ? 1 : 0.96 + mult * 0.04) + jitter * 0.25).toFixed(1) : 0;
-  const storageRead = isVerified && profile.storageReadMbps !== null ? +(profile.storageReadMbps * mult + jitter).toFixed(2) : 0;
-  const storageWrite = isVerified && profile.storageWriteMbps !== null ? +(profile.storageWriteMbps * mult + jitter).toFixed(2) : 0;
-  const storageLat = isVerified && profile.storageLatMs !== null ? +(profile.storageLatMs * (liveConnected ? 1 : 2 - mult)).toFixed(2) : 0;
+  const ramPct = isVerified && profile.ramPct !== null ? profile.ramPct : 0;
+  const storageRead = isVerified && profile.storageReadMbps !== null ? profile.storageReadMbps : 0;
+  const storageWrite = isVerified && profile.storageWriteMbps !== null ? profile.storageWriteMbps : 0;
+  const storageLat = isVerified && profile.storageLatMs !== null ? profile.storageLatMs : 0;
 
-  const tokensPerSec = isVerified && profile.tokensPerSec !== null ? +(profile.tokensPerSec * mult).toFixed(1) : 0;
-  const promptEval = isVerified && profile.promptEvalTps !== null ? Math.round(profile.promptEvalTps * mult) : 0;
-  const ttftMs = isVerified && profile.ttftMs !== null ? Math.round(profile.ttftMs * (liveConnected ? 1 : 2 - mult)) : 0;
-  const e2eLatencyS = isVerified && profile.e2eLatencyS !== null ? +(profile.e2eLatencyS * (liveConnected ? 1 : 2 - mult)).toFixed(2) : 0;
+  const tokensPerSec = isVerified && profile.tokensPerSec !== null ? profile.tokensPerSec : 0;
+  const promptEval = isVerified && profile.promptEvalTps !== null ? profile.promptEvalTps : 0;
+  const ttftMs = isVerified && profile.ttftMs !== null ? profile.ttftMs : 0;
+  const e2eLatencyS = isVerified && profile.e2eLatencyS !== null ? profile.e2eLatencyS : 0;
   const kvCachePct = 0;
 
-  const apiRps = 0;
-  const apiP95Ms = 0;
-  const apiErrPct = 0;
+  const apiRps = apiMetrics?.total_requests ?? 0;
+  const apiP95Ms = apiMetrics?.p95_latency_ms ?? 0;
+  const apiErrPct = apiMetrics && apiMetrics.total_requests > 0
+    ? +((apiMetrics.error_count * 100) / apiMetrics.total_requests).toFixed(2)
+    : 0;
   const activeStreams = 0;
 
   const activeWorkloads = 0;
@@ -118,39 +103,57 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const queryLatMs = 0;
   const recallAt10 = 0;
 
-  const netRx = isVerified && profile.netRxMbps !== null ? +(profile.netRxMbps * mult).toFixed(2) : 0;
-  const netTx = isVerified && profile.netTxMbps !== null ? +(profile.netTxMbps * mult).toFixed(2) : 0;
+  const netRx = isVerified && profile.netRxMbps !== null ? profile.netRxMbps : 0;
+  const netTx = isVerified && profile.netTxMbps !== null ? profile.netTxMbps : 0;
   const pagefilePct = 0;
 
-  // Window-over-window trends & sparklines
-  const cpuUtilTrend = computeMetricTrend({ current: cpuUtil, timeWindow, liveTick, isLiveStream, seed: 2 + machineSeedOffset, baseBias: 0.028, volatility: 0.075 });
-  const cpuTempTrend = computeMetricTrend({ current: cpuTemp ?? 0, timeWindow, liveTick, isLiveStream, seed: 4 + machineSeedOffset, baseBias: 0.018, volatility: 0.04 });
-  const cpuPowerTrend = computeMetricTrend({ current: cpuPower ?? 0, timeWindow, liveTick, isLiveStream, seed: 6 + machineSeedOffset, baseBias: 0.032, volatility: 0.06 });
-  const cpuClockTrend = computeMetricTrend({ current: cpuClock, timeWindow, liveTick, isLiveStream, seed: 3 + machineSeedOffset, baseBias: 0.002, volatility: 0.015, flatThresholdPct: 0.8 });
+  // Database-backed trends & sparklines (zero seeded synthesis)
+  const cpuUtilTrend = computeTrendFromHistory(histRecords.map((r) => r.cpu), profile.cpuUtil);
+  const cpuTempTrend = computeTrendFromHistory(histRecords.map((r) => r.cpu_temp), cpuTemp);
+  const cpuPowerTrend = computeMetricTrend({ current: cpuPower, timeWindow });
+  const cpuClockTrend = computeMetricTrend({ current: profile.cpuClock, timeWindow });
 
-  const gpuTempTrend = computeMetricTrend({ current: gpuTemp ?? 0, timeWindow, liveTick, isLiveStream, seed: 10 + machineSeedOffset, baseBias: 0.02, volatility: 0.035 });
-  const gpuPowerTrend = computeMetricTrend({ current: gpuPower ?? 0, timeWindow, liveTick, isLiveStream, seed: 12 + machineSeedOffset, baseBias: 0.04, volatility: 0.065 });
+  const gpuTempTrend = computeMetricTrend({ current: gpuTemp, timeWindow });
+  const gpuPowerTrend = computeMetricTrend({ current: gpuPower, timeWindow });
 
-  const storageIoTrend = computeMetricTrend({ current: storageRead + storageWrite, timeWindow, liveTick, isLiveStream, seed: 16 + machineSeedOffset, baseBias: 0.055, volatility: 0.11 });
-  const storageLatTrend = computeMetricTrend({ current: storageLat, timeWindow, liveTick, isLiveStream, seed: 7 + machineSeedOffset, baseBias: -0.065, volatility: 0.09 });
+  const storageIoTrend = computeMetricTrend({ current: storageRead + storageWrite, timeWindow });
+  const storageLatTrend = computeMetricTrend({ current: profile.storageLatMs, timeWindow });
 
-  const tokensTrend = computeMetricTrend({ current: tokensPerSec, timeWindow, liveTick, isLiveStream, seed: 18 + machineSeedOffset, baseBias: 0.045, volatility: 0.07 });
-  const promptEvalTrend = computeMetricTrend({ current: promptEval, timeWindow, liveTick, isLiveStream, seed: 20 + machineSeedOffset, baseBias: 0.03, volatility: 0.06 });
-  const ttftTrend = computeMetricTrend({ current: ttftMs, timeWindow, liveTick, isLiveStream, seed: 9 + machineSeedOffset, baseBias: -0.052, volatility: 0.08 });
-  const e2eTrend = computeMetricTrend({ current: e2eLatencyS, timeWindow, liveTick, isLiveStream, seed: 11 + machineSeedOffset, baseBias: -0.038, volatility: 0.07 });
+  const tokensTrend = computeTrendFromHistory(histRecords.map((r) => r.eval_speed), profile.tokensPerSec);
+  const promptEvalTrend = computeMetricTrend({ current: profile.promptEvalTps, timeWindow });
+  const ttftTrend = computeMetricTrend({ current: profile.ttftMs, timeWindow });
+  const e2eTrend = computeMetricTrend({ current: profile.e2eLatencyS, timeWindow });
 
-  const apiRpsTrend = computeMetricTrend({ current: apiRps, timeWindow, liveTick, isLiveStream, seed: 34 + machineSeedOffset, baseBias: 0.042, volatility: 0.08 });
-  const apiP95Trend = computeMetricTrend({ current: apiP95Ms, timeWindow, liveTick, isLiveStream, seed: 36 + machineSeedOffset, baseBias: -0.04, volatility: 0.07 });
-  const apiErrTrend = computeMetricTrend({ current: apiErrPct, timeWindow, liveTick, isLiveStream, seed: 38 + machineSeedOffset, baseBias: -0.08, volatility: 0.14 });
+  const apiRpsTrend = computeMetricTrend({ current: apiMetrics?.total_requests ?? null, timeWindow });
+  const apiP95Trend = computeMetricTrend({ current: apiMetrics?.p95_latency_ms ?? null, timeWindow });
+  const apiErrTrend = computeMetricTrend({ current: apiErrPct, timeWindow });
 
-  const queryLatTrend = computeMetricTrend({ current: queryLatMs, timeWindow, liveTick, isLiveStream, seed: 26 + machineSeedOffset, baseBias: -0.048, volatility: 0.09 });
-  const recallTrend = computeMetricTrend({ current: recallAt10, timeWindow, liveTick, isLiveStream, seed: 28 + machineSeedOffset, baseBias: 0.014, volatility: 0.025, flatThresholdPct: 0.6 });
+  const queryLatTrend = computeMetricTrend({ current: null, timeWindow });
+  const recallTrend = computeMetricTrend({ current: null, timeWindow });
 
-  const netRxTrend = computeMetricTrend({ current: netRx, timeWindow, liveTick, isLiveStream, seed: 30 + machineSeedOffset, baseBias: 0.052, volatility: 0.12 });
-  const netTxTrend = computeMetricTrend({ current: netTx, timeWindow, liveTick, isLiveStream, seed: 32 + machineSeedOffset, baseBias: 0.03, volatility: 0.09 });
+  const netRxTrend = computeMetricTrend({ current: profile.netRxMbps, timeWindow });
+  const netTxTrend = computeMetricTrend({ current: profile.netTxMbps, timeWindow });
 
-  // Category 03: CPU Core Heatmap (collector reports aggregate CPU % only; per-core breakdown UNAVAILABLE)
-  const coreHeatmapCells: HeatmapCellItem[] = isVerified && liveConnected && profile.cpuUtil !== null
+  // Category 03: Per-Core CPU Heatmap from real Win32 NtQuerySystemInformation + CallNtPowerInformation
+  const perCoreList = profile.perCorePct ?? [];
+  const perCoreMhz = profile.perCoreMhz ?? [];
+  const coreHeatmapCells: HeatmapCellItem[] = isVerified && liveConnected && perCoreList.length > 0
+    ? perCoreList.map((pct, idx) => {
+        const val = typeof pct === 'number' ? Math.round(pct) : 0;
+        const mhz = perCoreMhz[idx];
+        return {
+          id: `core-${idx}`,
+          label: `T${idx}`,
+          valueText: typeof pct === 'number' ? `${val}%` : 'UNAVAIL',
+          intensity: val,
+          status: val >= 88 ? 'crit' : val >= 74 ? 'warn' : 'ok',
+          tooltipRows: [
+            { label: `Thread ${idx}`, value: typeof pct === 'number' ? `${pct}%` : 'UNAVAILABLE', tone: val >= 88 ? 'error' : 'primary' },
+            { label: 'Clock Freq', value: mhz ? `${(mhz / 1000).toFixed(2)} GHz` : `${cpuClock} GHz`, tone: 'muted' },
+          ],
+        };
+      })
+    : isVerified && liveConnected && profile.cpuUtil !== null
     ? [
         {
           id: 'core-agg',
@@ -161,8 +164,6 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           tooltipRows: [
             { label: 'Aggregate Load', value: `${cpuUtil}%`, tone: cpuUtil >= 88 ? 'error' : 'primary' },
             { label: 'Clock Freq', value: `${cpuClock} GHz`, tone: 'muted' },
-            { label: 'Die Thermal', value: cpuTemp !== null ? `${cpuTemp}°C` : 'UNAVAIL', tone: 'tertiary' },
-            { label: 'Per-Core', value: 'UNAVAILABLE (aggregate only)', tone: 'muted' },
           ],
         },
       ]
@@ -307,11 +308,11 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const sigmaDrifts =
     liveConnected && liveBaselines && liveBaselines.metrics.length > 0
       ? liveBaselines.metrics.map((m) => {
-          const z = Number.isFinite(m.z_score) ? m.z_score : 0;
-          const pct = Math.min(100, Math.max(8, Math.round((Math.abs(z) / 3.0) * 100)));
+          const z = typeof m.z_score === 'number' && Number.isFinite(m.z_score) ? m.z_score : null;
+          const pct = z !== null ? Math.min(100, Math.max(8, Math.round((Math.abs(z) / 3.0) * 100))) : 0;
           return {
             label: m.label,
-            sigma: `${z >= 0 ? '+' : ''}${z.toFixed(1)}σ`,
+            sigma: z !== null ? `${z >= 0 ? '+' : ''}${z.toFixed(1)}σ` : 'UNAVAIL',
             pct,
             tone: 'auto' as const,
           };
@@ -1270,47 +1271,32 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             ))}
           </div>
 
-          {/* 16-bar Miniature 24h Anomaly Timeline */}
+          {/* Recorded Incident & Health Score Summary */}
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col gap-1">
             <div className="flex items-center justify-between font-mono-data text-[8.5px] text-on-surface-variant">
-              <span className="uppercase">24H SIGMA ANOMALY STRIP</span>
-              <span className="text-tertiary-container tabular-nums">PEAK +2.9σ</span>
+              <span className="uppercase">HEALTH BREAKDOWN &amp; RECORDED INCIDENTS</span>
+              <span className="text-primary tabular-nums">{incidents.length} RECORDED</span>
             </div>
-            <div className="grid grid-cols-16 gap-[3px] items-end h-10 pt-1">
-              {ANOMALY_TIMELINE_SLOTS.map((slot) => {
-                const heightPct = Math.min(100, Math.max(16, Math.round((slot.sigma / 3.2) * 100)));
-                const barTone =
-                  slot.sigma >= 2.5
-                    ? 'bg-error'
-                    : slot.sigma >= 1.8
-                    ? 'bg-tertiary-container'
-                    : slot.sigma >= 1.1
-                    ? 'bg-primary-container'
-                    : 'bg-secondary-container/80';
-                return (
-                  <HoverDetailPanel
-                    key={slot.id}
-                    title={`Window ${slot.label} · +${slot.sigma.toFixed(1)}σ`}
-                    align="center"
-                    rows={[
-                      { label: 'Deviation', value: `+${slot.sigma.toFixed(1)}σ`, tone: slot.sigma >= 2.5 ? 'error' : 'primary' },
-                      { label: 'Trigger', value: slot.event, tone: 'muted' },
-                    ]}
-                    className="h-full flex items-end"
-                  >
-                    <div
-                      className={`w-full rounded-t-[2px] ${barTone} hover:brightness-125 transition-all cursor-default`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                  </HoverDetailPanel>
-                );
-              })}
-            </div>
-            <div className="flex items-center justify-between font-mono-data text-[8px] text-on-surface-variant">
-              <span>-24H</span>
-              <span>-12H</span>
-              <span className="text-error">NOW (+2.9σ)</span>
-            </div>
+            {healthScores ? (
+              <div className="grid grid-cols-3 gap-1.5 font-mono-data text-[9px]">
+                <div className="bg-surface-container rounded px-1.5 py-1">
+                  <div className="text-on-surface-variant">HW ({healthScores.hardwareHealth.coveragePct}%)</div>
+                  <div className="text-on-surface font-bold">{healthScores.hardwareHealth.score ?? 'UNAVAIL'}</div>
+                </div>
+                <div className="bg-surface-container rounded px-1.5 py-1">
+                  <div className="text-on-surface-variant">MON ({healthScores.monitoringHealth.coveragePct}%)</div>
+                  <div className="text-primary font-bold">{healthScores.monitoringHealth.score ?? 'UNAVAIL'}</div>
+                </div>
+                <div className="bg-surface-container rounded px-1.5 py-1">
+                  <div className="text-on-surface-variant">WL ({healthScores.workloadHealth.coveragePct}%)</div>
+                  <div className="text-secondary font-bold">{healthScores.workloadHealth.score ?? 'UNAVAIL'}</div>
+                </div>
+              </div>
+            ) : (
+              <div className="font-mono-data text-[10px] text-on-surface-variant py-1">
+                Health score breakdown UNAVAILABLE (collector offline)
+              </div>
+            )}
           </div>
         </CockpitPanel>
 

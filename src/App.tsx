@@ -6,7 +6,15 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { LayoutShell } from './components/LayoutShell';
 import { INITIAL_INCIDENTS, MACHINE_PROFILES } from './data/telemetryData';
-import { IncidentItem, MachineId, MachineProfile, NavSectionId, TimeWindow } from './types/telemetry';
+import {
+  HealthScoreBreakdown,
+  IncidentItem,
+  MachineConnectivityState,
+  MachineId,
+  MachineProfile,
+  NavSectionId,
+  TimeWindow,
+} from './types/telemetry';
 
 const MasterCommandCentreView = lazy(() =>
   import('./views/MasterCommandCentreView').then((m) => ({ default: m.MasterCommandCentreView })),
@@ -56,6 +64,11 @@ export interface LiveCorrelationPair {
   direction: string;
   n: number;
   p_value?: number;
+  ci_low?: number;
+  ci_high?: number;
+  causal_claim?: boolean;
+  evidence_tier?: string;
+  summary?: string;
   cross_host?: boolean;
 }
 
@@ -64,16 +77,53 @@ export interface LiveBaselineMetric {
   mean: number;
   std: number;
   current: number | null;
-  z_score: number;
+  z_score: number | null;
   samples: number;
 }
 
 export interface LiveBaselinesPayload {
   ready: boolean;
+  window?: string;
+  cadence_sec?: number;
   sample_count: number;
+  expected_samples?: number;
+  min_required_samples?: number;
+  coverage_pct?: number;
+  min_required_coverage_pct?: number;
   sample_window_hours: number;
+  min_required_hours?: number;
   target_window_hours: number;
   metrics: LiveBaselineMetric[];
+}
+
+export interface LiveHistoryRecord {
+  ts: string;
+  cpu: number | null;
+  cpu_temp: number | null;
+  ram: number | null;
+  gpu: number | null;
+  vram: number | null;
+  model: string | null;
+  eval_speed: number | null;
+}
+
+export interface LiveHistoryPayload {
+  window: string;
+  requested_window_sec: number;
+  cadence_sec: number;
+  expected_samples: number;
+  sample_count: number;
+  actual_covered_sec: number;
+  coverage_pct: number;
+  missing_data_pct: number;
+  records: LiveHistoryRecord[];
+}
+
+export interface ApiMetricsSummary {
+  total_requests: number;
+  error_count: number;
+  avg_latency_ms: number | null;
+  p95_latency_ms: number | null;
 }
 
 export default function App() {
@@ -89,6 +139,11 @@ export default function App() {
   }));
   const [liveCorrelations, setLiveCorrelations] = useState<LiveCorrelationPair[]>([]);
   const [liveBaselines, setLiveBaselines] = useState<LiveBaselinesPayload | null>(null);
+  const [liveHistory, setLiveHistory] = useState<LiveHistoryPayload | null>(null);
+  const [connectivity, setConnectivity] = useState<MachineConnectivityState | null>(null);
+  const [healthScores, setHealthScores] = useState<HealthScoreBreakdown | null>(null);
+  const [apiMetrics, setApiMetrics] = useState<ApiMetricsSummary | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
 
   useEffect(() => {
@@ -109,7 +164,16 @@ export default function App() {
       if (Array.isArray(data.incidents)) {
         setIncidents(data.incidents);
       }
-      setLiveConnected(Boolean(data.workstationOnline ?? true));
+      if (data.connectivity) {
+        setConnectivity(data.connectivity);
+      }
+      if (data.healthScores) {
+        setHealthScores(data.healthScores);
+      }
+      if (data.apiMetrics) {
+        setApiMetrics(data.apiMetrics);
+      }
+      setLiveConnected(Boolean(data.workstationOnline ?? false));
       setIsDemoPlayback(false);
       setDemoTick((t) => t + 1);
     };
@@ -199,69 +263,134 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const pollHistory = async () => {
+      try {
+        const res = await fetch(`/api/telemetry/history?window=${encodeURIComponent(timeWindow)}&limit=120`, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!cancelled && res.ok) {
+          const hist = await res.json();
+          if (hist && Array.isArray(hist.records)) {
+            setLiveHistory(hist);
+          }
+        }
+      } catch {
+        // Ignore when offline
+      }
+    };
+    pollHistory();
+    const t = window.setInterval(pollHistory, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
+  }, [timeWindow]);
+
   const activeCriticalCount = incidents.filter(
     (inc) => inc.status === 'active' && inc.severity === 'critical',
   ).length;
 
   const toggleDemoPlayback = () => setIsDemoPlayback((s) => !s);
 
-  const persistIncidentMutation = (id: string, body: Record<string, unknown>) => {
-    fetch(`/api/incidents/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).catch(() => undefined);
+  const getAdminHeaders = (): Record<string, string> => {
+    const h: Record<string, string> = { 'Content-Type': 'application/json' };
+    try {
+      const tok = window.sessionStorage.getItem('telemetry_admin_token');
+      if (tok) h['Authorization'] = `Bearer ${tok}`;
+    } catch {
+      // Ignore storage errors
+    }
+    return h;
+  };
+
+  const persistIncidentMutation = async (
+    id: string,
+    body: Record<string, unknown>,
+    onConfirmed: () => void,
+  ) => {
+    setMutationError(null);
+    try {
+      const res = await fetch(`/api/incidents/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: getAdminHeaders(),
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        setMutationError(errBody.error || `Incident update rejected (HTTP ${res.status})`);
+        return;
+      }
+      onConfirmed();
+    } catch {
+      setMutationError('Failed to reach server to confirm incident update.');
+    }
   };
 
   const handleToggleAck = (id: string) => {
-    setIncidents((prev) =>
-      prev.map((inc) => (inc.id === id ? { ...inc, acknowledged: !inc.acknowledged } : inc)),
-    );
-    persistIncidentMutation(id, { action: 'acknowledge' });
+    void persistIncidentMutation(id, { action: 'acknowledge' }, () => {
+      setIncidents((prev) =>
+        prev.map((inc) => (inc.id === id ? { ...inc, acknowledged: !inc.acknowledged } : inc)),
+      );
+    });
   };
 
   const handleToggleSilence = (id: string) => {
-    setIncidents((prev) =>
-      prev.map((inc) => (inc.id === id ? { ...inc, silenced: !inc.silenced } : inc)),
-    );
-    persistIncidentMutation(id, { action: 'silence' });
+    void persistIncidentMutation(id, { action: 'silence' }, () => {
+      setIncidents((prev) =>
+        prev.map((inc) => (inc.id === id ? { ...inc, silenced: !inc.silenced } : inc)),
+      );
+    });
   };
 
   const handleToggleResolve = (id: string) => {
-    setIncidents((prev) =>
-      prev.map((inc) =>
-        inc.id === id
-          ? { ...inc, status: inc.status === 'resolved' ? 'active' : 'resolved' }
-          : inc,
-      ),
-    );
-    persistIncidentMutation(id, { action: 'resolve' });
+    void persistIncidentMutation(id, { action: 'resolve' }, () => {
+      setIncidents((prev) =>
+        prev.map((inc) =>
+          inc.id === id
+            ? { ...inc, status: inc.status === 'resolved' ? 'active' : 'resolved' }
+            : inc,
+        ),
+      );
+    });
   };
 
   const handleAddNote = (id: string, text: string) => {
-    setIncidents((prev) =>
-      prev.map((inc) =>
-        inc.id === id
-          ? {
-              ...inc,
-              notes: [{ author: 'operator', time: 'just now', text }, ...inc.notes],
-            }
-          : inc,
-      ),
-    );
-    persistIncidentMutation(id, { action: 'add_note', noteText: text });
+    void persistIncidentMutation(id, { action: 'add_note', noteText: text }, () => {
+      setIncidents((prev) =>
+        prev.map((inc) =>
+          inc.id === id
+            ? {
+                ...inc,
+                notes: [{ author: 'operator', time: 'just now', text }, ...inc.notes],
+              }
+            : inc,
+        ),
+      );
+    });
   };
 
-  const handleSilenceAllInfo = () => {
+  const handleSilenceAllInfo = async () => {
     const infoIds = incidents.filter((inc) => inc.severity === 'info').map((inc) => inc.id);
-    setIncidents((prev) =>
-      prev.map((inc) => (inc.severity === 'info' ? { ...inc, silenced: true } : inc)),
-    );
-    fetch('/api/incidents/silence-all-info', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: infoIds }),
-    }).catch(() => undefined);
+    setMutationError(null);
+    try {
+      const res = await fetch('/api/incidents/silence-all-info', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: JSON.stringify({ ids: infoIds }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        setMutationError(errBody.error || `Bulk silence rejected (HTTP ${res.status})`);
+        return;
+      }
+      setIncidents((prev) =>
+        prev.map((inc) => (inc.severity === 'info' ? { ...inc, silenced: true } : inc)),
+      );
+    } catch {
+      setMutationError('Failed to reach server to confirm bulk silence.');
+    }
   };
 
   const activeProfile = profiles[machine];
@@ -279,6 +408,9 @@ export default function App() {
             liveConnected={liveConnected}
             liveCorrelations={liveCorrelations}
             liveBaselines={liveBaselines}
+            liveHistory={liveHistory}
+            healthScores={healthScores}
+            apiMetrics={apiMetrics}
             activeCriticalCount={activeCriticalCount}
             incidents={incidents}
             onNavigate={setActiveNav}
@@ -333,6 +465,7 @@ export default function App() {
             machine={machine}
             profile={activeProfile}
             liveConnected={liveConnected}
+            apiMetrics={apiMetrics}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -389,6 +522,7 @@ export default function App() {
             profile={activeProfile}
             liveConnected={liveConnected}
             liveBaselines={liveBaselines}
+            liveHistory={liveHistory}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -411,6 +545,7 @@ export default function App() {
           <AlertsIncidentsView
             incidents={incidents}
             liveConnected={liveConnected}
+            mutationError={mutationError}
             onToggleAck={handleToggleAck}
             onToggleSilence={handleToggleSilence}
             onToggleResolve={handleToggleResolve}
@@ -428,6 +563,7 @@ export default function App() {
       onNavigate={setActiveNav}
       machine={machine}
       profile={activeProfile}
+      connectivity={connectivity}
       onMachineChange={setMachine}
       timeWindow={timeWindow}
       onTimeWindowChange={setTimeWindow}

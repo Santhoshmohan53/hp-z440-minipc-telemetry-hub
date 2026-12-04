@@ -18,22 +18,25 @@ import os
 import signal
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
 import urllib.request
+import uuid
 
 MINIPC_HOST = os.environ.get("MINIPC_HOST", "192.168.137.50")
 MINIPC_PORT = int(os.environ.get("MINIPC_PORT", "8085"))
 INGEST_PATH = "/api/ingest/workstation"
+INGEST_TOKEN = os.environ.get("TELEMETRY_INGEST_TOKEN", "")
 PUSH_INTERVAL_SEC = 1.0
 LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8089")
 
 SERVICE_PORTS = {
-    "llama_cpp": 8089,
-    "z440_inference": 8099,
-    "z440_monitor": 8110,
-    "media_harvester": 8120,
+    "llama_cpp": {"port": 8089, "health_path": "/health", "critical": True},
+    "z440_inference": {"port": 8099, "health_path": "/health", "critical": True},
+    "z440_monitor": {"port": 8110, "health_path": "/health", "critical": False},
+    "media_harvester": {"port": 8120, "health_path": "/health", "critical": False},
 }
 
 shutdown_event = threading.Event()
@@ -151,9 +154,24 @@ class DISK_PERFORMANCE(ctypes.Structure):
     ]
 
 
+class PROCESSOR_POWER_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("Number", ctypes.c_ulong),
+        ("MaxMhz", ctypes.c_ulong),
+        ("CurrentMhz", ctypes.c_ulong),
+        ("MhzLimit", ctypes.c_ulong),
+        ("MaxIdleState", ctypes.c_ulong),
+        ("CurrentIdleState", ctypes.c_ulong),
+    ]
+
+
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 ntdll = ctypes.WinDLL("ntdll")
 iphlpapi = ctypes.WinDLL("iphlpapi")
+try:
+    powrprof = ctypes.WinDLL("powrprof")
+except Exception:
+    powrprof = None
 
 iphlpapi.GetIfTable2.argtypes = [ctypes.POINTER(ctypes.POINTER(MIB_IF_TABLE2))]
 iphlpapi.GetIfTable2.restype = ctypes.c_uint32
@@ -301,26 +319,64 @@ class WorkstationSampler:
         self.prev_disk = None
         self.prev_disk_mono = None
 
+        self._cache_lock = threading.Lock()
         self._cached_llama = {}
+        self._cached_ollama = {"online": False, "state": "STOPPED", "models": []}
+        self._prev_llama_counters = None
+        self._prev_llama_mono = None
+        self._slot_active_start_mono = None
+        self._slot_start_counters = None
+        self._pending_inf_requests = []
         self._cached_services = {}
+        self._cached_disks = []
+        self._cached_volumes = []
+        self._cached_processes = []
+        self._cached_win_services = {}
+        self._cached_tasks = []
+        self._cached_wddm = {}
         self._cached_slow_mono = 0.0
-        self._base_freq_mhz = self._read_base_freq_mhz()
+        self._cached_deep_mono = 0.0
+        self._bg_started = False
 
-    def _read_base_freq_mhz(self):
+    def _start_bg_probes(self):
+        if self._bg_started:
+            return
+        self._bg_started = True
+        t = threading.Thread(target=self._bg_probe_loop, daemon=True, name="Z440-SlowProbes")
+        t.start()
+
+    def _bg_probe_loop(self):
+        while not shutdown_event.is_set():
+            try:
+                self._refresh_slow_probes()
+            except Exception:
+                pass
+            now = time.monotonic()
+            if (now - self._cached_deep_mono) >= 20.0:
+                self._cached_deep_mono = now
+                try:
+                    self._refresh_deep_windows_probes()
+                except Exception:
+                    pass
+            shutdown_event.wait(timeout=3.0)
+
+    def _sample_dynamic_freq_mhz(self):
+        if powrprof is None:
+            return None, []
         try:
-            import winreg
-            with winreg.OpenKey(
-                winreg.HKEY_LOCAL_MACHINE,
-                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
-            ) as k:
-                mhz, _ = winreg.QueryValueEx(k, "~MHz")
-                return float(mhz)
+            buf = (PROCESSOR_POWER_INFORMATION * self.logical_cpus)()
+            status = powrprof.CallNtPowerInformation(11, None, 0, ctypes.byref(buf), ctypes.sizeof(buf))
+            if status == 0:
+                mhz_list = [int(buf[i].CurrentMhz) for i in range(self.logical_cpus) if buf[i].CurrentMhz > 0]
+                if mhz_list:
+                    return round(sum(mhz_list) / len(mhz_list), 1), mhz_list
         except Exception:
-            return 3600.0
+            pass
+        return None, []
 
     def _sample_cpu(self):
         idle, kernel, user = FILETIME(), FILETIME(), FILETIME()
-        usage_pct = 0.0
+        usage_pct = None
         if kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
             cur = (_ft_to_int(idle), _ft_to_int(kernel), _ft_to_int(user))
             if self.prev_cpu_times is not None:
@@ -340,14 +396,19 @@ class WorkstationSampler:
                 for i in range(self.logical_cpus):
                     d_i = cur_cores[i][0] - self.prev_per_core[i][0]
                     d_t = (cur_cores[i][1] - self.prev_per_core[i][1]) + (cur_cores[i][2] - self.prev_per_core[i][2])
-                    pct = max(0.0, min(100.0, (d_t - d_i) * 100.0 / d_t)) if d_t > 0 else 0.0
-                    per_core.append(round(pct, 1))
+                    pct = round(max(0.0, min(100.0, (d_t - d_i) * 100.0 / d_t)), 1) if d_t > 0 else None
+                    per_core.append(pct)
             self.prev_per_core = cur_cores
+
+        freq_mhz, per_core_mhz = self._sample_dynamic_freq_mhz()
 
         return {
             "usage_pct": usage_pct,
-            "freq_mhz": self._base_freq_mhz,
+            "freq_mhz": freq_mhz,
             "per_core_pct": per_core,
+            "per_core_mhz": per_core_mhz,
+            "source_timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "quality": "LIVE" if usage_pct is not None else "UNKNOWN",
         }
 
     def _sample_memory(self):
@@ -452,23 +513,32 @@ class WorkstationSampler:
                 out_oct = row.OutOctets
                 cur_counters[key] = (in_oct, out_oct)
 
-                down_mbps = 0.0
-                up_mbps = 0.0
+                down_mbps = None
+                up_mbps = None
+                nic_quality = "UNKNOWN"
                 if key in self.prev_net and self.prev_net_mono is not None:
                     dt = now_mono - self.prev_net_mono
-                    if dt > 0.05:
-                        d_in = max(0, in_oct - self.prev_net[key][0])
-                        d_out = max(0, out_oct - self.prev_net[key][1])
-                        down_mbps = round((d_in * 8.0) / (dt * 1_000_000.0), 3)
-                        up_mbps = round((d_out * 8.0) / (dt * 1_000_000.0), 3)
+                    prev_in, prev_out = self.prev_net[key]
+                    if dt > 0.05 and in_oct >= prev_in and out_oct >= prev_out:
+                        down_mbps = round(((in_oct - prev_in) * 8.0) / (dt * 1_000_000.0), 3)
+                        up_mbps = round(((out_oct - prev_out) * 8.0) / (dt * 1_000_000.0), 3)
+                        nic_quality = "LIVE"
 
+                iface_type = "ethernet" if row.Type == 6 else "wifi"
                 label = "LAN_1G" if row.Type == 6 else "WIFI"
                 if label in net_out:
                     label = f"{label}_{row.InterfaceIndex}"
+                link_mbps = round(row.TransmitLinkSpeed / 1_000_000.0, 1) if row.TransmitLinkSpeed > 0 else None
                 net_out[label] = {
                     "name": desc,
+                    "interface_type": iface_type,
+                    "link_speed_mbps": link_mbps,
                     "down_mbps": down_mbps,
                     "up_mbps": up_mbps,
+                    "rx_errors": int(row.InErrors),
+                    "tx_errors": int(row.OutErrors),
+                    "quality": nic_quality,
+                    "source_timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 }
             self.prev_net = cur_counters
             self.prev_net_mono = now_mono
@@ -476,25 +546,178 @@ class WorkstationSampler:
             iphlpapi.FreeMibTable(table_ptr)
         return net_out
 
+    def _run_ps_json(self, script: str, timeout: float = 8.0):
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            creationflags=flags,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        return json.loads(res.stdout.strip())
+
+    def _refresh_deep_windows_probes(self):
+        ts_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        ps_script = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$disks = @(Get-PhysicalDisk | Select-Object DeviceId, FriendlyName, MediaType, BusType, Size, HealthStatus, OperationalStatus)
+$smart = @{}
+try {
+  Get-CimInstance -Namespace root\wmi -ClassName MSStorageDriver_FailurePredictStatus -OperationTimeoutSec 2 | ForEach-Object {
+    $smart[$_.InstanceName] = $_.PredictFailure
+  }
+} catch {}
+$vols = @(Get-Volume | Where-Object { $_.DriveLetter } | Select-Object DriveLetter, FileSystemLabel, Size, SizeRemaining)
+$procs = @(Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Id, ProcessName, @{N='CpuSec';E={[math]::Round($_.CPU,2)}}, @{N='RamMb';E={[math]::Round($_.WorkingSet64/1MB,1)}})
+$svcs = Get-Service
+$svcSummary = @{
+  total = @($svcs).Count
+  running = @($svcs | Where-Object { $_.Status -eq 'Running' }).Count
+  stopped = @($svcs | Where-Object { $_.Status -eq 'Stopped' }).Count
+}
+$tasks = @(Get-ScheduledTask -TaskPath '\' | Select-Object -First 8 TaskName, State | ForEach-Object {
+  $info = Get-ScheduledTaskInfo -TaskName $_.TaskName -ErrorAction SilentlyContinue
+  @{ name = $_.TaskName; state = [string]$_.State; last_run = if ($info.LastRunTime) { $info.LastRunTime.ToString('o') } else { $null }; last_result = $info.LastTaskResult }
+})
+$tcp = @(Get-NetTCPConnection -State Listen -LocalPort 8089,8099,8110,8120 | Select-Object LocalPort, OwningProcess)
+$wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -OperationTimeoutSec 2 | Select-Object -First 1 DedicatedUsage, SharedUsage)
+@{ disks=$disks; smart=$smart; volumes=$vols; procs=$procs; svcSummary=$svcSummary; tasks=$tasks; tcp=$tcp; wddm=$wddm } | ConvertTo-Json -Depth 4 -Compress
+"""
+        try:
+            data = self._run_ps_json(ps_script, timeout=18.0)
+        except Exception:
+            data = None
+        if not isinstance(data, dict):
+            return
+
+        disks_out = []
+        smart_map = data.get("smart") or {}
+        for d in (data.get("disks") or []):
+            dev_id = d.get("DeviceId")
+            model = str(d.get("FriendlyName") or f"Disk {dev_id}")
+            cap_gb = round(float(d["Size"]) / (1024 ** 3), 1) if isinstance(d.get("Size"), (int, float)) else None
+            # Check if any WMI SMART entry matches model or device
+            matched_smart = None
+            for k, v in smart_map.items():
+                if model.split()[0].lower() in k.lower():
+                    matched_smart = bool(v)
+                    break
+            disks_out.append({
+                "device_id": str(dev_id),
+                "model": model,
+                "media_type": str(d.get("MediaType") or "UNKNOWN"),
+                "bus_type": str(d.get("BusType") or "UNKNOWN"),
+                "capacity_gb": cap_gb,
+                "health_status": str(d.get("HealthStatus") or "UNKNOWN"),
+                "smart_supported": matched_smart is not None,
+                "smart_status": ("PREDICT_FAIL" if matched_smart else "OK") if matched_smart is not None else "UNSUPPORTED",
+                "source_timestamp": ts_iso,
+            })
+
+        vols_out = []
+        for v in (data.get("volumes") or []):
+            tot = v.get("Size")
+            rem = v.get("SizeRemaining")
+            if isinstance(tot, (int, float)) and tot > 0:
+                tot_gb = round(tot / (1024 ** 3), 1)
+                free_gb = round((rem or 0) / (1024 ** 3), 1)
+                vols_out.append({
+                    "drive": f"{v.get('DriveLetter')}:",
+                    "label": str(v.get("FileSystemLabel") or ""),
+                    "total_gb": tot_gb,
+                    "free_gb": free_gb,
+                    "used_pct": round((tot_gb - free_gb) * 100.0 / tot_gb, 1),
+                    "source_timestamp": ts_iso,
+                })
+
+        procs_out = [
+            {
+                "pid": p.get("Id"),
+                "name": p.get("ProcessName"),
+                "cpu_sec": p.get("CpuSec"),
+                "ram_mb": p.get("RamMb"),
+            }
+            for p in (data.get("procs") or [])
+        ]
+
+        wddm_out = {}
+        wddm_list = data.get("wddm") or []
+        if wddm_list and isinstance(wddm_list[0], dict):
+            ded = wddm_list[0].get("DedicatedUsage")
+            shr = wddm_list[0].get("SharedUsage")
+            if isinstance(ded, (int, float)):
+                wddm_out["wddm_dedicated_mb"] = round(ded / (1024 * 1024), 1)
+            if isinstance(shr, (int, float)):
+                wddm_out["wddm_shared_mb"] = round(shr / (1024 * 1024), 1)
+            wddm_out["source_timestamp"] = ts_iso
+
+        tcp_pid_map = {int(t["LocalPort"]): int(t["OwningProcess"]) for t in (data.get("tcp") or []) if t.get("LocalPort") and t.get("OwningProcess")}
+
+        with self._cache_lock:
+            self._cached_disks = disks_out
+            self._cached_volumes = vols_out
+            self._cached_processes = procs_out
+            self._cached_win_services = data.get("svcSummary") or {}
+            self._cached_tasks = data.get("tasks") or []
+            self._cached_wddm = wddm_out
+            self._cached_port_pids = tcp_pid_map
+
     def _refresh_slow_probes(self):
         # Refresh llama.cpp and local service port health every 3 seconds
         now = time.monotonic()
         if (now - self._cached_slow_mono) < 3.0:
             return
         self._cached_slow_mono = now
+        ts_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+        with self._cache_lock:
+            port_pids = dict(getattr(self, "_cached_port_pids", {}))
+            procs_by_pid = {p["pid"]: p["name"] for p in self._cached_processes if p.get("pid")}
 
         services = {}
-        for name, port in SERVICE_PORTS.items():
+        for name, cfg in SERVICE_PORTS.items():
+            port = cfg["port"]
+            health_path = cfg["health_path"]
+            listening = False
+            http_status = None
             online = False
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.25):
-                    online = True
+                    listening = True
             except OSError:
-                online = False
-            services[name] = {"online": online, "port": port}
-        self._cached_services = services
+                listening = False
 
-        llama = {"online": services["llama_cpp"]["online"]}
+            if listening and health_path:
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{health_path}", timeout=0.4) as r:
+                        http_status = r.status
+                        online = 200 <= r.status < 400
+                except Exception:
+                    online = False
+            else:
+                online = listening
+
+            pid = port_pids.get(port)
+            services[name] = {
+                "online": online,
+                "listening": listening,
+                "port": port,
+                "pid": pid,
+                "process_name": procs_by_pid.get(pid) if pid else None,
+                "http_status": http_status,
+                "critical": cfg["critical"],
+                "source_timestamp": ts_iso,
+            }
+
+        llama = {
+            "online": services["llama_cpp"]["online"],
+            "state": "STOPPED" if not services["llama_cpp"]["listening"] else ("ERROR" if not services["llama_cpp"]["online"] else "SLEEPING"),
+            "source_timestamp": ts_iso,
+        }
+        completed_reqs = []
         if llama["online"]:
             try:
                 with urllib.request.urlopen(f"{LLAMA_URL}/props", timeout=0.4) as r:
@@ -504,46 +727,190 @@ class WorkstationSampler:
                         llama["model"] = os.path.basename(str(model_path))
             except Exception:
                 pass
+            slots_active = 0
             try:
                 with urllib.request.urlopen(f"{LLAMA_URL}/slots", timeout=0.4) as r:
                     slots = json.loads(r.read().decode("utf-8"))
                     if isinstance(slots, list):
-                        llama["slots_active"] = sum(1 for s in slots if s.get("is_processing") or s.get("state", 0) != 0)
+                        slots_active = sum(1 for s in slots if s.get("is_processing") or s.get("state", 0) != 0)
+                        llama["slots_active"] = slots_active
+                        llama["slots_total"] = len(slots)
             except Exception:
                 pass
+
+            pred_tok_total = None
+            pred_sec_total = None
+            prompt_tok_total = None
+            prompt_sec_total = None
             try:
                 with urllib.request.urlopen(f"{LLAMA_URL}/metrics", timeout=0.4) as r:
                     metrics_txt = r.read().decode("utf-8", errors="ignore")
                     for line in metrics_txt.splitlines():
                         if line.startswith("llamacpp:predicted_tokens_seconds "):
-                            llama["gen_tok_s"] = round(float(line.split()[-1]), 2)
+                            llama["lifetime_gen_tok_s"] = round(float(line.split()[-1]), 2)
                         elif line.startswith("llamacpp:prompt_tokens_seconds "):
-                            llama["prompt_tok_s"] = round(float(line.split()[-1]), 2)
+                            llama["lifetime_prompt_tok_s"] = round(float(line.split()[-1]), 2)
+                        elif line.startswith("llamacpp:tokens_predicted_total "):
+                            pred_tok_total = float(line.split()[-1])
+                        elif line.startswith("llamacpp:tokens_predicted_seconds_total "):
+                            pred_sec_total = float(line.split()[-1])
+                        elif line.startswith("llamacpp:prompt_tokens_total "):
+                            prompt_tok_total = float(line.split()[-1])
+                        elif line.startswith("llamacpp:prompt_seconds_total "):
+                            prompt_sec_total = float(line.split()[-1])
             except Exception:
                 pass
-        self._cached_llama = llama
+
+            # Compute active-window throughput from counter deltas (never report lifetime avg as live)
+            live_gen = 0.0
+            live_prompt = 0.0
+            now_mono = time.monotonic()
+            if pred_tok_total is not None and prompt_tok_total is not None:
+                cur_c = (pred_tok_total, pred_sec_total or 0.0, prompt_tok_total, prompt_sec_total or 0.0)
+                if self._prev_llama_counters is not None:
+                    d_pt = cur_c[0] - self._prev_llama_counters[0]
+                    d_ps = cur_c[1] - self._prev_llama_counters[1]
+                    d_prt = cur_c[2] - self._prev_llama_counters[2]
+                    d_prs = cur_c[3] - self._prev_llama_counters[3]
+                    if d_pt > 0 and d_ps > 0:
+                        live_gen = round(d_pt / d_ps, 2)
+                    if d_prt > 0 and d_prs > 0:
+                        live_prompt = round(d_prt / d_prs, 2)
+
+                # Track slot active -> idle transitions for request-level instrumentation
+                if slots_active > 0 and self._slot_active_start_mono is None:
+                    self._slot_active_start_mono = now_mono
+                    self._slot_start_counters = cur_c
+                elif slots_active == 0 and self._slot_active_start_mono is not None:
+                    sc = self._slot_start_counters or cur_c
+                    req_gen = max(0, int(round(cur_c[0] - sc[0])))
+                    req_prompt = max(0, int(round(cur_c[2] - sc[2])))
+                    req_dur_ms = round((now_mono - self._slot_active_start_mono) * 1000.0, 1)
+                    if req_gen > 0 or req_prompt > 0:
+                        d_gs = max(0.001, cur_c[1] - sc[1])
+                        d_prs = max(0.001, cur_c[3] - sc[3])
+                        completed_reqs.append({
+                            "request_id": str(uuid.uuid4()),
+                            "ts_utc": ts_iso,
+                            "engine": "llama.cpp",
+                            "model": llama.get("model") or "unknown",
+                            "prompt_tokens": req_prompt,
+                            "gen_tokens": req_gen,
+                            "prompt_tok_s": round(req_prompt / d_prs, 2) if req_prompt > 0 else 0.0,
+                            "gen_tok_s": round(req_gen / d_gs, 2) if req_gen > 0 else 0.0,
+                            "duration_ms": req_dur_ms,
+                        })
+                    self._slot_active_start_mono = None
+                    self._slot_start_counters = None
+
+                self._prev_llama_counters = cur_c
+                self._prev_llama_mono = now_mono
+
+            llama["gen_tok_s"] = live_gen
+            llama["prompt_tok_s"] = live_prompt
+            if slots_active > 0 or live_gen > 0 or live_prompt > 0:
+                llama["state"] = "INFERRING"
+            elif llama.get("model"):
+                llama["state"] = "SLEEPING"
+            else:
+                llama["state"] = "IDLE"
+
+        # Probe Ollama (:11434) if active
+        ollama = {"online": False, "state": "STOPPED", "models": [], "source_timestamp": ts_iso}
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=0.3) as r:
+                ps_data = json.loads(r.read().decode("utf-8"))
+                models = ps_data.get("models") or []
+                ollama["online"] = True
+                ollama["models"] = [
+                    {
+                        "name": m.get("name"),
+                        "size_mb": round(m.get("size", 0) / (1024 * 1024), 1),
+                        "vram_mb": round(m.get("size_vram", 0) / (1024 * 1024), 1),
+                    }
+                    for m in models
+                ]
+                ollama["state"] = "LOADED" if models else "IDLE"
+        except Exception:
+            pass
+
+        with self._cache_lock:
+            self._cached_services = services
+            self._cached_llama = llama
+            self._cached_ollama = ollama
+            if completed_reqs:
+                self._pending_inf_requests.extend(completed_reqs)
 
     def collect(self, seq: int) -> dict:
-        self._refresh_slow_probes()
+        self._start_bg_probes()
         hwinfo_data = self.hwinfo.read()
         cpu_data = self._sample_cpu()
         if "cpu_temp_c" in hwinfo_data:
             cpu_data["temp_c"] = hwinfo_data["cpu_temp_c"]
 
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        mem_data = self._sample_memory()
+        if mem_data:
+            mem_data["source_timestamp"] = now_iso
+            mem_data["quality"] = "LIVE"
+        gpu_data = self.nvml.read()
+        if gpu_data:
+            gpu_data["source_timestamp"] = now_iso
+            gpu_data["quality"] = "LIVE"
+        stor_data = self._sample_storage()
+
+        with self._cache_lock:
+            disks = list(self._cached_disks)
+            volumes = list(self._cached_volumes)
+            processes = list(self._cached_processes)
+            win_services = dict(self._cached_win_services)
+            tasks = list(self._cached_tasks)
+            wddm = dict(self._cached_wddm)
+            llama = dict(self._cached_llama)
+            ollama = dict(self._cached_ollama)
+            inf_reqs = list(self._pending_inf_requests)
+            self._pending_inf_requests.clear()
+            services = dict(self._cached_services)
+
+        if wddm:
+            gpu_data.update(wddm)
+        if stor_data or disks or volumes:
+            stor_data["disks"] = disks
+            stor_data["volumes"] = volumes
+            stor_data["source_timestamp"] = now_iso
+            stor_data["quality"] = "LIVE"
+
+        sensor_sources = {
+            "hwinfo_available": bool(hwinfo_data),
+            "nvml_available": bool(gpu_data.get("util_pct") is not None),
+            "ram_temp_supported": False,
+            "vrm_temp_supported": False,
+            "chipset_temp_supported": False,
+            "psu_telemetry_supported": False,
+        }
+
         return {
+            "sample_id": str(uuid.uuid4()),
             "collector_seq": seq,
             "monotonic_ts": round(time.monotonic(), 3),
             "timestamp": time.time(),
-            "iso_timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "iso_timestamp": now_iso,
+            "source_timestamp": now_iso,
             "uptime_sec": round(kernel32.GetTickCount64() / 1000.0, 1),
             "cpu": cpu_data,
-            "memory": self._sample_memory(),
-            "gpu": self.nvml.read(),
-            "storage": self._sample_storage(),
+            "memory": mem_data,
+            "gpu": gpu_data,
+            "storage": stor_data,
             "network": self._sample_network(),
-            "llama": self._cached_llama,
-            "services": self._cached_services,
+            "llama": llama,
+            "ollama": ollama,
+            "inference_requests": inf_reqs,
+            "services": services,
+            "win_services": win_services,
+            "processes": processes,
+            "scheduled_tasks": tasks,
             "sensors": hwinfo_data,
+            "sensor_sources": sensor_sources,
         }
 
 
@@ -575,6 +942,8 @@ class PersistentPusher:
             "Content-Type": "application/json",
             "Connection": "keep-alive",
         }
+        if INGEST_TOKEN:
+            headers["Authorization"] = f"Bearer {INGEST_TOKEN}"
         for attempt in range(2):
             try:
                 if self.conn is None:
@@ -605,6 +974,9 @@ def main():
     signal.signal(signal.SIGTERM, _handle_sig)
 
     sampler = WorkstationSampler()
+    if args.once:
+        sampler._refresh_deep_windows_probes()
+        sampler._refresh_slow_probes()
     # Warm up delta counters once before first real sample
     sampler.collect(0)
     time.sleep(0.25)
@@ -630,7 +1002,8 @@ def main():
                 try:
                     pusher.push(frame)
                 except Exception as exc:
-                    sys.stderr.write(f"[push error] {exc}\n")
+                    if sys.stderr:
+                        sys.stderr.write(f"[push error] {exc}\n")
 
             if args.once:
                 break

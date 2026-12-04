@@ -9,6 +9,8 @@ streams real-time 1 Hz updates over SSE (/api/telemetry/stream), and serves
 the Stitch React dashboard (dist/) on port 8085.
 """
 
+import argparse
+from collections import deque
 from contextlib import contextmanager
 import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,8 +34,18 @@ SNAPSHOT_INTERVAL_SEC = 15.0
 STALE_AFTER_SEC = 4.0
 OFFLINE_AFTER_SEC = 12.0
 RETENTION_DAYS = 30
-API_HOST = os.environ.get("TELEMETRY_API_HOST", "0.0.0.0")
+API_HOST = os.environ.get("TELEMETRY_API_HOST", "127.0.0.1")
 API_PORT = int(os.environ.get("TELEMETRY_API_PORT", "8085"))
+INGEST_TOKEN = os.environ.get("TELEMETRY_INGEST_TOKEN", "")
+ADMIN_TOKEN = os.environ.get("TELEMETRY_ADMIN_TOKEN", "")
+ALLOWED_ORIGINS = {
+    o.strip()
+    for o in os.environ.get(
+        "ALLOWED_ORIGINS",
+        "http://192.168.137.50:8085,http://127.0.0.1:8085,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if o.strip()
+}
 MAX_CHART_POINTS = 300
 BUSY_TIMEOUT_MS = 5000
 EVENT_COOLDOWN_SEC = 10.0
@@ -91,7 +103,11 @@ latest_state = {
     "last_snapshot_mono": 0.0,
     "workstation_online": False,
     "workstation_stale": True,
+    "clock_skew_sec": None,
+    "db_ok": True,
 }
+_seen_sample_ids: deque = deque(maxlen=1024)
+_seen_sample_set: set[str] = set()
 
 # Cache for Mini PC self-net delta and 60s baselines/correlations
 _prev_mini_cpu = None
@@ -101,6 +117,36 @@ _cached_baselines = None
 _cached_baselines_mono = 0.0
 _cached_corr = None
 _cached_corr_mono = 0.0
+_api_metrics_lock = threading.Lock()
+_api_latencies_ms: deque = deque(maxlen=500)
+_api_req_total = 0
+_api_req_errors = 0
+
+
+def _record_api_metric(latency_ms: float, is_error: bool):
+    global _api_req_total, _api_req_errors
+    with _api_metrics_lock:
+        _api_req_total += 1
+        if is_error:
+            _api_req_errors += 1
+        _api_latencies_ms.append(round(latency_ms, 2))
+
+
+def _get_api_metrics() -> dict:
+    with _api_metrics_lock:
+        lats = sorted(_api_latencies_ms)
+        tot = _api_req_total
+        errs = _api_req_errors
+    if not lats:
+        return {"total_requests": tot, "error_count": errs, "avg_latency_ms": None, "p95_latency_ms": None}
+    n = len(lats)
+    p95 = lats[min(n - 1, int(math.ceil(0.95 * n)) - 1)]
+    return {
+        "total_requests": tot,
+        "error_count": errs,
+        "avg_latency_ms": round(sum(lats) / n, 2),
+        "p95_latency_ms": round(p95, 2),
+    }
 
 
 # ==========================================
@@ -123,9 +169,23 @@ def init_db():
         cur = conn.cursor()
         cur.execute(
             """
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                applied_utc TEXT NOT NULL
+            );
+            """
+        )
+        cur.execute(
+            """
             CREATE TABLE IF NOT EXISTS snapshots (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sample_id TEXT,
                 timestamp TEXT NOT NULL,
+                source_ts_utc TEXT,
+                collector_ts_utc TEXT,
+                clock_skew_sec REAL,
+                quality TEXT DEFAULT 'LIVE',
                 cpu_pct REAL,
                 cpu_temp REAL,
                 cpu_clock_mhz INTEGER,
@@ -164,6 +224,145 @@ def init_db():
         )
         cur.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(timestamp);")
         conn.commit()
+    migrate_db()
+
+
+def migrate_db():
+    """Apply non-destructive schema migrations while preserving all existing rows."""
+    now_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    with get_db_connection() as conn:
+        cur = conn.cursor()
+        applied = {
+            row[0] for row in cur.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        if 1 not in applied:
+            existing_cols = {
+                row[1] for row in cur.execute("PRAGMA table_info(snapshots)").fetchall()
+            }
+            for col_name, col_def in (
+                ("sample_id", "TEXT"),
+                ("source_ts_utc", "TEXT"),
+                ("collector_ts_utc", "TEXT"),
+                ("clock_skew_sec", "REAL"),
+                ("quality", "TEXT DEFAULT 'LIVE'"),
+            ):
+                if col_name not in existing_cols:
+                    cur.execute(f"ALTER TABLE snapshots ADD COLUMN {col_name} {col_def};")
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_snapshots_sample_id ON snapshots(sample_id) WHERE sample_id IS NOT NULL;"
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS machines (
+                    machine_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    os TEXT,
+                    host_ip TEXT,
+                    last_seen_utc TEXT,
+                    status TEXT NOT NULL DEFAULT 'UNKNOWN'
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS metric_definitions (
+                    metric_id TEXT PRIMARY KEY,
+                    unit TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    warn_threshold REAL,
+                    crit_threshold REAL
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS collection_health (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_utc TEXT NOT NULL,
+                    machine_id TEXT NOT NULL,
+                    source_name TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    error_message TEXT,
+                    latency_ms REAL
+                );
+                """
+            )
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_collection_health_ts ON collection_health(ts_utc);")
+            cur.execute(
+                "INSERT INTO schema_migrations (version, name, applied_utc) VALUES (?, ?, ?)",
+                (1, "v1_canonical_timestamps_idempotency_machines", now_utc),
+            )
+        if 2 not in applied:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS inference_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    machine_id TEXT NOT NULL,
+                    engine TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    started_utc TEXT NOT NULL,
+                    last_seen_utc TEXT NOT NULL,
+                    state TEXT NOT NULL
+                );
+                """
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS inference_requests (
+                    request_id TEXT PRIMARY KEY,
+                    ts_utc TEXT NOT NULL,
+                    engine TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    prompt_tokens INTEGER,
+                    gen_tokens INTEGER,
+                    prompt_tok_s REAL,
+                    gen_tok_s REAL,
+                    duration_ms REAL
+                );
+                """
+            )
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_inf_req_ts ON inference_requests(ts_utc);")
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS incidents (
+                    incident_id TEXT PRIMARY KEY,
+                    machine_id TEXT NOT NULL,
+                    metric TEXT NOT NULL,
+                    trigger_value REAL,
+                    threshold REAL,
+                    first_observed_utc TEXT NOT NULL,
+                    last_observed_utc TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    acknowledged INTEGER NOT NULL DEFAULT 0,
+                    silenced_until_utc TEXT,
+                    supporting_evidence TEXT,
+                    recovery_evidence TEXT,
+                    notes_json TEXT NOT NULL DEFAULT '[]'
+                );
+                """
+            )
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_incidents_state ON incidents(state);")
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_utc TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    target TEXT NOT NULL,
+                    prev_state TEXT,
+                    next_state TEXT,
+                    details TEXT
+                );
+                """
+            )
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts_utc);")
+            cur.execute(
+                "INSERT INTO schema_migrations (version, name, applied_utc) VALUES (?, ?, ?)",
+                (2, "v2_inference_incidents_audit", now_utc),
+            )
+        conn.commit()
 
 
 def db_writer_loop():
@@ -180,11 +379,12 @@ def db_writer_loop():
                 if kind == "snapshot":
                     cur.execute(
                         """
-                        INSERT INTO snapshots (
-                            timestamp, cpu_pct, cpu_temp, cpu_clock_mhz, ram_pct, ram_used_gb,
+                        INSERT OR IGNORE INTO snapshots (
+                            sample_id, timestamp, source_ts_utc, collector_ts_utc, clock_skew_sec, quality,
+                            cpu_pct, cpu_temp, cpu_clock_mhz, ram_pct, ram_used_gb,
                             gpu_util_pct, gpu_vram_mb, gpu_temp, io_total_mbs,
                             ollama_loaded, ollama_model, prompt_eval_speed, eval_speed
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         payload,
                     )
@@ -193,9 +393,23 @@ def db_writer_loop():
                         "INSERT INTO events (timestamp, event_type, summary, details) VALUES (?, ?, ?, ?)",
                         payload,
                     )
+                elif kind == "inference_request":
+                    cur.execute(
+                        """
+                        INSERT OR IGNORE INTO inference_requests (
+                            request_id, ts_utc, engine, model, prompt_tokens, gen_tokens,
+                            prompt_tok_s, gen_tok_s, duration_ms
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        payload,
+                    )
                 conn.commit()
+                with state_lock:
+                    latest_state["db_ok"] = True
         except Exception as exc:
             logger.error(f"DB writer error ({kind}): {exc}")
+            with state_lock:
+                latest_state["db_ok"] = False
         finally:
             db_write_queue.task_done()
 
@@ -321,45 +535,300 @@ def sample_minipc_local() -> dict:
 
 
 # ==========================================
-# ALERT & HEALTH SCORE ENGINE (DEBOUNCED)
+# HEALTH SCORES (3 DOCUMENTED SCORES)
+# ==========================================
+def _score_linear(val, warn_t: float, crit_t: float) -> float | None:
+    if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val):
+        return None
+    if val <= warn_t:
+        return 100.0
+    if val >= crit_t:
+        return 0.0
+    return round(100.0 * (crit_t - float(val)) / (crit_t - warn_t), 1)
+
+
+def compute_health_scores(ws: dict, mini: dict, ws_online: bool, ws_stale: bool, db_ok: bool) -> dict:
+    cpu = ws.get("cpu", {})
+    mem = ws.get("memory", {})
+    gpu = ws.get("gpu", {})
+    vram_tot = gpu.get("vram_total_mb")
+    vram_used = gpu.get("vram_used_mb")
+    vram_pct = (vram_used * 100.0 / vram_tot) if (isinstance(vram_used, (int, float)) and isinstance(vram_tot, (int, float)) and vram_tot > 0) else None
+
+    hw_specs = [
+        ("cpu_util", 0.20, cpu.get("usage_pct") if ws_online else None, 75.0, 98.0),
+        ("cpu_temp", 0.20, cpu.get("temp_c") if ws_online else None, 75.0, 95.0),
+        ("gpu_temp", 0.20, gpu.get("temp_c") if ws_online else None, 75.0, 90.0),
+        ("ram_pct", 0.20, mem.get("used_pct") if ws_online else None, 80.0, 96.0),
+        ("vram_pct", 0.20, vram_pct if ws_online else None, 85.0, 98.0),
+    ]
+    hw_comps = []
+    hw_missing = []
+    hw_w_sum = 0.0
+    hw_v_sum = 0.0
+    for name, weight, val, wt, ct in hw_specs:
+        sc = _score_linear(val, wt, ct)
+        qual = "UNAVAILABLE" if sc is None else ("STALE" if ws_stale else "LIVE")
+        if sc is None:
+            hw_missing.append(name)
+        else:
+            hw_w_sum += weight
+            hw_v_sum += sc * weight
+        hw_comps.append({"metric": name, "weight": weight, "value": val, "score": sc, "quality": qual})
+    hw_score = round(hw_v_sum / hw_w_sum) if hw_w_sum > 0 else None
+    hw_cov = round(hw_w_sum * 100.0, 1)
+
+    mon_specs = [
+        ("z440_online", 0.35, 100.0 if ws_online else 0.0, "LIVE" if ws_online else "UNAVAILABLE"),
+        ("z440_fresh", 0.25, 100.0 if (ws_online and not ws_stale) else 0.0, "LIVE" if (ws_online and not ws_stale) else "STALE"),
+        ("sqlite_db_ok", 0.20, 100.0 if db_ok else 0.0, "LIVE" if db_ok else "ERROR"),
+        ("sensor_coverage", 0.20, hw_cov, "CALCULATED"),
+    ]
+    mon_score = round(sum(w * sc for _, w, sc, _ in mon_specs))
+    mon_comps = [{"metric": m, "weight": w, "value": sc, "score": sc, "quality": q} for m, w, sc, q in mon_specs]
+
+    llama = ws.get("llama", {}) if ws_online else {}
+    svcs = ws.get("services") if (ws_online and isinstance(ws.get("services"), dict)) else {}
+    crit_svcs = [s for s in svcs.values() if isinstance(s, dict) and s.get("critical")]
+    crit_up_pct = (
+        round(sum(1 for s in crit_svcs if s.get("online")) * 100.0 / len(crit_svcs), 1)
+        if crit_svcs
+        else None
+    )
+    wl_specs = [
+        ("llama_reachable", 0.50, (100.0 if llama.get("online") else 0.0) if ws_online else None),
+        ("critical_services", 0.50, crit_up_pct),
+    ]
+    wl_comps = []
+    wl_missing = []
+    wl_w_sum = 0.0
+    wl_v_sum = 0.0
+    for name, weight, sc in wl_specs:
+        if sc is None:
+            wl_missing.append(name)
+        else:
+            wl_w_sum += weight
+            wl_v_sum += sc * weight
+        wl_comps.append({"metric": name, "weight": weight, "value": sc, "score": sc, "quality": "LIVE" if sc is not None else "UNAVAILABLE"})
+    wl_score = round(wl_v_sum / wl_w_sum) if wl_w_sum > 0 else None
+
+    return {
+        "hardwareHealth": {
+            "score": hw_score,
+            "coveragePct": hw_cov,
+            "formula": "weighted_mean(available_hardware_sensors) [missing excluded, never 100%]",
+            "missingMetrics": hw_missing,
+            "components": hw_comps,
+        },
+        "monitoringHealth": {
+            "score": mon_score,
+            "coveragePct": 100.0,
+            "formula": "0.35*z440_online + 0.25*z440_fresh + 0.20*sqlite_db_ok + 0.20*sensor_coverage",
+            "missingMetrics": [],
+            "components": mon_comps,
+        },
+        "workloadHealth": {
+            "score": wl_score,
+            "coveragePct": round(wl_w_sum * 100.0, 1),
+            "formula": "weighted_mean(llama_reachable, critical_services)",
+            "missingMetrics": wl_missing,
+            "components": wl_comps,
+        },
+    }
+
+
+# ==========================================
+# PERSISTENT ALERT & INCIDENT ENGINE (HYSTERESIS)
 # ==========================================
 class AlertEngine:
+    # (rule_id, subsys, title, warn_enter, warn_exit, crit_enter, crit_exit)
     RULES = [
-        ("ALERT-RAM-HIGH", "Memory", "HP Z440 RAM Pressure", 88.0, 95.0),
-        ("ALERT-VRAM-HIGH", "GPU", "Quadro P400 VRAM Pressure", 88.0, 96.0),
-        ("ALERT-GPU-TEMP", "Thermal", "Quadro P400 High Temperature", 78.0, 88.0),
-        ("ALERT-CPU-HIGH", "CPU", "HP Z440 Sustained CPU Load", 90.0, 98.0),
+        ("ALERT-RAM-HIGH", "Memory", "HP Z440 RAM Pressure", 88.0, 84.0, 95.0, 91.0),
+        ("ALERT-VRAM-HIGH", "GPU", "Quadro P400 VRAM Pressure", 88.0, 84.0, 96.0, 92.0),
+        ("ALERT-GPU-TEMP", "Thermal", "Quadro P400 High Temperature", 78.0, 74.0, 88.0, 84.0),
+        ("ALERT-CPU-HIGH", "CPU", "HP Z440 Sustained CPU Load", 90.0, 85.0, 98.0, 94.0),
     ]
+    STREAK_REQUIRED = 2
 
     def __init__(self):
-        self.active_states = {}  # rule_id -> (severity, last_write_mono)
+        self.lock = threading.Lock()
+        self.incidents: dict[str, dict] = {}
+        self.breach_streaks: dict[str, int] = {}
+        self.recover_streaks: dict[str, int] = {}
+
+    def load_from_db(self):
+        try:
+            with get_db_connection(timeout=5.0) as conn:
+                rows = conn.execute(
+                    """
+                    SELECT incident_id, machine_id, metric, trigger_value, threshold,
+                           first_observed_utc, last_observed_utc, state, severity,
+                           acknowledged, silenced_until_utc, supporting_evidence, recovery_evidence, notes_json
+                    FROM incidents
+                    """
+                ).fetchall()
+            with self.lock:
+                self.incidents.clear()
+                for r in rows:
+                    self.incidents[r[0]] = {
+                        "incident_id": r[0],
+                        "machine_id": r[1],
+                        "metric": r[2],
+                        "trigger_value": r[3],
+                        "threshold": r[4],
+                        "first_observed_utc": r[5],
+                        "last_observed_utc": r[6],
+                        "state": r[7],
+                        "severity": r[8],
+                        "acknowledged": bool(r[9]),
+                        "silenced_until_utc": r[10],
+                        "supporting_evidence": r[11] or "",
+                        "recovery_evidence": r[12] or "",
+                        "notes": json.loads(r[13] or "[]"),
+                    }
+        except Exception as exc:
+            logger.warning(f"Failed loading incidents from DB: {exc}")
+
+    def _upsert_incident_db(self, inc: dict):
+        try:
+            with get_db_connection(timeout=5.0) as conn:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    """
+                    INSERT INTO incidents (
+                        incident_id, machine_id, metric, trigger_value, threshold,
+                        first_observed_utc, last_observed_utc, state, severity,
+                        acknowledged, silenced_until_utc, supporting_evidence, recovery_evidence, notes_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(incident_id) DO UPDATE SET
+                        trigger_value=excluded.trigger_value,
+                        threshold=excluded.threshold,
+                        last_observed_utc=excluded.last_observed_utc,
+                        state=excluded.state,
+                        severity=excluded.severity,
+                        acknowledged=excluded.acknowledged,
+                        silenced_until_utc=excluded.silenced_until_utc,
+                        supporting_evidence=excluded.supporting_evidence,
+                        recovery_evidence=excluded.recovery_evidence,
+                        notes_json=excluded.notes_json
+                    """,
+                    (
+                        inc["incident_id"],
+                        inc["machine_id"],
+                        inc["metric"],
+                        inc["trigger_value"],
+                        inc["threshold"],
+                        inc["first_observed_utc"],
+                        inc["last_observed_utc"],
+                        inc["state"],
+                        inc["severity"],
+                        1 if inc["acknowledged"] else 0,
+                        inc["silenced_until_utc"],
+                        inc["supporting_evidence"],
+                        inc["recovery_evidence"],
+                        json.dumps(inc["notes"]),
+                    ),
+                )
+                conn.commit()
+        except Exception as exc:
+            logger.error(f"Incident DB upsert error: {exc}")
+
+    def mutate(self, incident_id: str, action: str, value=None, note_text: str = "", actor: str = "operator", silence_minutes: int = 60) -> tuple[int, dict]:
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        now_iso = now_utc.isoformat()
+        with self.lock:
+            inc = self.incidents.get(incident_id)
+            if not inc:
+                return 404, {"error": f"Incident '{incident_id}' not found"}
+
+            prev_state = f"state={inc['state']},ack={inc['acknowledged']},silenced={inc['silenced_until_utc']}"
+            changed = False
+
+            if action == "acknowledge":
+                target = bool(value) if isinstance(value, bool) else not inc["acknowledged"]
+                if inc["acknowledged"] != target:
+                    inc["acknowledged"] = target
+                    changed = True
+            elif action == "silence":
+                if inc["state"] == "resolved":
+                    return 409, {"error": "Cannot silence a resolved incident"}
+                target = bool(value) if isinstance(value, bool) else (inc["silenced_until_utc"] is None)
+                new_until = (now_utc + datetime.timedelta(minutes=max(1, silence_minutes))).isoformat() if target else None
+                if (inc["silenced_until_utc"] is not None) != target:
+                    inc["silenced_until_utc"] = new_until
+                    changed = True
+            elif action == "resolve":
+                target_state = value if value in ("resolved", "active") else ("active" if inc["state"] == "resolved" else "resolved")
+                if inc["state"] != target_state:
+                    inc["state"] = target_state
+                    if target_state == "resolved":
+                        inc["recovery_evidence"] = inc.get("recovery_evidence") or f"Resolved by {actor} at {now_iso}"
+                    changed = True
+            elif action == "add_note":
+                txt = (note_text or "").strip()[:500]
+                if not txt:
+                    return 400, {"error": "noteText is required"}
+                inc["notes"].insert(0, {"author": actor, "time": now_iso, "text": txt})
+                changed = True
+            else:
+                return 400, {"error": f"Unsupported action '{action}'"}
+
+            if changed:
+                self._upsert_incident_db(inc)
+                next_state = f"state={inc['state']},ack={inc['acknowledged']},silenced={inc['silenced_until_utc']}"
+                try:
+                    with get_db_connection(timeout=5.0) as conn:
+                        conn.execute(
+                            "INSERT INTO audit_log (ts_utc, actor, action, target, prev_state, next_state, details) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (now_iso, actor, action, incident_id, prev_state, next_state, note_text[:200] if note_text else None),
+                        )
+                        conn.commit()
+                except Exception as exc:
+                    logger.error(f"Audit log error: {exc}")
+
+            return 200, {"ok": True, "changed": changed, "id": incident_id, "incident": dict(inc)}
+
+    def get_ui_incidents(self) -> list[dict]:
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
+        with self.lock:
+            out = []
+            for inc in self.incidents.values():
+                sil_until = inc.get("silenced_until_utc")
+                is_silenced = False
+                if isinstance(sil_until, str) and sil_until:
+                    dt = _parse_iso_utc(sil_until)
+                    is_silenced = bool(dt and dt > now_utc)
+                out.append({
+                    "id": inc["incident_id"],
+                    "title": inc["metric"],
+                    "severity": inc["severity"],
+                    "status": "resolved" if inc["state"] == "resolved" else "active",
+                    "state": inc["state"],
+                    "freshness": "UNKNOWN" if inc["state"] == "UNKNOWN" else "LIVE",
+                    "sourceId": "minipc-alert-engine@192.168.137.50",
+                    "isDemoFixture": False,
+                    "subsystem": inc["machine_id"],
+                    "timestamp": inc["last_observed_utc"],
+                    "firstObserved": inc["first_observed_utc"],
+                    "acknowledged": inc["acknowledged"],
+                    "silenced": is_silenced,
+                    "silencedUntil": sil_until,
+                    "metrics": [{"label": "Trigger / Threshold", "value": f"{inc['trigger_value']} / {inc['threshold']}"}],
+                    "rca": inc["supporting_evidence"],
+                    "recoveryEvidence": inc["recovery_evidence"],
+                    "notes": list(inc["notes"]),
+                })
+            return out
 
     def evaluate(self, ws: dict, ws_stale: bool, ws_online: bool):
-        score = 100
-        alerts = []
         triggered_events = []
-        now_mono = time.monotonic()
-        now_ts = time.time()
-
-        if not ws_online or ws_stale:
-            score -= 35
-            alerts.append(
-                {
-                    "rule_id": "ALERT-WS-STALE",
-                    "title": "Workstation Telemetry Stale / Offline" if not ws_online else "Workstation Push Delayed (>4s)",
-                    "severity": "critical" if not ws_online else "warning",
-                    "state": "active",
-                    "subsystem": "Network / Push",
-                    "ts": now_ts,
-                    "details": "No 1 Hz frame received from 192.168.137.1 within threshold.",
-                }
-            )
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
         mem_pct = ws.get("memory", {}).get("used_pct")
         gpu = ws.get("gpu", {})
-        vram_tot = gpu.get("vram_total_mb") or 2048.0
+        vram_tot = gpu.get("vram_total_mb")
         vram_used = gpu.get("vram_used_mb")
-        vram_pct = (vram_used * 100.0 / vram_tot) if (isinstance(vram_used, (int, float)) and vram_tot > 0) else None
+        vram_pct = (vram_used * 100.0 / vram_tot) if (isinstance(vram_used, (int, float)) and isinstance(vram_tot, (int, float)) and vram_tot > 0) else None
         gpu_temp = gpu.get("temp_c")
         cpu_pct = ws.get("cpu", {}).get("usage_pct")
 
@@ -370,48 +839,108 @@ class AlertEngine:
             "ALERT-CPU-HIGH": (cpu_pct, "%"),
         }
 
-        for rule_id, subsys, title, warn_t, crit_t in self.RULES:
-            val, unit = values[rule_id]
-            new_sev = None
-            if isinstance(val, (int, float)):
-                if val >= crit_t:
-                    new_sev = "critical"
-                    score -= 20
-                elif val >= warn_t:
-                    new_sev = "warning"
-                    score -= 10
-
-            prev_entry = self.active_states.get(rule_id)
-            prev_sev = prev_entry[0] if prev_entry else None
-            last_write = prev_entry[1] if prev_entry else 0.0
-
-            if new_sev is not None:
-                alerts.append(
-                    {
-                        "rule_id": rule_id,
-                        "title": title,
-                        "severity": new_sev,
+        with self.lock:
+            # Handle workstation offline/stale incident
+            ws_inc = self.incidents.get("ALERT-WS-STALE")
+            if not ws_online or ws_stale:
+                sev = "critical" if not ws_online else "warning"
+                ev = "Workstation offline (>12s)" if not ws_online else "Workstation push delayed (>4s)"
+                if not ws_inc or ws_inc["state"] == "resolved":
+                    ws_inc = {
+                        "incident_id": "ALERT-WS-STALE",
+                        "machine_id": "z440",
+                        "metric": "Workstation Connectivity",
+                        "trigger_value": None,
+                        "threshold": STALE_AFTER_SEC,
+                        "first_observed_utc": now_iso,
+                        "last_observed_utc": now_iso,
                         "state": "active",
-                        "subsystem": subsys,
-                        "ts": now_ts,
-                        "details": f"Measured {val:.1f}{unit} (warn {warn_t}{unit}, crit {crit_t}{unit})",
+                        "severity": sev,
+                        "acknowledged": False,
+                        "silenced_until_utc": None,
+                        "supporting_evidence": ev,
+                        "recovery_evidence": "",
+                        "notes": ws_inc["notes"] if ws_inc else [],
                     }
-                )
-                # Write immediately on new trigger or escalation (debounced by EVENT_COOLDOWN_SEC)
-                if (prev_sev is None or (prev_sev == "warning" and new_sev == "critical")) and (
-                    now_mono - last_write >= EVENT_COOLDOWN_SEC
-                ):
-                    self.active_states[rule_id] = (new_sev, now_mono)
-                    triggered_events.append((rule_id, f"{title} ({new_sev.upper()})", f"{val:.1f}{unit}"))
-                elif prev_sev is None:
-                    self.active_states[rule_id] = (new_sev, last_write)
-            elif prev_sev is not None:
-                # Resolved
-                if now_mono - last_write >= EVENT_COOLDOWN_SEC:
-                    triggered_events.append((f"{rule_id}_RESOLVED", f"{title} resolved", f"Returned below {warn_t}{unit}"))
-                self.active_states.pop(rule_id, None)
+                    self.incidents["ALERT-WS-STALE"] = ws_inc
+                    self._upsert_incident_db(ws_inc)
+                    triggered_events.append(("ALERT-WS-STALE", ev, ev))
+                else:
+                    ws_inc["last_observed_utc"] = now_iso
+                    ws_inc["severity"] = sev
+                    ws_inc["supporting_evidence"] = ev
+            elif ws_inc and ws_inc["state"] == "active":
+                ws_inc["state"] = "resolved"
+                ws_inc["last_observed_utc"] = now_iso
+                ws_inc["recovery_evidence"] = f"Workstation heartbeat resumed at {now_iso}"
+                self._upsert_incident_db(ws_inc)
+                triggered_events.append(("ALERT-WS-STALE_RESOLVED", "Workstation online", now_iso))
 
-        return max(0, min(100, int(score))), alerts, triggered_events
+            for rule_id, subsys, title, w_enter, w_exit, c_enter, c_exit in self.RULES:
+                val, unit = values[rule_id]
+                inc = self.incidents.get(rule_id)
+
+                # Missing reading -> never trigger or clear; mark UNKNOWN if active (RCA-08)
+                if not ws_online or not isinstance(val, (int, float)) or not math.isfinite(val):
+                    if inc and inc["state"] == "active":
+                        inc["state"] = "UNKNOWN"
+                        inc["last_observed_utc"] = now_iso
+                        self._upsert_incident_db(inc)
+                    continue
+
+                if val >= c_enter:
+                    breach_sev, thresh = "critical", c_enter
+                elif val >= w_enter:
+                    breach_sev, thresh = "warning", w_enter
+                else:
+                    breach_sev, thresh = None, None
+
+                if breach_sev is not None:
+                    self.recover_streaks[rule_id] = 0
+                    self.breach_streaks[rule_id] = self.breach_streaks.get(rule_id, 0) + 1
+                    if self.breach_streaks[rule_id] >= self.STREAK_REQUIRED:
+                        if not inc or inc["state"] == "resolved":
+                            inc = {
+                                "incident_id": rule_id,
+                                "machine_id": "z440",
+                                "metric": title,
+                                "trigger_value": round(float(val), 2),
+                                "threshold": thresh,
+                                "first_observed_utc": now_iso,
+                                "last_observed_utc": now_iso,
+                                "state": "active",
+                                "severity": breach_sev,
+                                "acknowledged": False,
+                                "silenced_until_utc": None,
+                                "supporting_evidence": f"Measured {val:.1f}{unit} >= {thresh}{unit} for {self.breach_streaks[rule_id]} samples",
+                                "recovery_evidence": "",
+                                "notes": inc["notes"] if inc else [],
+                            }
+                            self.incidents[rule_id] = inc
+                            self._upsert_incident_db(inc)
+                            triggered_events.append((rule_id, f"{title} ({breach_sev.upper()})", f"{val:.1f}{unit}"))
+                        else:
+                            inc["state"] = "active"
+                            inc["last_observed_utc"] = now_iso
+                            inc["trigger_value"] = round(float(val), 2)
+                            if inc["severity"] == "warning" and breach_sev == "critical":
+                                inc["severity"] = "critical"
+                                inc["threshold"] = c_enter
+                            self._upsert_incident_db(inc)
+                else:
+                    self.breach_streaks[rule_id] = 0
+                    if inc and inc["state"] in ("active", "UNKNOWN"):
+                        exit_thresh = c_exit if inc["severity"] == "critical" else w_exit
+                        if val <= exit_thresh:
+                            self.recover_streaks[rule_id] = self.recover_streaks.get(rule_id, 0) + 1
+                            if self.recover_streaks[rule_id] >= self.STREAK_REQUIRED:
+                                inc["state"] = "resolved"
+                                inc["last_observed_utc"] = now_iso
+                                inc["recovery_evidence"] = f"Measured {val:.1f}{unit} <= exit {exit_thresh}{unit}"
+                                self._upsert_incident_db(inc)
+                                triggered_events.append((f"{rule_id}_RESOLVED", f"{title} resolved", inc["recovery_evidence"]))
+
+        return self.get_ui_incidents(), triggered_events
 
 
 alert_engine = AlertEngine()
@@ -445,6 +974,72 @@ def _sum_net(net_obj):
     return (round(rx, 2), round(tx, 2)) if found else (None, None)
 
 
+def _calc_io_total(stor: dict):
+    r = stor.get("read_mbps")
+    w = stor.get("write_mbps")
+    if isinstance(r, (int, float)) and isinstance(w, (int, float)):
+        return round(float(r) + float(w), 2)
+    if isinstance(r, (int, float)):
+        return round(float(r), 2)
+    if isinstance(w, (int, float)):
+        return round(float(w), 2)
+    return None
+
+
+def _build_snapshot_tuple(ws_snap: dict, collector_iso: str, clock_skew_sec, quality: str = "LIVE") -> tuple:
+    cpu = ws_snap.get("cpu", {})
+    mem = ws_snap.get("memory", {})
+    gpu = ws_snap.get("gpu", {})
+    stor = ws_snap.get("storage", {})
+    llama = ws_snap.get("llama", {})
+    source_iso = ws_snap.get("source_timestamp") or ws_snap.get("iso_timestamp") or collector_iso
+    return (
+        ws_snap.get("sample_id"),
+        collector_iso,
+        source_iso,
+        collector_iso,
+        clock_skew_sec,
+        quality,
+        cpu.get("usage_pct"),
+        cpu.get("temp_c"),
+        int(cpu["freq_mhz"]) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
+        mem.get("used_pct"),
+        mem.get("used_gb"),
+        gpu.get("util_pct"),
+        gpu.get("vram_used_mb"),
+        gpu.get("temp_c"),
+        _calc_io_total(stor),
+        1 if llama.get("online") and llama.get("model") else 0,
+        llama.get("model"),
+        llama.get("prompt_tok_s"),
+        llama.get("gen_tok_s"),
+    )
+
+
+def _metric_envelope(
+    metric: str,
+    value,
+    unit: str,
+    source: str,
+    source_ts: str | None,
+    collector_ts: str | None,
+    age_seconds: float | None,
+    quality: str,
+) -> dict:
+    valid = quality == "LIVE" and value is not None
+    return {
+        "metric": metric,
+        "value": value,
+        "unit": unit,
+        "source": source,
+        "source_timestamp": source_ts,
+        "collector_timestamp": collector_ts,
+        "quality": quality,
+        "age_seconds": age_seconds,
+        "valid": valid,
+    }
+
+
 def build_ui_payload() -> dict:
     with state_lock:
         ws = dict(latest_state["workstation"])
@@ -454,8 +1049,12 @@ def build_ui_payload() -> dict:
         ws_online = latest_state["workstation_online"]
         ws_stale = latest_state["workstation_stale"]
         last_mono = latest_state["last_ws_ingest_mono"]
+        last_ingest_iso = latest_state["last_ws_ingest_iso"]
+        clock_skew_sec = latest_state["clock_skew_sec"]
+        db_ok = latest_state["db_ok"]
         seq = latest_state["last_ws_seq"]
 
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
     age_sec = round(time.monotonic() - last_mono, 2) if last_mono is not None else None
     ws_quality = "STALE" if (ws_online and ws_stale) else ("LIVE" if ws_online else "UNAVAILABLE")
 
@@ -472,27 +1071,49 @@ def build_ui_payload() -> dict:
     llama = ws.get("llama", {})
     sensors = ws.get("sensors", {})
 
+    ws_source_iso = ws.get("source_timestamp") or ws.get("iso_timestamp")
+    mini_ts = mini.get("timestamp")
+    mini_source_iso = (
+        datetime.datetime.fromtimestamp(mini_ts, tz=datetime.timezone.utc).isoformat()
+        if isinstance(mini_ts, (int, float))
+        else None
+    )
+
+    def _m_qual(val, group_qual=None):
+        if not ws_online:
+            return "UNAVAILABLE"
+        if ws_stale:
+            return "STALE"
+        if val is None:
+            return "UNAVAILABLE"
+        return group_qual or "LIVE"
+
     z440_patch = {
         "quality": ws_quality,
         "sourceId": "z440-1hz-push@192.168.137.1",
-        "sampledAtIso": ws.get("iso_timestamp") or datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "sampledAtIso": ws_source_iso,
+        "collectorTimestampIso": last_ingest_iso,
+        "clockSkewSec": clock_skew_sec,
         "uptime": _format_uptime(ws.get("uptime_sec")),
         "healthScore": health_score,
         "cpuUtil": cpu.get("usage_pct"),
         "cpuClock": round(cpu["freq_mhz"] / 1000.0, 2) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
         "cpuTemp": cpu.get("temp_c"),
         "perCorePct": cpu.get("per_core_pct") or [],
+        "perCoreMhz": cpu.get("per_core_mhz") or [],
         "gpuLoad": gpu.get("util_pct"),
         "gpuTemp": gpu.get("temp_c"),
         "gpuVramUsed": round(gpu["vram_used_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_used_mb"), (int, float)) else None,
-        "gpuVramTotal": round(gpu["vram_total_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_total_mb"), (int, float)) else 2.0,
+        "gpuVramTotal": round(gpu["vram_total_mb"] / 1024.0, 2) if isinstance(gpu.get("vram_total_mb"), (int, float)) else None,
         "gpuPower": gpu.get("power_w"),
+        "wddmDedicatedMb": gpu.get("wddm_dedicated_mb"),
+        "wddmSharedMb": gpu.get("wddm_shared_mb"),
         "ramPct": mem.get("used_pct"),
         "ramUsedGb": mem.get("used_gb"),
         "ramFreeGb": mem.get("available_gb"),
-        "ramTotalGb": round(mem["total_gb"], 1) if isinstance(mem.get("total_gb"), (int, float)) else 32.0,
+        "ramTotalGb": round(mem["total_gb"], 1) if isinstance(mem.get("total_gb"), (int, float)) else None,
         "storagePct": stor.get("c_used_pct"),
-        "storageTotalGb": round(stor["c_total_gb"]) if isinstance(stor.get("c_total_gb"), (int, float)) else 512,
+        "storageTotalGb": round(stor["c_total_gb"]) if isinstance(stor.get("c_total_gb"), (int, float)) else None,
         "storageUsedGb": (
             round(stor["c_total_gb"] - stor["c_free_gb"])
             if isinstance(stor.get("c_total_gb"), (int, float)) and isinstance(stor.get("c_free_gb"), (int, float))
@@ -500,24 +1121,38 @@ def build_ui_payload() -> dict:
         ),
         "storageReadMbps": stor.get("read_mbps"),
         "storageWriteMbps": stor.get("write_mbps"),
+        "disks": stor.get("disks") or [],
+        "volumes": stor.get("volumes") or [],
         "activeModel": llama.get("model") or "UNAVAILABLE",
+        "inferenceState": llama.get("state") or ("STOPPED" if ws_online else "UNAVAILABLE"),
         "concurrentReq": llama.get("slots_active"),
+        "slotsTotal": llama.get("slots_total"),
         "tokensPerSec": llama.get("gen_tok_s"),
         "promptEvalTps": llama.get("prompt_tok_s"),
+        "lifetimeGenTps": llama.get("lifetime_gen_tok_s"),
+        "lifetimePromptTps": llama.get("lifetime_prompt_tok_s"),
+        "ollama": ws.get("ollama") or {"online": False, "state": "STOPPED", "models": []},
         "netRxMbps": ws_rx,
         "netTxMbps": ws_tx,
+        "networkInterfaces": ws.get("network") or {},
         "servicesUp": srv_up if srv_vals else None,
         "servicesTotal": len(srv_vals) if srv_vals else None,
+        "services": services,
+        "winServices": ws.get("win_services") or {},
+        "processes": ws.get("processes") or [],
+        "scheduledTasks": ws.get("scheduled_tasks") or [],
         "sensors": sensors,
+        "sensorSources": ws.get("sensor_sources") or {},
     }
 
     mini_mem = mini.get("memory", {})
     mini_stor = mini.get("storage", {})
+    mini_quality = "LIVE" if mini_source_iso else "UNAVAILABLE"
     minipc_patch = {
         "verifiedInventory": True,
-        "quality": "LIVE" if mini.get("timestamp") else "UNAVAILABLE",
+        "quality": mini_quality,
         "sourceId": "minipc-local@192.168.137.50",
-        "sampledAtIso": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "sampledAtIso": mini_source_iso,
         "healthScore": health_score,
         "cpuUtil": mini.get("cpu_pct"),
         "cpuTemp": mini.get("cpu_temp_c"),
@@ -541,25 +1176,46 @@ def build_ui_payload() -> dict:
         "osLabel": "Debian 13 (Minipc)",
     }
 
-    incidents = [
-        {
-            "id": str(a.get("rule_id")),
-            "title": str(a.get("title")),
-            "severity": a.get("severity", "info"),
-            "status": "active",
-            "freshness": "LIVE",
-            "sourceId": "minipc-alert-engine@192.168.137.50",
-            "isDemoFixture": False,
-            "subsystem": str(a.get("subsystem", "Telemetry")),
-            "timestamp": datetime.datetime.fromtimestamp(a["ts"], tz=datetime.timezone.utc).isoformat(),
-            "acknowledged": False,
-            "silenced": False,
-            "metrics": [{"label": "Details", "value": str(a.get("details", ""))}],
-            "rca": str(a.get("details", "")),
-            "notes": [],
-        }
-        for a in alerts
-    ]
+    canonical_metrics = {
+        "z440.cpu_utilization": _metric_envelope(
+            "cpu_utilization", cpu.get("usage_pct"), "percent", "Win32_GetSystemTimes",
+            cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(cpu.get("usage_pct"))
+        ),
+        "z440.cpu_temperature": _metric_envelope(
+            "cpu_temperature", cpu.get("temp_c"), "celsius", "HWiNFO",
+            ws_source_iso, last_ingest_iso, age_sec, _m_qual(cpu.get("temp_c"))
+        ),
+        "z440.gpu_utilization": _metric_envelope(
+            "gpu_utilization", gpu.get("util_pct"), "percent", "NVML",
+            gpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(gpu.get("util_pct"))
+        ),
+        "z440.gpu_temperature": _metric_envelope(
+            "gpu_temperature", gpu.get("temp_c"), "celsius", "NVML",
+            gpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(gpu.get("temp_c"))
+        ),
+        "z440.ram_utilization": _metric_envelope(
+            "ram_utilization", mem.get("used_pct"), "percent", "Win32_GlobalMemoryStatusEx",
+            mem.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(mem.get("used_pct"))
+        ),
+        "minipc.cpu_utilization": _metric_envelope(
+            "cpu_utilization", mini.get("cpu_pct"), "percent", "proc_stat",
+            mini_source_iso, now_iso, 0.0 if mini_source_iso else None, mini_quality if mini.get("cpu_pct") is not None else "UNAVAILABLE"
+        ),
+    }
+
+    connectivity = {
+        "z440Connectivity": "OFFLINE" if not ws_online else ("STALE" if ws_stale else "ONLINE"),
+        "minipcConnectivity": "ONLINE" if mini_source_iso else "ERROR",
+        "collectorStatus": "OPERATIONAL" if db_ok else "DEGRADED",
+        "telemetryFreshness": ws_quality,
+        "clockSkewSec": clock_skew_sec,
+    }
+
+    health_scores = compute_health_scores(ws, mini, ws_online, ws_stale, db_ok)
+    comp_score = health_scores["monitoringHealth"]["score"] if health_scores["hardwareHealth"]["score"] is None else round(
+        0.5 * health_scores["hardwareHealth"]["score"] + 0.5 * health_scores["monitoringHealth"]["score"]
+    )
+    incidents = alert_engine.get_ui_incidents()
 
     return {
         "connected": True,
@@ -569,7 +1225,11 @@ def build_ui_payload() -> dict:
         "workstationOnline": ws_online,
         "workstationStale": ws_stale,
         "workstationAgeSec": age_sec,
-        "healthScore": health_score,
+        "healthScore": comp_score,
+        "healthScores": health_scores,
+        "apiMetrics": _get_api_metrics(),
+        "connectivity": connectivity,
+        "metrics": canonical_metrics,
         "profiles": {"z440": z440_patch, "minipc": minipc_patch},
         "incidents": incidents,
     }
@@ -594,6 +1254,20 @@ def broadcast_sse(payload: dict):
 # ==========================================
 # MINI PC ANALYTICS: CORRELATIONS & 7D BASELINES
 # ==========================================
+def _pearson_stats(r: float, n: int) -> tuple[float, float, float]:
+    """Return (two_tailed_p_value, ci95_low, ci95_high) using Fisher z & normal/t approx."""
+    if n <= 3 or abs(r) >= 1.0 - 1e-12:
+        return (0.0 if abs(r) >= 1.0 - 1e-12 else 1.0), r, r
+    z = 0.5 * math.log((1.0 + r) / (1.0 - r))
+    se = 1.0 / math.sqrt(n - 3)
+    ci_low = round(math.tanh(z - 1.96 * se), 3)
+    ci_high = round(math.tanh(z + 1.96 * se), 3)
+    t_stat = abs(r) * math.sqrt((n - 2) / max(1e-12, 1.0 - r * r))
+    # Two-tailed p-value approximation via normal CDF on transformed t for n >= 20
+    p_val = round(min(1.0, max(0.0, math.erfc(t_stat / math.sqrt(2.0)))), 5)
+    return p_val, ci_low, ci_high
+
+
 def compute_correlations() -> dict:
     global _cached_corr, _cached_corr_mono
     now_mono = time.monotonic()
@@ -612,12 +1286,12 @@ def compute_correlations() -> dict:
         cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).isoformat()
         with get_db_connection(timeout=3.0) as conn:
             rows = conn.execute(
-                "SELECT cpu_pct, ram_pct, gpu_util_pct, gpu_temp, io_total_mbs FROM snapshots WHERE timestamp >= ? ORDER BY id DESC LIMIT 240",
+                "SELECT cpu_pct, ram_pct, gpu_util_pct, gpu_temp, io_total_mbs FROM snapshots WHERE timestamp >= ? AND (quality IS NULL OR quality = 'LIVE') ORDER BY id DESC LIMIT 240",
                 (cutoff,),
             ).fetchall()
 
         n_rows = len(rows)
-        if n_rows >= 5:
+        if n_rows >= 20:
             for i in range(len(cols)):
                 for j in range(i + 1, len(cols)):
                     xs, ys = [], []
@@ -626,7 +1300,7 @@ def compute_correlations() -> dict:
                             xs.append(float(r[i]))
                             ys.append(float(r[j]))
                     n = len(xs)
-                    if n < 5:
+                    if n < 20:
                         continue
                     mx, my = sum(xs) / n, sum(ys) / n
                     num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
@@ -636,31 +1310,113 @@ def compute_correlations() -> dict:
                     r_val = round(max(-1.0, min(1.0, num / den)), 3)
                     abs_r = abs(r_val)
                     strength = "STRONG" if abs_r >= 0.7 else ("MODERATE" if abs_r >= 0.4 else "WEAK")
+                    p_val, ci_low, ci_high = _pearson_stats(r_val, n)
+                    direction = "POSITIVE" if r_val >= 0 else "NEGATIVE"
                     pairs.append(
                         {
                             "x_label": cols[i][1],
                             "y_label": cols[j][1],
                             "r": r_val,
+                            "p_value": p_val,
+                            "ci_low": ci_low,
+                            "ci_high": ci_high,
                             "strength": strength,
-                            "direction": "POSITIVE" if r_val >= 0 else "NEGATIVE",
+                            "direction": direction,
                             "n": n,
+                            "causal_claim": False,
+                            "evidence_tier": "L2",
+                            "summary": f"{cols[i][1]} and {cols[j][1]} show {strength.lower()} {direction.lower()} correlation (r={r_val}, n={n}, p={p_val}). Correlation only, not causation.",
                         }
                     )
         pairs.sort(key=lambda p: abs(p["r"]), reverse=True)
     except Exception as exc:
         logger.warning(f"Correlation compute error: {exc}")
 
-    res = {"pairs": pairs[:8]}
+    res = {"pairs": pairs[:8], "min_samples_required": 20}
     _cached_corr = res
     _cached_corr_mono = now_mono
     return res
 
 
-def compute_baselines() -> dict:
+WINDOW_SECONDS_MAP = {
+    "5m": 300,
+    "15m": 900,
+    "1h": 3600,
+    "6h": 21600,
+    "24h": 86400,
+    "7d": 604800,
+}
+RANGE_ALIAS_MAP = {
+    "1h": "1h",
+    "24h": "24h",
+    "7d": "7d",
+}
+
+
+def _parse_iso_utc(ts_str: str) -> datetime.datetime | None:
+    try:
+        dt = datetime.datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        return None
+
+
+def _compute_coverage(timestamps_iso: list[str], window_sec: float) -> dict:
+    expected_samples = max(1, int(window_sec // SNAPSHOT_INTERVAL_SEC))
+    sample_count = len(timestamps_iso)
+    if sample_count < 2:
+        covered_sec = SNAPSHOT_INTERVAL_SEC if sample_count == 1 else 0.0
+        elapsed_sec = 0.0
+    else:
+        parsed = [dt for dt in (_parse_iso_utc(t) for t in timestamps_iso) if dt is not None]
+        if len(parsed) < 2:
+            covered_sec = 0.0
+            elapsed_sec = 0.0
+        else:
+            max_gap = SNAPSHOT_INTERVAL_SEC * 3.0
+            covered_sec = 0.0
+            for i in range(1, len(parsed)):
+                gap = (parsed[i] - parsed[i - 1]).total_seconds()
+                if 0.0 <= gap <= max_gap:
+                    covered_sec += gap
+            covered_sec = min(float(window_sec), covered_sec + SNAPSHOT_INTERVAL_SEC)
+            elapsed_sec = max(0.0, (parsed[-1] - parsed[0]).total_seconds())
+    coverage_pct = round(min(100.0, (covered_sec / window_sec) * 100.0), 1) if window_sec > 0 else 0.0
+    return {
+        "expected_samples": expected_samples,
+        "sample_count": sample_count,
+        "actual_covered_sec": round(covered_sec, 1),
+        "elapsed_sec": round(elapsed_sec, 1),
+        "coverage_pct": coverage_pct,
+        "missing_data_pct": round(max(0.0, 100.0 - coverage_pct), 1),
+    }
+
+
+def _calc_numeric_stats(values: list) -> dict:
+    valid = sorted(float(v) for v in values if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v))
+    if not valid:
+        return {"count": 0, "min": None, "max": None, "avg": None, "p95": None}
+    n = len(valid)
+    p95_idx = min(n - 1, int(math.ceil(0.95 * n)) - 1)
+    return {
+        "count": n,
+        "min": round(valid[0], 2),
+        "max": round(valid[-1], 2),
+        "avg": round(sum(valid) / n, 2),
+        "p95": round(valid[p95_idx], 2),
+    }
+
+
+def compute_baselines(window_key: str = "7d") -> dict:
     global _cached_baselines, _cached_baselines_mono
     now_mono = time.monotonic()
-    if _cached_baselines is not None and (now_mono - _cached_baselines_mono) < 60.0:
+    if window_key == "7d" and _cached_baselines is not None and (now_mono - _cached_baselines_mono) < 60.0:
         return _cached_baselines
+
+    if window_key not in ("1h", "24h", "7d"):
+        window_key = "7d"
+    target_sec = float(WINDOW_SECONDS_MAP[window_key])
+    target_hours = target_sec / 3600.0
 
     with state_lock:
         ws = dict(latest_state["workstation"])
@@ -673,20 +1429,15 @@ def compute_baselines() -> dict:
     }
 
     metrics = []
-    sample_count = 0
-    window_hours = 0.0
+    cov = {"expected_samples": int(target_sec // SNAPSHOT_INTERVAL_SEC), "sample_count": 0, "actual_covered_sec": 0.0, "elapsed_sec": 0.0, "coverage_pct": 0.0, "missing_data_pct": 100.0}
     try:
-        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)).isoformat()
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=target_sec)).isoformat()
         with get_db_connection(timeout=3.0) as conn:
             rows = conn.execute(
-                "SELECT timestamp, cpu_pct, ram_pct, gpu_util_pct, gpu_temp FROM snapshots WHERE timestamp >= ? ORDER BY id ASC",
+                "SELECT timestamp, cpu_pct, ram_pct, gpu_util_pct, gpu_temp FROM snapshots WHERE timestamp >= ? AND (quality IS NULL OR quality = 'LIVE') ORDER BY timestamp ASC",
                 (cutoff,),
             ).fetchall()
-        sample_count = len(rows)
-        if sample_count >= 2:
-            t0 = datetime.datetime.fromisoformat(rows[0][0])
-            t1 = datetime.datetime.fromisoformat(rows[-1][0])
-            window_hours = round(max(0.0, (t1 - t0).total_seconds() / 3600.0), 1)
+        cov = _compute_coverage([r[0] for r in rows], target_sec)
 
         col_map = [("CPU", 1), ("RAM", 2), ("GPU", 3), ("TEMP", 4)]
         for label, idx in col_map:
@@ -696,7 +1447,7 @@ def compute_baselines() -> dict:
                 mean = sum(vals) / len(vals)
                 var = sum((v - mean) ** 2 for v in vals) / len(vals)
                 std = math.sqrt(var)
-                z = round((cur - mean) / std, 2) if (isinstance(cur, (int, float)) and std > 1e-6) else 0.0
+                z = round((cur - mean) / std, 2) if (isinstance(cur, (int, float)) and std > 1e-6) else None
                 metrics.append(
                     {
                         "label": label,
@@ -710,15 +1461,32 @@ def compute_baselines() -> dict:
     except Exception as exc:
         logger.warning(f"Baseline compute error: {exc}")
 
+    min_req_samples = int(cov["expected_samples"] * 0.80)
+    min_req_hours = round(target_hours * 0.80, 2)
+    elapsed_hours = round(cov["elapsed_sec"] / 3600.0, 2)
+    ready = (
+        elapsed_hours >= min_req_hours
+        and cov["sample_count"] >= min_req_samples
+        and cov["coverage_pct"] >= 80.0
+    )
+
     res = {
-        "ready": sample_count >= 10,
-        "sample_count": sample_count,
-        "sample_window_hours": window_hours,
-        "target_window_hours": 168.0,
+        "ready": ready,
+        "window": window_key,
+        "cadence_sec": SNAPSHOT_INTERVAL_SEC,
+        "sample_count": cov["sample_count"],
+        "expected_samples": cov["expected_samples"],
+        "min_required_samples": min_req_samples,
+        "coverage_pct": cov["coverage_pct"],
+        "min_required_coverage_pct": 80.0,
+        "sample_window_hours": elapsed_hours,
+        "min_required_hours": min_req_hours,
+        "target_window_hours": target_hours,
         "metrics": metrics,
     }
-    _cached_baselines = res
-    _cached_baselines_mono = now_mono
+    if window_key == "7d":
+        _cached_baselines = res
+        _cached_baselines_mono = now_mono
     return res
 
 
@@ -751,39 +1519,24 @@ def watchdog_and_snapshot_loop():
             else:
                 ws_copy = None
 
-            if (now_mono - latest_state["last_snapshot_mono"]) >= SNAPSHOT_INTERVAL_SEC and latest_state["workstation_online"]:
+            if (
+                (now_mono - latest_state["last_snapshot_mono"]) >= SNAPSHOT_INTERVAL_SEC
+                and latest_state["workstation_online"]
+                and not latest_state["workstation_stale"]
+            ):
                 latest_state["last_snapshot_mono"] = now_mono
                 ws_snap = dict(latest_state["workstation"])
-                cpu = ws_snap.get("cpu", {})
-                mem = ws_snap.get("memory", {})
-                gpu = ws_snap.get("gpu", {})
-                stor = ws_snap.get("storage", {})
-                llama = ws_snap.get("llama", {})
-                io_tot = (stor.get("read_mbps") or 0.0) + (stor.get("write_mbps") or 0.0)
-                snapshot_row = (
-                    datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    cpu.get("usage_pct"),
-                    cpu.get("temp_c"),
-                    int(cpu["freq_mhz"]) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
-                    mem.get("used_pct"),
-                    mem.get("used_gb"),
-                    gpu.get("util_pct"),
-                    gpu.get("vram_used_mb"),
-                    gpu.get("temp_c"),
-                    round(io_tot, 2),
-                    1 if llama.get("online") and llama.get("model") else 0,
-                    llama.get("model"),
-                    llama.get("prompt_tok_s"),
-                    llama.get("gen_tok_s"),
+                snap_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                snapshot_row = _build_snapshot_tuple(
+                    ws_snap, snap_iso, latest_state.get("clock_skew_sec"), quality="LIVE"
                 )
 
         if snapshot_row is not None:
             enqueue_db_write("snapshot", snapshot_row)
 
         if need_broadcast and ws_copy is not None:
-            score, alerts, events = alert_engine.evaluate(ws_copy, new_stale, new_online)
+            alerts, events = alert_engine.evaluate(ws_copy, new_stale, new_online)
             with state_lock:
-                latest_state["health_score"] = score
                 latest_state["alerts"] = alerts
             for ev_type, summary, details in events:
                 enqueue_db_write(
@@ -812,32 +1565,117 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         except Exception:
             return False
 
+    def _cors_origin(self) -> str | None:
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and origin in ALLOWED_ORIGINS:
+            return origin
+        return None
+
+    def _check_token(self, expected: str) -> bool:
+        if not expected:
+            return True
+        auth = (self.headers.get("Authorization") or "").strip()
+        tok = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not tok:
+            tok = (self.headers.get("X-Telemetry-Token") or self.headers.get("X-Admin-Token") or "").strip()
+        if not tok:
+            self._send_json(401, {"error": "Missing authorization token"})
+            return False
+        if tok != expected:
+            self._send_json(403, {"error": "Invalid authorization token"})
+            return False
+        return True
+
     def _send_json(self, code: int, data: dict):
         body = json.dumps(data, separators=(",", ":")).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Telemetry-Token, X-Admin-Token")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_PATCH(self):
+        t0 = time.perf_counter()
+        if not self._is_ip_allowed():
+            self._send_json(403, {"error": "Forbidden"})
+            return
+        if not self._check_token(ADMIN_TOKEN):
+            return
+        path_clean = self.path.split("?")[0].rstrip("/")
+        if not path_clean.startswith("/api/incidents/"):
+            self._send_json(404, {"error": "Not Found"})
+            return
+        inc_id = path_clean[len("/api/incidents/"):].strip()
+        if not inc_id:
+            self._send_json(400, {"error": "Missing incident ID"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+        except Exception as exc:
+            self._send_json(400, {"error": f"Bad JSON: {exc}"})
+            return
+        code, res = alert_engine.mutate(
+            inc_id,
+            action=str(body.get("action") or ""),
+            value=body.get("value"),
+            note_text=str(body.get("noteText") or ""),
+            actor=str(body.get("actor") or "operator"),
+            silence_minutes=int(body.get("silenceMinutes") or 60),
+        )
+        _record_api_metric((time.perf_counter() - t0) * 1000.0, code >= 500)
+        if code == 200:
+            broadcast_sse(build_ui_payload())
+        self._send_json(code, res)
+
     def do_POST(self):
+        t0 = time.perf_counter()
         if not self._is_ip_allowed():
             self._send_json(403, {"error": "Forbidden"})
             return
 
         path_clean = self.path.split("?")[0].rstrip("/")
+        if path_clean == "/api/incidents/silence-all-info":
+            if not self._check_token(ADMIN_TOKEN):
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+            except Exception as exc:
+                self._send_json(400, {"error": f"Bad JSON: {exc}"})
+                return
+            ids = body.get("ids") if isinstance(body.get("ids"), list) else []
+            silenced = 0
+            for iid in ids:
+                if isinstance(iid, str):
+                    c, r = alert_engine.mutate(iid, action="silence", value=True, actor=str(body.get("actor") or "operator"))
+                    if c == 200 and r.get("changed"):
+                        silenced += 1
+            broadcast_sse(build_ui_payload())
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
+            self._send_json(200, {"ok": True, "silencedCount": silenced})
+            return
+
         if path_clean != "/api/ingest/workstation":
             self._send_json(404, {"error": "Not Found"})
+            return
+        if not self._check_token(INGEST_TOKEN):
             return
 
         try:
@@ -854,55 +1692,83 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": f"Bad JSON: {exc}"})
             return
 
-        mini_frame = sample_minipc_local()
-        score, alerts, events = alert_engine.evaluate(ws_frame, ws_stale=False, ws_online=True)
+        sample_id = ws_frame.get("sample_id")
+        if isinstance(sample_id, str) and sample_id:
+            with state_lock:
+                if sample_id in _seen_sample_set:
+                    self._send_json(200, {"ok": True, "duplicate": True, "seq": ws_frame.get("collector_seq")})
+                    return
+                if len(_seen_sample_ids) == _seen_sample_ids.maxlen:
+                    old = _seen_sample_ids.popleft()
+                    _seen_sample_set.discard(old)
+                _seen_sample_ids.append(sample_id)
+                _seen_sample_set.add(sample_id)
 
         now_mono = time.monotonic()
-        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        now_iso = now_dt.isoformat()
+
+        clock_skew_sec = None
+        src_iso = ws_frame.get("source_timestamp") or ws_frame.get("iso_timestamp")
+        if isinstance(src_iso, str) and src_iso:
+            try:
+                src_dt = datetime.datetime.fromisoformat(src_iso.replace("Z", "+00:00"))
+                if src_dt.tzinfo is None:
+                    src_dt = src_dt.replace(tzinfo=datetime.timezone.utc)
+                clock_skew_sec = round(now_dt.timestamp() - src_dt.timestamp(), 3)
+            except Exception:
+                pass
+
+        explicit_stale = bool(ws_frame.get("stale") is True or ws_frame.get("quality") == "STALE")
+        if explicit_stale:
+            self._send_json(422, {"error": "Stale frame rejected", "rejected_stale": True})
+            return
+
+        mini_frame = sample_minipc_local()
+        alerts, events = alert_engine.evaluate(ws_frame, ws_stale=False, ws_online=True)
+
         with state_lock:
             latest_state["workstation"] = ws_frame
             latest_state["minipc"] = mini_frame
-            latest_state["health_score"] = score
             latest_state["alerts"] = alerts
             latest_state["last_ws_ingest_mono"] = now_mono
             latest_state["last_ws_ingest_iso"] = now_iso
             latest_state["last_ws_seq"] = ws_frame.get("collector_seq")
             latest_state["workstation_online"] = True
             latest_state["workstation_stale"] = False
+            latest_state["clock_skew_sec"] = clock_skew_sec
 
         if events:
             for ev_type, summary, details in events:
                 enqueue_db_write("event", (now_iso, ev_type, summary, details))
-            cpu = ws_frame.get("cpu", {})
-            mem = ws_frame.get("memory", {})
-            gpu = ws_frame.get("gpu", {})
-            stor = ws_frame.get("storage", {})
-            llama = ws_frame.get("llama", {})
-            io_tot = (stor.get("read_mbps") or 0.0) + (stor.get("write_mbps") or 0.0)
             enqueue_db_write(
                 "snapshot",
-                (
-                    now_iso,
-                    cpu.get("usage_pct"),
-                    cpu.get("temp_c"),
-                    int(cpu["freq_mhz"]) if isinstance(cpu.get("freq_mhz"), (int, float)) else None,
-                    mem.get("used_pct"),
-                    mem.get("used_gb"),
-                    gpu.get("util_pct"),
-                    gpu.get("vram_used_mb"),
-                    gpu.get("temp_c"),
-                    round(io_tot, 2),
-                    1 if llama.get("online") and llama.get("model") else 0,
-                    llama.get("model"),
-                    llama.get("prompt_tok_s"),
-                    llama.get("gen_tok_s"),
-                ),
+                _build_snapshot_tuple(ws_frame, now_iso, clock_skew_sec, quality="LIVE"),
             )
 
+        for req_rec in (ws_frame.get("inference_requests") or []):
+            if isinstance(req_rec, dict) and req_rec.get("request_id"):
+                enqueue_db_write(
+                    "inference_request",
+                    (
+                        req_rec["request_id"],
+                        req_rec.get("ts_utc") or now_iso,
+                        req_rec.get("engine") or "llama.cpp",
+                        req_rec.get("model") or "unknown",
+                        req_rec.get("prompt_tokens"),
+                        req_rec.get("gen_tokens"),
+                        req_rec.get("prompt_tok_s"),
+                        req_rec.get("gen_tok_s"),
+                        req_rec.get("duration_ms"),
+                    ),
+                )
+
         broadcast_sse(build_ui_payload())
+        _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
         self._send_json(200, {"ok": True, "seq": ws_frame.get("collector_seq")})
 
     def do_GET(self):
+        t0 = time.perf_counter()
         if not self._is_ip_allowed():
             self._send_json(403, {"error": "Forbidden"})
             return
@@ -916,41 +1782,65 @@ class HubAPIHandler(BaseHTTPRequestHandler):
 
         if path_clean in ("/api/telemetry", "/api/status"):
             self._send_json(200, build_ui_payload())
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/api/correlations", "/api/telemetry/correlations"):
             self._send_json(200, compute_correlations())
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/api/baselines", "/api/telemetry/baselines"):
-            self._send_json(200, compute_baselines())
+            win = "7d"
+            for param in qs.split("&"):
+                if param.startswith("window="):
+                    win = param.split("=")[-1].strip().lower()
+            self._send_json(200, compute_baselines(win))
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
+            return
+
+        if path_clean == "/api/inference/requests":
+            self._handle_inference_requests()
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/api/alerts", "/api/telemetry/alerts"):
-            with state_lock:
-                alerts = list(latest_state["alerts"])
-            self._send_json(200, {"alerts": alerts})
+            self._send_json(200, {"alerts": alert_engine.get_ui_incidents()})
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean in ("/history", "/api/history", "/api/telemetry/history"):
             self._handle_history(qs)
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean == "/events":
             self._handle_events()
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         if path_clean == "/health":
+            build_sha = "unknown"
+            ver_file = os.path.join(DIST_DIR, "version.json")
+            if os.path.isfile(ver_file):
+                try:
+                    with open(ver_file, "r", encoding="utf-8") as vf:
+                        build_sha = json.load(vf).get("gitSha", "unknown")
+                except Exception:
+                    pass
             self._send_json(
                 200,
                 {
-                    "status": "healthy",
+                    "status": "healthy" if latest_state["db_ok"] else "degraded",
                     "mode": "minipc_push_1hz",
                     "workstation_online": latest_state["workstation_online"],
                     "workstation_stale": latest_state["workstation_stale"],
                     "dist_available": os.path.isdir(DIST_DIR),
+                    "build_sha": build_sha,
+                    "db_writable": latest_state["db_ok"],
                 },
             )
+            _record_api_metric((time.perf_counter() - t0) * 1000.0, False)
             return
 
         self._serve_static(path_clean)
@@ -960,7 +1850,10 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "keep-alive")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
 
         client_q: queue.Queue = queue.Queue(maxsize=2)
@@ -987,32 +1880,109 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             with sse_lock:
                 sse_clients.discard(client_q)
 
+    def _handle_inference_requests(self):
+        try:
+            with get_db_connection(timeout=5.0) as conn:
+                rows = conn.execute(
+                    """
+                    SELECT request_id, ts_utc, engine, model, prompt_tokens, gen_tokens, prompt_tok_s, gen_tok_s, duration_ms
+                    FROM inference_requests ORDER BY ts_utc DESC LIMIT 50
+                    """
+                ).fetchall()
+            self._send_json(
+                200,
+                {
+                    "requests": [
+                        {
+                            "request_id": r[0],
+                            "ts_utc": r[1],
+                            "engine": r[2],
+                            "model": r[3],
+                            "prompt_tokens": r[4],
+                            "gen_tokens": r[5],
+                            "prompt_tok_s": r[6],
+                            "gen_tok_s": r[7],
+                            "duration_ms": r[8],
+                        }
+                        for r in rows
+                    ]
+                },
+            )
+        except Exception as exc:
+            self._send_json(500, {"error": str(exc)})
+
     def _handle_history(self, qs: str):
-        hours = 1
+        window_param = None
+        range_param = None
         limit = MAX_CHART_POINTS
         for param in qs.split("&"):
-            if param.startswith("range="):
-                val = param.split("=")[-1].strip().lower()
-                hours = {"1h": 1, "24h": 24, "7d": 168, "30d": 720}.get(val, 1)
+            if not param:
+                continue
+            if param.startswith("window="):
+                window_param = param.split("=")[-1].strip().lower()
+            elif param.startswith("range="):
+                range_param = param.split("=")[-1].strip().lower()
             elif param.startswith("limit="):
                 try:
-                    limit = max(10, min(1000, int(param.split("=")[-1])))
+                    limit = max(1, min(2000, int(param.split("=")[-1])))
                 except ValueError:
-                    pass
-        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)).isoformat()
+                    self._send_json(400, {"error": "Invalid limit parameter"})
+                    return
+
+        if window_param is not None:
+            if window_param not in WINDOW_SECONDS_MAP:
+                self._send_json(400, {"error": f"Invalid window '{window_param}'. Allowed: {sorted(WINDOW_SECONDS_MAP)}"})
+                return
+            window_key = window_param
+        elif range_param is not None:
+            if range_param not in RANGE_ALIAS_MAP:
+                self._send_json(400, {"error": f"Invalid range '{range_param}'. Allowed: {sorted(RANGE_ALIAS_MAP)}"})
+                return
+            window_key = RANGE_ALIAS_MAP[range_param]
+        else:
+            window_key = "1h"
+
+        window_sec = WINDOW_SECONDS_MAP[window_key]
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=window_sec)).isoformat()
         try:
             with get_db_connection(timeout=5.0) as conn:
                 rows = conn.execute(
                     """
                     SELECT timestamp, cpu_pct, cpu_temp, ram_pct, gpu_util_pct, gpu_vram_mb, ollama_model, eval_speed
-                    FROM snapshots WHERE timestamp >= ? ORDER BY id DESC LIMIT ?
+                    FROM snapshots
+                    WHERE timestamp >= ? AND (quality IS NULL OR quality = 'LIVE')
+                    ORDER BY timestamp ASC
                     """,
-                    (cutoff, limit),
+                    (cutoff,),
                 ).fetchall()
-            rows.reverse()
+
+            cov = _compute_coverage([r[0] for r in rows], float(window_sec))
+            stats = {
+                "cpu": _calc_numeric_stats([r[1] for r in rows]),
+                "cpu_temp": _calc_numeric_stats([r[2] for r in rows]),
+                "ram": _calc_numeric_stats([r[3] for r in rows]),
+                "gpu": _calc_numeric_stats([r[4] for r in rows]),
+                "eval_speed": _calc_numeric_stats([r[7] for r in rows]),
+            }
+            # Downsample evenly if rows exceed requested limit while preserving first & last
+            if len(rows) > limit and limit >= 2:
+                step = (len(rows) - 1) / (limit - 1)
+                sampled = [rows[int(round(i * step))] for i in range(limit)]
+            else:
+                sampled = rows[-limit:]
+
             self._send_json(
                 200,
                 {
+                    "window": window_key,
+                    "requested_window_sec": window_sec,
+                    "cadence_sec": SNAPSHOT_INTERVAL_SEC,
+                    "expected_samples": cov["expected_samples"],
+                    "sample_count": cov["sample_count"],
+                    "actual_covered_sec": cov["actual_covered_sec"],
+                    "coverage_pct": cov["coverage_pct"],
+                    "missing_data_pct": cov["missing_data_pct"],
+                    "stats": stats,
                     "records": [
                         {
                             "ts": r[0],
@@ -1024,8 +1994,8 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                             "model": r[6],
                             "eval_speed": r[7],
                         }
-                        for r in rows
-                    ]
+                        for r in sampled
+                    ],
                 },
             )
         except Exception as exc:
@@ -1082,10 +2052,18 @@ def _handle_signal(sig, _frame):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Mini PC Consolidated Telemetry Hub")
+    parser.add_argument("--migrate-only", action="store_true", help="Run DB schema migrations and exit")
+    args, _ = parser.parse_known_args()
+
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
 
     init_db()
+    if args.migrate_only:
+        logger.info(f"Schema migrations verified on {DB_PATH}")
+        return
+    alert_engine.load_from_db()
     purge_old_data()
 
     writer_thread = threading.Thread(target=db_writer_loop, daemon=True, name="SQLite-Writer")

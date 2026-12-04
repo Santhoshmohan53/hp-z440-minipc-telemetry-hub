@@ -1,0 +1,177 @@
+import datetime
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+import sys
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT_DIR, "core"))
+
+import minipc_telemetry_collector as collector
+
+
+class TestGate1DataIntegrity(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="gate1_test_")
+        self.db_path = os.path.join(self.tmpdir, "test_hub.db")
+        self.orig_db_path = collector.DB_PATH
+        collector.DB_PATH = self.db_path
+
+        # Reset in-memory state
+        with collector.state_lock:
+            collector.latest_state["workstation"] = {}
+            collector.latest_state["minipc"] = {}
+            collector.latest_state["alerts"] = []
+            collector.latest_state["last_ws_ingest_mono"] = None
+            collector.latest_state["last_ws_ingest_iso"] = None
+            collector.latest_state["workstation_online"] = False
+            collector.latest_state["workstation_stale"] = True
+            collector.latest_state["clock_skew_sec"] = None
+            collector._seen_sample_ids.clear()
+            collector._seen_sample_set.clear()
+
+    def tearDown(self):
+        collector.DB_PATH = self.orig_db_path
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_non_destructive_migration_and_rollback(self):
+        # Create legacy DB with 1 pre-existing row
+        conn = sqlite3.connect(self.db_path)
+        conn.execute(
+            "CREATE TABLE snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, cpu_pct REAL, cpu_temp REAL);"
+        )
+        conn.execute("INSERT INTO snapshots (timestamp, cpu_pct, cpu_temp) VALUES ('2026-12-01T00:00:00Z', 12.5, NULL);")
+        conn.execute(
+            "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, event_type TEXT NOT NULL, summary TEXT NOT NULL, details TEXT);"
+        )
+        conn.commit()
+        conn.close()
+
+        # Backup before migration (AT-19)
+        bak_path = self.db_path + ".bak"
+        src = sqlite3.connect(self.db_path)
+        dst = sqlite3.connect(bak_path)
+        src.backup(dst)
+        dst.close()
+        src.close()
+
+        collector.init_db()
+
+        conn = sqlite3.connect(self.db_path)
+        cnt = conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
+        self.assertEqual(cnt, 1)
+        row = conn.execute("SELECT cpu_pct, cpu_temp, sample_id FROM snapshots").fetchone()
+        self.assertEqual(row[0], 12.5)
+        self.assertIsNone(row[1])
+        self.assertIsNone(row[2])
+        mig = conn.execute("SELECT version FROM schema_migrations").fetchall()
+        self.assertIn((1,), mig)
+        conn.close()
+
+        # Simulate rollback (AT-19)
+        shutil.copyfile(bak_path, self.db_path)
+        rb_conn = sqlite3.connect(self.db_path)
+        self.assertEqual(rb_conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        self.assertEqual(rb_conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0], 1)
+        rb_conn.close()
+
+    def test_null_preservation_and_idempotency(self):
+        collector.init_db()
+        snap = {
+            "sample_id": "test-uuid-001",
+            "source_timestamp": "2026-12-04T14:00:00+00:00",
+            "cpu": {"usage_pct": 15.0, "temp_c": None, "freq_mhz": 3600},
+            "memory": {"used_pct": 40.0, "used_gb": 12.8},
+            "gpu": {},
+            "storage": {},
+            "llama": {},
+        }
+        tup = collector._build_snapshot_tuple(snap, "2026-12-04T14:00:01+00:00", 1.0, "LIVE")
+        # cpu_temp (index 7) and io_total_mbs (index 14) must be None, not 0
+        self.assertIsNone(tup[7])
+        self.assertIsNone(tup[14])
+
+        conn = sqlite3.connect(self.db_path)
+        sql = """
+            INSERT OR IGNORE INTO snapshots (
+                sample_id, timestamp, source_ts_utc, collector_ts_utc, clock_skew_sec, quality,
+                cpu_pct, cpu_temp, cpu_clock_mhz, ram_pct, ram_used_gb,
+                gpu_util_pct, gpu_vram_mb, gpu_temp, io_total_mbs,
+                ollama_loaded, ollama_model, prompt_eval_speed, eval_speed
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        conn.execute(sql, tup)
+        conn.execute(sql, tup)  # duplicate sample_id must be ignored
+        conn.commit()
+        cnt = conn.execute("SELECT COUNT(*) FROM snapshots WHERE sample_id='test-uuid-001'").fetchone()[0]
+        self.assertEqual(cnt, 1)
+        conn.close()
+
+    def test_http_ingest_stale_rejection_and_clock_skew(self):
+        collector.init_db()
+        server = collector.ThreadedHubServer(("127.0.0.1", 0), collector.HubAPIHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            # 1. Stale frame rejected (422)
+            stale_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps({"sample_id": "s-stale", "quality": "STALE"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(stale_req, timeout=2)
+            self.assertEqual(ctx.exception.code, 422)
+
+            # 2. Skewed clock frame accepted as LIVE, skew recorded (AT-20)
+            skewed_src = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=120)).isoformat()
+            frame = {
+                "sample_id": "s-skew-1",
+                "collector_seq": 42,
+                "source_timestamp": skewed_src,
+                "cpu": {"usage_pct": 22.0, "temp_c": None},
+                "memory": {"used_pct": 35.0},
+                "gpu": {},
+                "storage": {},
+                "llama": {},
+            }
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps(frame).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=2) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(body["ok"])
+
+            # Duplicate sample_id returns duplicate=True
+            with urllib.request.urlopen(req, timeout=2) as resp2:
+                body2 = json.loads(resp2.read().decode("utf-8"))
+                self.assertTrue(body2.get("duplicate"))
+
+            # Verify /api/status has separated connectivity, clockSkewSec ~120, and null cpuTemp
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as sresp:
+                status = json.loads(sresp.read().decode("utf-8"))
+                self.assertEqual(status["connectivity"]["z440Connectivity"], "ONLINE")
+                self.assertEqual(status["connectivity"]["minipcConnectivity"], "ONLINE")
+                self.assertGreater(status["connectivity"]["clockSkewSec"], 115.0)
+                self.assertIsNone(status["profiles"]["z440"]["cpuTemp"])
+                self.assertEqual(status["metrics"]["z440.cpu_temperature"]["quality"], "UNAVAILABLE")
+                self.assertFalse(status["metrics"]["z440.cpu_temperature"]["valid"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

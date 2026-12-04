@@ -18,7 +18,7 @@ Mini PC Edge Hub (192.168.137.50:8085)
        └─► Static UI         -> dist/ (built from src/ via Vite)
 ```
 
-Optional Express/Vite BFF (`server.ts`) proxies `/api/telemetry/*` to `TELEMETRY_COLLECTOR_URL` and provides incident overrides and opt-in Gemini forecast endpoints.
+Optional Express/Vite BFF (`server.ts`) proxies `/api/telemetry/*` and incident mutations to `TELEMETRY_COLLECTOR_URL` and provides opt-in Gemini forecast endpoints. Legacy standalone HTML dashboards (`core/dashboard.html`, `core/hub_3d.html`, `core/master_hud.html`) and pre-`bc128f5` audit documents in `docs/audit/` are **superseded** by the authoritative Vite React build (`src/` -> `dist/`) served by `core/minipc_telemetry_collector.py` on `:8085`.
 
 ---
 

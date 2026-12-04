@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NAV_ITEMS } from '../data/telemetryData';
-import { MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
+import { MachineConnectivityState, MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
 import { SystemPulseWidget } from './SystemPulseWidget';
 
 interface LayoutShellProps {
@@ -8,6 +8,7 @@ interface LayoutShellProps {
   onNavigate: (id: NavSectionId) => void;
   machine: MachineId;
   profile: MachineProfile;
+  connectivity?: MachineConnectivityState | null;
   onMachineChange: (machine: MachineId) => void;
   timeWindow: TimeWindow;
   onTimeWindowChange: (win: TimeWindow) => void;
@@ -25,6 +26,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   onNavigate,
   machine,
   profile,
+  connectivity = null,
   onMachineChange,
   timeWindow,
   onTimeWindowChange,
@@ -113,6 +115,12 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             );
           })}
         </nav>
+        <div className="px-space-xl mt-auto pt-space-md border-t border-outline-variant/20 font-mono-data text-[10px] text-on-surface-variant flex items-center justify-between">
+          <span>BUILD SHA</span>
+          <span className="text-primary font-bold" data-testid="build-sha">
+            {typeof __VITE_GIT_SHA__ !== 'undefined' ? __VITE_GIT_SHA__ : 'dev'}
+          </span>
+        </div>
       </aside>
 
       {/* Main Column */}
@@ -159,17 +167,25 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               </span>
               <span
                 title={
-                  liveConnected
+                  connectivity
+                    ? `Z440: ${connectivity.z440Connectivity} | MiniPC: ${connectivity.minipcConnectivity} | Collector: ${connectivity.collectorStatus} | Freshness: ${connectivity.telemetryFreshness}`
+                    : liveConnected
                     ? 'Connected to Mini PC 1 Hz SSE live stream'
                     : 'Collector offline — waiting for connection'
                 }
                 className={`px-space-sm py-space-xs rounded-lg font-badge-caps text-badge-caps uppercase whitespace-nowrap ${
-                  liveConnected
+                  connectivity?.z440Connectivity === 'ONLINE'
                     ? 'bg-secondary-container/40 text-secondary border border-secondary/35'
+                    : connectivity?.z440Connectivity === 'STALE'
+                    ? 'bg-[#ffb74d]/15 text-[#ffd180] border border-[#ffb74d]/40'
                     : 'bg-surface-container-high text-on-surface-variant opacity-75 border border-outline-variant/30'
                 }`}
               >
-                {liveConnected ? 'LIVE · 1s SSE' : 'OFFLINE'}
+                {connectivity
+                  ? `Z440:${connectivity.z440Connectivity} · MINI:${connectivity.minipcConnectivity} · ${connectivity.telemetryFreshness}`
+                  : liveConnected
+                  ? 'LIVE · 1s SSE'
+                  : 'OFFLINE'}
               </span>
               <button
                 type="button"

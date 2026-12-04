@@ -21,7 +21,56 @@ export type TimeWindow = '15m' | '1h' | '6h' | '24h' | '7d';
  * Canonical data-state semantics required across all telemetry surfaces.
  * Missing or unverified values must use 'UNAVAILABLE' and never render as 0 or healthy.
  */
-export type DataQualityState = 'LIVE' | 'SIMULATED' | 'CALCULATED' | 'UNAVAILABLE' | 'STALE';
+export type DataQualityState =
+  | 'LIVE'
+  | 'STALE'
+  | 'UNAVAILABLE'
+  | 'ERROR'
+  | 'UNKNOWN'
+  | 'CALCULATED'
+  | 'SIMULATED';
+
+export interface CanonicalMetric<T = number> {
+  metric: string;
+  value: T | null;
+  unit: string;
+  source: string;
+  source_timestamp: string | null;
+  collector_timestamp: string | null;
+  quality: DataQualityState;
+  age_seconds: number | null;
+  valid: boolean;
+}
+
+export interface MachineConnectivityState {
+  z440Connectivity: 'ONLINE' | 'STALE' | 'OFFLINE';
+  minipcConnectivity: 'ONLINE' | 'ERROR';
+  collectorStatus: 'OPERATIONAL' | 'DEGRADED';
+  telemetryFreshness: DataQualityState;
+  clockSkewSec?: number | null;
+}
+
+export interface HealthScoreComponent {
+  metric: string;
+  weight: number;
+  value: number | null;
+  score: number | null;
+  quality: DataQualityState;
+}
+
+export interface HealthScoreEntry {
+  score: number | null;
+  coveragePct: number;
+  formula: string;
+  missingMetrics: string[];
+  components: HealthScoreComponent[];
+}
+
+export interface HealthScoreBreakdown {
+  hardwareHealth: HealthScoreEntry;
+  monitoringHealth: HealthScoreEntry;
+  workloadHealth: HealthScoreEntry;
+}
 
 export interface MetricBaseline {
   mean: number;
@@ -145,4 +194,53 @@ export interface MachineProfile {
   servicesUp: number | null;
   servicesTotal: number | null;
   osLabel: string;
+  perCorePct?: Array<number | null>;
+  perCoreMhz?: number[];
+  wddmDedicatedMb?: number | null;
+  wddmSharedMb?: number | null;
+  disks?: Array<{
+    device_id: string;
+    model: string;
+    media_type: string;
+    bus_type: string;
+    capacity_gb: number | null;
+    health_status: string;
+    smart_supported: boolean;
+    smart_status: string;
+  }>;
+  volumes?: Array<{
+    drive: string;
+    label: string;
+    total_gb: number;
+    free_gb: number;
+    used_pct: number;
+  }>;
+  networkInterfaces?: Record<string, {
+    name: string;
+    interface_type: string;
+    link_speed_mbps: number | null;
+    down_mbps: number | null;
+    up_mbps: number | null;
+    rx_errors?: number;
+    tx_errors?: number;
+    quality?: DataQualityState;
+  }>;
+  services?: Record<string, {
+    online: boolean;
+    listening: boolean;
+    port: number;
+    pid: number | null;
+    http_status: number | null;
+    critical: boolean;
+  }>;
+  winServices?: { total?: number; running?: number; stopped?: number };
+  processes?: Array<{ pid: number; name: string; cpu_sec: number; ram_mb: number }>;
+  scheduledTasks?: Array<{ name: string; state: string; last_run: string | null; last_result: number | null }>;
+  sensorSources?: Record<string, boolean>;
+  inferenceState?: string;
+  slotsTotal?: number | null;
+  lifetimeGenTps?: number | null;
+  lifetimePromptTps?: number | null;
+  ollama?: { online: boolean; state: string; models: Array<{ name: string; size_mb: number; vram_mb: number }> };
+  clockSkewSec?: number | null;
 }

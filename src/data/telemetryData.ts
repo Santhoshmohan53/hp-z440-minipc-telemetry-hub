@@ -58,6 +58,18 @@ export const DATA_QUALITY_META: Record<
     dotClass: 'bg-on-surface-variant',
     description: 'Unverified or missing telemetry; never coerced to zero or healthy.',
   },
+  ERROR: {
+    label: 'ERROR',
+    badgeClass: 'bg-error-container/25 text-error border border-error/40',
+    dotClass: 'bg-error',
+    description: 'Collection attempted but failed.',
+  },
+  UNKNOWN: {
+    label: 'UNKNOWN',
+    badgeClass: 'bg-surface-container-highest text-on-surface-variant border border-outline-variant/45',
+    dotClass: 'bg-on-surface-variant',
+    description: 'No reliable measurement available.',
+  },
 };
 
 export function formatMetricValue(

@@ -11,18 +11,10 @@ const ALLOWED_MACHINES = new Set(['z440', 'minipc']);
 const ALLOWED_WINDOWS = new Set(['15m', '1h', '6h', '24h', '7d']);
 const ALLOWED_HORIZONS = new Set(['1h', '6h', '24h']);
 const TELEMETRY_COLLECTOR_URL = (process.env.TELEMETRY_COLLECTOR_URL || 'http://127.0.0.1:8085').replace(/\/$/, '');
+const TELEMETRY_ADMIN_TOKEN = process.env.TELEMETRY_ADMIN_TOKEN || '';
 const FORECAST_RATE_LIMIT_WINDOW_MS = 60_000;
 const FORECAST_RATE_LIMIT_MAX = 10;
 const forecastRateMap = new Map<string, { count: number; resetAt: number }>();
-
-interface IncidentOverride {
-  acknowledged?: boolean;
-  silenced?: boolean;
-  status?: 'active' | 'resolved';
-  notes: Array<{ author: string; time: string; text: string }>;
-}
-
-const incidentOverrides = new Map<string, IncidentOverride>();
 
 function buildAllowedQuery(query: Request['query'], allowedKeys: string[]): string {
   const params = new URLSearchParams();
@@ -293,27 +285,22 @@ function transformCollectorStatus(status: any) {
   };
 
   const rawAlerts = Array.isArray(status?.alerts) ? status.alerts : [];
-  const liveIncidents = rawAlerts.map((a: any, idx: number) => {
-    const id = String(a.rule_id || a.id || `LIVE-ALERT-${idx + 1}`);
-    const override = incidentOverrides.get(id);
-    const baseStatus: 'active' | 'resolved' = a.state === 'resolved' ? 'resolved' : 'active';
-    return {
-      id,
-      title: String(a.title || a.rule_id || 'Active Telemetry Alert'),
-      severity: a.severity === 'critical' ? 'critical' : a.severity === 'warning' ? 'warning' : 'info',
-      status: override?.status ?? baseStatus,
-      freshness: 'LIVE',
-      sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
-      isDemoFixture: false,
-      subsystem: String(a.subsystem || 'Telemetry'),
-      timestamp: typeof a.ts === 'number' ? new Date(a.ts * 1000).toISOString() : nowIso,
-      acknowledged: override?.acknowledged ?? false,
-      silenced: override?.silenced ?? false,
-      metrics: a.details ? [{ label: 'Details', value: String(a.details) }] : [],
-      rca: String(a.details || 'Reported by Mini PC AlertEngine'),
-      notes: override?.notes ?? [],
-    };
-  });
+  const liveIncidents = rawAlerts.map((a: any, idx: number) => ({
+    id: String(a.id || a.rule_id || `LIVE-ALERT-${idx + 1}`),
+    title: String(a.title || a.rule_id || 'Active Telemetry Alert'),
+    severity: a.severity === 'critical' ? 'critical' : a.severity === 'warning' ? 'warning' : 'info',
+    status: a.status === 'resolved' || a.state === 'resolved' ? 'resolved' : 'active',
+    freshness: a.freshness || 'LIVE',
+    sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
+    isDemoFixture: false,
+    subsystem: String(a.subsystem || 'Telemetry'),
+    timestamp: a.timestamp || (typeof a.ts === 'number' ? new Date(a.ts * 1000).toISOString() : nowIso),
+    acknowledged: Boolean(a.acknowledged),
+    silenced: Boolean(a.silenced),
+    metrics: Array.isArray(a.metrics) ? a.metrics : a.details ? [{ label: 'Details', value: String(a.details) }] : [],
+    rca: String(a.rca || a.details || 'Reported by Mini PC AlertEngine'),
+    notes: Array.isArray(a.notes) ? a.notes : [],
+  }));
 
   return {
     connected: true,
@@ -451,51 +438,45 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/incidents/:id', (req: Request, res: Response) => {
+  app.patch('/api/incidents/:id', async (req: Request, res: Response) => {
     const id = String(req.params.id || '').trim();
     if (!id || id.length > 128) {
       res.status(400).json({ error: 'Invalid incident ID.' });
       return;
     }
-    const body = req.body as Record<string, unknown> | undefined;
-    const action = typeof body?.action === 'string' ? body.action : '';
-    const existing = incidentOverrides.get(id) ?? { notes: [] };
-
-    if (action === 'acknowledge') {
-      existing.acknowledged = typeof body?.value === 'boolean' ? body.value : !existing.acknowledged;
-    } else if (action === 'silence') {
-      existing.silenced = typeof body?.value === 'boolean' ? body.value : !existing.silenced;
-    } else if (action === 'resolve') {
-      const next = body?.value === 'resolved' || body?.value === 'active'
-        ? body.value
-        : existing.status === 'resolved'
-        ? 'active'
-        : 'resolved';
-      existing.status = next;
-    } else if (action === 'add_note') {
-      const noteText = typeof body?.noteText === 'string' ? body.noteText.trim().slice(0, 500) : '';
-      if (!noteText) {
-        res.status(400).json({ error: 'noteText is required.' });
-        return;
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (TELEMETRY_ADMIN_TOKEN) {
+        headers['Authorization'] = `Bearer ${TELEMETRY_ADMIN_TOKEN}`;
       }
-      existing.notes = [{ author: 'operator', time: new Date().toISOString(), text: noteText }, ...existing.notes];
-    } else {
-      res.status(400).json({ error: 'Unsupported incident action.' });
-      return;
+      const upstream = await fetch(`${TELEMETRY_COLLECTOR_URL}/api/incidents/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify(req.body ?? {}),
+      });
+      const data = await upstream.json();
+      res.status(upstream.status).json(data);
+    } catch (err: unknown) {
+      res.status(503).json({ error: err instanceof Error ? err.message : 'Collector unreachable' });
     }
-
-    incidentOverrides.set(id, existing);
-    res.json({ ok: true, id, override: existing });
   });
 
-  app.post('/api/incidents/silence-all-info', (req: Request, res: Response) => {
-    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x: unknown) => typeof x === 'string') : [];
-    for (const id of ids) {
-      const existing = incidentOverrides.get(id) ?? { notes: [] };
-      existing.silenced = true;
-      incidentOverrides.set(id, existing);
+  app.post('/api/incidents/silence-all-info', async (req: Request, res: Response) => {
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (TELEMETRY_ADMIN_TOKEN) {
+        headers['Authorization'] = `Bearer ${TELEMETRY_ADMIN_TOKEN}`;
+      }
+      const upstream = await fetch(`${TELEMETRY_COLLECTOR_URL}/api/incidents/silence-all-info`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(req.body ?? {}),
+      });
+      const data = await upstream.json();
+      res.status(upstream.status).json(data);
+    } catch (err: unknown) {
+      res.status(503).json({ error: err instanceof Error ? err.message : 'Collector unreachable' });
     }
-    res.json({ ok: true, silencedCount: ids.length });
   });
 
   app.post('/api/forecast', async (req: Request, res: Response) => {

@@ -12,55 +12,26 @@ export interface MetricTrendSnapshot {
   direction: TrendDirection;
 }
 
-const WINDOW_TREND_BIAS: Record<TimeWindow, number> = {
-  '15m': 0.045,
-  '1h': 0.025,
-  '6h': -0.02,
-  '24h': -0.045,
-  '7d': 0.015,
-};
-
-export function computeMetricTrend(params: {
-  current: number;
-  timeWindow: TimeWindow;
-  liveTick: number;
-  isLiveStream: boolean;
-  seed: number;
-  baseBias?: number;
-  volatility?: number;
-  flatThresholdPct?: number;
-}): MetricTrendSnapshot {
-  const {
-    current,
-    timeWindow,
-    liveTick,
-    isLiveStream,
-    seed,
-    baseBias = 0,
-    volatility = 0.06,
-    flatThresholdPct = 0.6,
-  } = params;
-
-  const windowBias = WINDOW_TREND_BIAS[timeWindow] * (seed % 2 === 0 ? 1 : -1) + baseBias;
-  const tickPhase = isLiveStream ? liveTick * 0.45 : 0;
-
-  // Previous window mean inferred consistently from current value and window trend bias
-  const prevWindowAvg = Math.max(0.01, current / (1 + windowBias));
-
-  const pointsCount = 10;
-  const series: number[] = [];
-  for (let i = 0; i < pointsCount - 1; i++) {
-    const progress = i / (pointsCount - 1);
-    const wave =
-      Math.sin((i + seed * 1.7 + tickPhase) * 0.95) * volatility * 0.65 +
-      Math.cos((i * 1.4 + seed) * 0.6) * volatility * 0.35;
-    const interpolated = prevWindowAvg + (current - prevWindowAvg) * progress;
-    const val = Math.max(0.01, interpolated * (1 + wave));
-    series.push(Number(val.toFixed(3)));
+export function computeTrendFromHistory(
+  historyValues: Array<number | null | undefined>,
+  current: number | null,
+  flatThresholdPct = 0.6,
+): MetricTrendSnapshot {
+  const valid = historyValues.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (valid.length < 2) {
+    const fallback = current !== null && Number.isFinite(current) ? [current, current] : [];
+    return {
+      series: fallback,
+      prevWindowAvg: current ?? 0,
+      deltaAbs: 0,
+      deltaPct: 0,
+      direction: 'flat',
+    };
   }
-  series.push(Number(current.toFixed(3)));
-
-  const deltaAbs = current - prevWindowAvg;
+  const tail = valid.slice(-24);
+  const latest = current !== null && Number.isFinite(current) ? current : tail[tail.length - 1];
+  const prevWindowAvg = tail.slice(0, -1).reduce((a, b) => a + b, 0) / Math.max(1, tail.length - 1);
+  const deltaAbs = latest - prevWindowAvg;
   const deltaPct = prevWindowAvg !== 0 ? (deltaAbs / prevWindowAvg) * 100 : 0;
 
   let direction: TrendDirection = 'flat';
@@ -68,12 +39,30 @@ export function computeMetricTrend(params: {
   else if (deltaPct < -flatThresholdPct) direction = 'down';
 
   return {
-    series,
+    series: tail,
     prevWindowAvg,
     deltaAbs,
     deltaPct,
     direction,
   };
+}
+
+export function computeMetricTrend(params: {
+  current: number | null;
+  timeWindow: TimeWindow;
+  liveTick?: number;
+  isLiveStream?: boolean;
+  seed?: number;
+  baseBias?: number;
+  volatility?: number;
+  flatThresholdPct?: number;
+  historySeries?: Array<number | null | undefined>;
+}): MetricTrendSnapshot {
+  return computeTrendFromHistory(
+    params.historySeries ?? [],
+    params.current,
+    params.flatThresholdPct ?? 0.6,
+  );
 }
 
 export function getTrendPalette(direction: TrendDirection, polarity: TrendPolarity): {
