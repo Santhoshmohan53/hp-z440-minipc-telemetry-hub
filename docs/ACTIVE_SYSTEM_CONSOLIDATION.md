@@ -20,6 +20,11 @@ Mini PC Edge Hub (192.168.137.50:8085)
 
 Optional Express/Vite BFF (`server.ts`) proxies `/api/telemetry/*` and incident mutations to `TELEMETRY_COLLECTOR_URL` and provides opt-in Gemini forecast endpoints. Legacy standalone HTML dashboards (`core/dashboard.html`, `core/hub_3d.html`, `core/master_hud.html`) and pre-`bc128f5` audit documents in `docs/audit/` are **superseded** by the authoritative Vite React build (`src/` -> `dist/`) served by `core/minipc_telemetry_collector.py` on `:8085`.
 
+### Authentication & Network Security Architecture
+- **Network Binding & Allowlist**: `core/minipc_telemetry_collector.py` defaults to `127.0.0.1:8085` (overridden to `192.168.137.50` in `telemetry-capture.service.d/override.conf`) and restricts `ALLOWED_NETWORKS` to `127.0.0.0/8,192.168.137.0/24` (configurable via `TELEMETRY_ALLOWED_CIDRS`). CORS is restricted to `ALLOWED_ORIGINS` (never `*`).
+- **Ingest Authentication**: `POST /api/ingest/workstation` enforces `Authorization: Bearer <TELEMETRY_INGEST_TOKEN>` when configured.
+- **Administrative Mutations**: `PATCH /api/incidents/:id` and `POST /api/incidents/silence-all-info` enforce `TELEMETRY_ADMIN_TOKEN` on the collector. Browser clients never hold `TELEMETRY_ADMIN_TOKEN` (no `sessionStorage`/`localStorage` secret); authenticated admin mutations are routed through the server-side proxy (`server.ts`), which injects `process.env.TELEMETRY_ADMIN_TOKEN`.
+
 ---
 
 ## 2. Active Files & Scripts

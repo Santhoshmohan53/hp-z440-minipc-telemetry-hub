@@ -132,14 +132,15 @@ class TestGate1DataIntegrity(unittest.TestCase):
                 urllib.request.urlopen(stale_req, timeout=2)
             self.assertEqual(ctx.exception.code, 422)
 
-            # 2. Skewed clock frame accepted as LIVE, skew recorded (AT-20)
+            # 2. Skewed clock frame accepted as LIVE, skew recorded (AT-20), baseline monotonic offset established
             skewed_src = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=120)).isoformat()
             frame = {
                 "sample_id": "s-skew-1",
                 "collector_seq": 42,
+                "monotonic_ts": 1000.0,
                 "source_timestamp": skewed_src,
-                "cpu": {"usage_pct": 22.0, "temp_c": None},
-                "memory": {"used_pct": 35.0},
+                "cpu": {"usage_pct": 22.0, "temp_c": None, "source_timestamp": skewed_src},
+                "memory": {"used_pct": 35.0, "source_timestamp": skewed_src},
                 "gpu": {},
                 "storage": {},
                 "llama": {},
@@ -165,9 +166,35 @@ class TestGate1DataIntegrity(unittest.TestCase):
                 self.assertEqual(status["connectivity"]["z440Connectivity"], "ONLINE")
                 self.assertEqual(status["connectivity"]["minipcConnectivity"], "ONLINE")
                 self.assertGreater(status["connectivity"]["clockSkewSec"], 115.0)
+                self.assertEqual(status["metrics"]["z440.cpu_utilization"]["quality"], "LIVE")
                 self.assertIsNone(status["profiles"]["z440"]["cpuTemp"])
                 self.assertEqual(status["metrics"]["z440.cpu_temperature"]["quality"], "UNAVAILABLE")
                 self.assertFalse(status["metrics"]["z440.cpu_temperature"]["valid"])
+
+            # 2b. Delayed entire frame via monotonic transit_delay > STALE_AFTER_SEC (e.g. collector slept 10s while monotonic_ts stayed at 1000.0)
+            with collector.state_lock:
+                collector.latest_state["ws_mono_offset"] = collector.latest_state["ws_mono_offset"] - 10.0
+                collector.latest_state["workstation_online"] = False
+            delayed_mono_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps({
+                    "sample_id": "s-delayed-mono",
+                    "monotonic_ts": 1000.0,
+                    "source_timestamp": skewed_src,
+                    "cpu": {"usage_pct": 25.0},
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_dm:
+                urllib.request.urlopen(delayed_mono_req, timeout=2)
+            self.assertEqual(ctx_dm.exception.code, 422)
+            self.assertNotIn("s-delayed-mono", collector._seen_sample_set)
+            # Delayed frame must NOT refresh workstation_online
+            self.assertFalse(collector.latest_state["workstation_online"])
+            # Restore baseline offset for subsequent valid frame tests
+            with collector.state_lock:
+                collector.latest_state["ws_mono_offset"] = None
 
             # 3. Invalid timestamp (400) must NOT cache sample_id
             bad_ts_req = urllib.request.Request(
@@ -220,6 +247,37 @@ class TestGate1DataIntegrity(unittest.TestCase):
                 self.assertEqual(st2["metrics"]["z440.cpu_utilization"]["quality"], "LIVE")
                 self.assertEqual(st2["metrics"]["z440.gpu_utilization"]["quality"], "STALE")
                 self.assertFalse(st2["metrics"]["z440.gpu_utilization"]["valid"])
+
+            # 6. Retry of s-delayed after 422 with fresh timestamp succeeds (was not poisoned into _seen_sample_set)
+            # Also test old metric timestamp under clock skew (skewed frame ts, even older gpu ts)
+            skewed_now = now_utc - datetime.timedelta(seconds=90)
+            skewed_old_gpu = skewed_now - datetime.timedelta(seconds=20)
+            retry_frame = {
+                "sample_id": "s-delayed",
+                "collector_seq": 44,
+                "source_timestamp": skewed_now.isoformat(),
+                "cpu": {"usage_pct": 19.0, "source_timestamp": skewed_now.isoformat()},
+                "memory": {"used_pct": 36.0, "source_timestamp": skewed_now.isoformat()},
+                "gpu": {"util_pct": 15.0, "temp_c": 39.0, "source_timestamp": skewed_old_gpu.isoformat()},
+                "storage": {},
+                "llama": {},
+            }
+            req_retry = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps(retry_frame).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_retry, timeout=2) as rr:
+                rbody = json.loads(rr.read().decode("utf-8"))
+                self.assertTrue(rbody["ok"])
+                self.assertFalse(rbody.get("duplicate", False))
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as sresp3:
+                st3 = json.loads(sresp3.read().decode("utf-8"))
+                self.assertEqual(st3["metrics"]["z440.cpu_utilization"]["quality"], "LIVE")
+                self.assertEqual(st3["metrics"]["z440.gpu_utilization"]["quality"], "STALE")
+                self.assertGreaterEqual(st3["metrics"]["z440.gpu_utilization"]["age_seconds"], 20.0)
         finally:
             server.shutdown()
             server.server_close()

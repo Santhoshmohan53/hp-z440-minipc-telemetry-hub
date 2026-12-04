@@ -13,60 +13,6 @@ interface HardwareThermalViewProps {
 type NodeKey = 'cpu' | 'vrm' | 'gpu' | 'ecc' | 'chipset' | 'psu';
 type CurveMode = 'silent' | 'balanced' | 'perf';
 
-const NODE_DATA: Record<
-  NodeKey,
-  { title: string; badge: string; desc: string; temp: string; power: string; headroom: string }
-> = {
-  cpu: {
-    title: 'CPU PACKAGE (XEON E5-1650 V4)',
-    badge: 'LIVE · 2s',
-    desc: '6C/12T @ 3.60 GHz · 140W TDP · TjMax 84°C. Active tower cooler at 1,640 RPM.',
-    temp: '61.4 °C',
-    power: '94.2 W',
-    headroom: '+22.6 °C',
-  },
-  vrm: {
-    title: 'VRM MOSFET BANK (6+2 PHASE)',
-    badge: 'LIVE · 2s',
-    desc: 'Core voltage regulator bank · VCORE sensor unavailable.',
-    temp: '54.0 °C',
-    power: '12.4 W',
-    headroom: '+51.0 °C',
-  },
-  gpu: {
-    title: 'NVIDIA QUADRO P400 (2GB)',
-    badge: 'LIVE · 2s',
-    desc: 'GP107GL · 256 CUDA Cores · Display fan at 1,680 RPM.',
-    temp: '51.0 °C',
-    power: '18.0 W',
-    headroom: '+37.0 °C',
-  },
-  ecc: {
-    title: 'ECC DDR4 RDIMM BANK (B0–B3)',
-    badge: 'LIVE · 5s',
-    desc: '64 GB Quad-Channel @ 2400 MT/s · 0 Single-Bit / 0 Multi-Bit errors.',
-    temp: '39.8 °C',
-    power: '18.6 W',
-    headroom: '+45.2 °C',
-  },
-  chipset: {
-    title: 'INTEL X99 / C612 PCH',
-    badge: 'CALCULATED · 5s',
-    desc: 'Platform Controller Hub · PCIe 3.0 lanes & SATA/USB controller.',
-    temp: '47.5 °C',
-    power: '6.5 W',
-    headroom: '+47.5 °C',
-  },
-  psu: {
-    title: 'HP 700W 80+ GOLD PSU',
-    badge: 'CALCULATED · 2s',
-    desc: '54.8% load · 91.4% conversion efficiency · +12V rail at 12.04V.',
-    temp: '36.2 °C',
-    power: '384.2 W',
-    headroom: '315.8 W',
-  },
-};
-
 const CURVES: Record<CurveMode, { path: string; label: string; rpmBoost: number }> = {
   silent: { path: 'M 10 105 L 140 98 L 240 80 L 320 55 L 390 32', label: 'PROFILE: SILENT (20%–65%)', rpmBoost: -220 },
   balanced: { path: 'M 10 95 L 120 85 L 220 58 L 310 28 L 390 15', label: 'PROFILE: BALANCED (35%–85%)', rpmBoost: 0 },
@@ -214,7 +160,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 THERMAL OVERLAY: {overlayOn ? 'ON' : 'OFF'}
               </button>
               <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-                LIVE · 2s
+                {liveConnected && profile.gpuTemp !== null ? 'PARTIAL LIVE' : 'UNAVAILABLE'}
               </span>
             </div>
           </div>
@@ -243,12 +189,12 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
             />
 
             {[
-              { key: 'cpu' as NodeKey, label: 'CPU 61°C', pos: 'top-[28%] left-[38%]', dot: 'bg-primary-container' },
-              { key: 'vrm' as NodeKey, label: 'VRM 54°C', pos: 'top-[18%] left-[26%]', dot: 'bg-tertiary-container' },
-              { key: 'gpu' as NodeKey, label: 'GPU 68°C', pos: 'top-[58%] left-[44%]', dot: 'bg-primary-container' },
-              { key: 'ecc' as NodeKey, label: 'ECC B0-B5 39°C', pos: 'top-[32%] left-[58%]', dot: 'bg-secondary' },
-              { key: 'chipset' as NodeKey, label: 'X99 PCH 47°C', pos: 'top-[68%] left-[62%]', dot: 'bg-secondary' },
-              { key: 'psu' as NodeKey, label: `PSU ${Math.round(psuWattage)}W`, pos: 'top-[82%] left-[24%]', dot: 'bg-primary-container' },
+              { key: 'cpu' as NodeKey, label: `CPU ${liveNodeData.cpu.temp}`, pos: 'top-[28%] left-[38%]', dot: liveNodeData.cpu.badge === 'LIVE' ? 'bg-primary-container' : 'bg-outline' },
+              { key: 'vrm' as NodeKey, label: 'VRM UNAVAIL', pos: 'top-[18%] left-[26%]', dot: 'bg-outline' },
+              { key: 'gpu' as NodeKey, label: `GPU ${liveNodeData.gpu.temp}`, pos: 'top-[58%] left-[44%]', dot: liveNodeData.gpu.badge === 'LIVE' ? 'bg-primary-container' : 'bg-outline' },
+              { key: 'ecc' as NodeKey, label: `RAM ${profile.ramUsedGb !== null ? `${profile.ramUsedGb.toFixed(1)}G` : 'UNAVAIL'}`, pos: 'top-[32%] left-[58%]', dot: 'bg-outline' },
+              { key: 'chipset' as NodeKey, label: 'PCH UNAVAIL', pos: 'top-[68%] left-[62%]', dot: 'bg-outline' },
+              { key: 'psu' as NodeKey, label: 'PSU UNAVAIL', pos: 'top-[82%] left-[24%]', dot: 'bg-outline' },
             ].map((node) => {
               const active = selectedNode === node.key;
               return (
@@ -307,8 +253,8 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               <span className="material-symbols-outlined text-primary text-[20px]">bolt</span>
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">PSU &amp; Power Rails</h2>
             </div>
-            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-              CALCULATED · 2s
+            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              UNAVAILABLE
             </span>
           </div>
 
@@ -316,41 +262,29 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
             <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
               <svg className="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
                 <circle className="text-surface-container-highest" cx="50" cy="50" fill="none" r="40" stroke="currentColor" strokeWidth="10" />
-                <circle
-                  className="text-primary-container"
-                  cx="50"
-                  cy="50"
-                  fill="none"
-                  r="40"
-                  stroke="currentColor"
-                  strokeDasharray="251.2"
-                  strokeDashoffset="113"
-                  strokeLinecap="round"
-                  strokeWidth="10"
-                />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-kpi-value text-kpi-value text-on-surface">54.8%</span>
+                <span className="font-kpi-value text-kpi-value text-on-surface-variant">UNAVAIL</span>
                 <span className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">LOAD</span>
               </div>
             </div>
             <div className="flex-1 min-w-0">
               <div className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">HP 700W 80+ GOLD PSU</div>
-              <div className="font-kpi-value-hero text-kpi-value-hero text-primary mt-space-xs">
-                {psuWattage.toFixed(1)} W
+              <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant mt-space-xs">
+                UNAVAILABLE
               </div>
               <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                PEAK: 462W · EFF: 91.4%
+                No PMBus / wattage probe
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-space-sm">
             {[
-              { label: '+12V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '12.04 V', sub: '±0.3% · 1s' },
-              { label: '+5.0V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '5.02 V', sub: '±0.4% · 1s' },
-              { label: '+3.3V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '3.31 V', sub: '±0.3% · 1s' },
-              { label: 'CPU VCORE', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAIL', sub: 'No SVID probe' },
+              { label: '+12V RAIL', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No voltage probe' },
+              { label: '+5.0V RAIL', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No voltage probe' },
+              { label: '+3.3V RAIL', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No voltage probe' },
+              { label: 'CPU VCORE', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAILABLE', sub: 'No SVID probe' },
             ].map((rail) => (
               <div key={rail.label} className="bg-surface-container-low rounded-xl p-space-md">
                 <div className="flex items-center justify-between mb-space-xs">
@@ -377,10 +311,14 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
             <div className="flex items-center gap-space-sm">
               <span className="material-symbols-outlined text-primary text-[20px]">air</span>
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                Chassis Airflow &amp; Fan RPM Curves
+                Chassis Airflow &amp; Fan Curves (Simulated Preview)
               </h2>
             </div>
-            <div className="flex items-center gap-space-xs bg-surface-container-low rounded-lg p-space-xs">
+            <div className="flex items-center gap-space-xs">
+              <span className="px-space-xs py-space-xs rounded bg-tertiary-container/30 text-tertiary font-badge-caps text-badge-caps uppercase">
+                SIMULATED · NO LIVE TACHOMETER
+              </span>
+              <div className="flex items-center gap-space-xs bg-surface-container-low rounded-lg p-space-xs">
               {(['silent', 'balanced', 'perf'] as CurveMode[]).map((mode) => (
                 <button
                   key={mode}
@@ -395,6 +333,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                   {mode}
                 </button>
               ))}
+              </div>
             </div>
           </div>
 
@@ -440,7 +379,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 <div className="font-kpi-value text-kpi-value text-on-surface mt-space-xs">
                   {(fan.rpm + jitter * 10).toLocaleString()}
                 </div>
-                <div className="font-mono-data text-mono-data text-primary">RPM · SIMULATED 2s</div>
+                <div className="font-mono-data text-mono-data text-tertiary">RPM · SIMULATED PREVIEW</div>
               </div>
             ))}
           </div>
@@ -456,17 +395,35 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               <span className="material-symbols-outlined text-primary text-[20px]">thermostat</span>
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">Thermal Sensor Matrix</h2>
             </div>
-            <span className="font-mono-data text-mono-data text-on-surface-variant">6 ACTIVE · 1 STALE · 1 UNAVAIL</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">
+              {`${[liveNodeData.cpu.badge === 'LIVE', liveNodeData.gpu.badge === 'LIVE'].filter(Boolean).length} LIVE · ${6 - [liveNodeData.cpu.badge === 'LIVE', liveNodeData.gpu.badge === 'LIVE'].filter(Boolean).length} UNAVAIL`}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
             {[
-              { name: 'CPU PACKAGE', badge: 'LIVE · 2s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '58.0 °C', rightTop: 'MAX 84°C', rightBot: 'INACTIVE', rightColor: 'text-primary' },
-              { name: 'GPU QUADRO P400 (2GB)', badge: 'LIVE · 2s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '51.0 °C', rightTop: 'MAX 92°C', rightBot: 'INACTIVE', rightColor: 'text-primary' },
-              { name: 'VRM MOSFETS', badge: 'LIVE · 2s', badgeClass: 'bg-secondary-container text-on-secondary-container', temp: '49.0 °C', rightTop: 'MAX 105°C', rightBot: 'INACTIVE', rightColor: 'text-primary' },
-              { name: 'INTEL C612 PCH', badge: 'CALCULATED · 5s', badgeClass: 'bg-tertiary-container text-on-tertiary-container', temp: '45.5 °C', rightTop: 'MAX 95°C', rightBot: 'INACTIVE', rightColor: 'text-primary' },
-              { name: 'CHASSIS AMBIENT', badge: 'LIVE · 10s', badgeClass: 'bg-tertiary-container text-on-tertiary-container', temp: '24.8 °C', rightTop: 'INTAKE', rightBot: 'INACTIVE', rightColor: 'text-primary' },
-              { name: 'SANDISK 512GB OS', badge: 'STALE · 42s', badgeClass: 'bg-error-container text-on-error-container', temp: '44.2 °C', rightTop: 'POLLING', rightBot: 'STALE', rightColor: 'text-error' },
+              {
+                name: 'CPU PACKAGE',
+                badge: liveNodeData.cpu.badge,
+                badgeClass: liveNodeData.cpu.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                temp: liveNodeData.cpu.temp,
+                rightTop: 'MAX 84°C',
+                rightBot: liveNodeData.cpu.headroom,
+                rightColor: liveNodeData.cpu.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
+              },
+              {
+                name: 'GPU QUADRO P400 (2GB)',
+                badge: liveNodeData.gpu.badge,
+                badgeClass: liveNodeData.gpu.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
+                temp: liveNodeData.gpu.temp,
+                rightTop: 'MAX 88°C',
+                rightBot: liveNodeData.gpu.headroom,
+                rightColor: liveNodeData.gpu.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
+              },
+              { name: 'VRM MOSFETS', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'MAX 105°C', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
+              { name: 'INTEL C612 PCH', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'MAX 95°C', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
+              { name: 'CHASSIS AMBIENT', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'INTAKE', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
+              { name: 'ECC / DIMM TEMP', badge: 'UNAVAILABLE', badgeClass: 'bg-surface-container-high text-on-surface-variant', temp: 'UNAVAILABLE', rightTop: 'DIMM SPD', rightBot: 'NO SENSOR', rightColor: 'text-on-surface-variant' },
             ].map((s) => (
               <div key={s.name} className="bg-surface-container-low rounded-xl p-space-md flex items-center justify-between">
                 <div>
@@ -499,25 +456,22 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
           </div>
           <div className="flex items-center gap-space-sm">
             <span className="font-mono-data text-mono-data text-on-surface-variant">
-              TOTAL: 32 GB (4x8GB) · 0 SBE / 0 MBE
+              {`TOTAL: ${profile.ramTotalGb !== null ? `${profile.ramTotalGb.toFixed(1)} GB` : 'UNAVAILABLE'} · PER-DIMM SPD / ECC UNAVAILABLE`}
             </span>
-            <span className="px-space-sm py-space-xs rounded-lg bg-secondary-container/40 text-secondary font-badge-caps text-badge-caps uppercase">
-              LIVE · 2s
+            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              UNAVAILABLE
             </span>
           </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-space-sm">
-          {[
-            { slot: 'DIMM B0', cap: '8 GB', meta: '38°C · 1.20V', status: '0 ERR', populated: true },
-            { slot: 'DIMM B1', cap: '8 GB', meta: '39°C · 1.20V', status: '0 ERR', populated: true },
-            { slot: 'DIMM B2', cap: '8 GB', meta: '38°C · 1.20V', status: '0 ERR', populated: true },
-            { slot: 'DIMM B3', cap: '8 GB', meta: '39°C · 1.20V', status: '0 ERR', populated: true },
-            { slot: 'DIMM B4', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },
-            { slot: 'DIMM B5', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },
-            { slot: 'DIMM A0', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },
-            { slot: 'DIMM A1', cap: 'EMPTY', meta: '-- °C · -- V', status: 'UNAVAILABLE', populated: false },
-          ].map((dimm) => (
+          {['DIMM B0', 'DIMM B1', 'DIMM B2', 'DIMM B3', 'DIMM B4', 'DIMM B5', 'DIMM A0', 'DIMM A1'].map((slot) => ({
+            slot,
+            cap: 'UNAVAILABLE',
+            meta: 'No SMBIOS/SPD probe',
+            status: 'ECC UNAVAILABLE',
+            populated: false,
+          })).map((dimm) => (
             <div
               key={dimm.slot}
               className={`rounded-xl p-space-sm ${

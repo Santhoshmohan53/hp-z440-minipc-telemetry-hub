@@ -66,12 +66,18 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   const matrix = MATRIX_DATA[method];
+  const strongestPos = liveCorrelations.filter((p) => p.r > 0).sort((a, b) => b.r - a.r)[0];
   const strongestNeg = liveCorrelations.filter((p) => p.r < 0).sort((a, b) => a.r - b.r)[0];
+  const strongPairs = liveCorrelations.filter((p) => Math.abs(p.r) >= 0.7);
+  const [selectedPairIdx, setSelectedPairIdx] = useState<number>(0);
+  const activePair = liveCorrelations[selectedPairIdx] ?? liveCorrelations[0] ?? null;
   const [rowIdx, colIdx] = selectedCell;
   const val = matrix[rowIdx][colIdx];
   const r2 = (val * val).toFixed(3);
   const sign = val > 0 ? '+' : '';
-  const pairTitle = `${FULL_NAMES[METRICS[rowIdx]]} ↔ ${FULL_NAMES[METRICS[colIdx]]}`;
+  const pairTitle = activePair
+    ? `${activePair.x_label} ↔ ${activePair.y_label}`
+    : `${FULL_NAMES[METRICS[rowIdx]]} ↔ ${FULL_NAMES[METRICS[colIdx]]}`;
 
   const scatterDots = useMemo(() => {
     const dots: { cx: number; cy: number }[] = [];
@@ -170,10 +176,12 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                 Strongest Positive
               </div>
               <div className="font-kpi-value-hero text-kpi-value-hero text-primary mt-space-xs tabular-nums">
-                {method === 'pearson' ? '+0.94' : '+0.91'}
+                {strongestPos ? `+${strongestPos.r.toFixed(2)}` : 'UNAVAIL'}
               </div>
               <div className="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">
-                VRAM_PRESSURE ↔ TTFT_MS
+                {strongestPos
+                  ? `${strongestPos.x_label} ↔ ${strongestPos.y_label} (n=${strongestPos.n})`
+                  : 'Awaiting n>=20 samples'}
               </div>
             </div>
             <div className="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shrink-0">
@@ -207,16 +215,16 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
           <div className="p-space-md flex items-center justify-between gap-space-sm">
             <div className="min-w-0">
               <div className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
-                Active Bottlenecks
+                Strong Couplings (|r|≥0.7)
               </div>
-              <div className="font-kpi-value-hero text-kpi-value-hero text-error mt-space-xs tabular-nums">
-                2{' '}
-                <span className="font-badge-caps text-badge-caps bg-error-container text-on-error-container px-space-sm py-space-xs rounded-full align-middle">
-                  CRITICAL
+              <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-space-xs tabular-nums">
+                {liveConnected && liveCorrelations.length > 0 ? strongPairs.length : 'UNAVAIL'}{' '}
+                <span className="font-badge-caps text-badge-caps bg-surface-container-high text-on-surface-variant px-space-sm py-space-xs rounded-full align-middle">
+                  {strongPairs.length > 0 ? 'DETECTED' : 'NONE'}
                 </span>
               </div>
               <div className="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">
-                VRAM SATURATION • PROCHOT#
+                Non-causal correlation only
               </div>
             </div>
             <div className="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-error shrink-0">
@@ -236,7 +244,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                 {liveConnected && liveCorrelations.length > 0 ? `${liveCorrelations.length} PAIRS` : 'UNAVAIL'}
               </div>
               <div className="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">
-                GRANGER LAG +2.4S · P&lt;0.001
+                Pearson r · Fisher-z 95% CI (autocorr unadj)
               </div>
             </div>
             <div className="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-secondary shrink-0">
@@ -271,90 +279,75 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
               </div>
             </div>
 
-            {/* 6x6 Matrix Grid */}
-            <div className="overflow-x-auto">
-              <div className="min-w-[540px] grid grid-cols-7 gap-space-xs font-mono-data text-mono-data">
-                <div />
-                {METRICS.map((m) => (
-                  <div key={`hdr-${m}`} className="text-center py-space-xs text-on-surface-variant font-kpi-label text-kpi-label">
-                    {m}
-                  </div>
-                ))}
-                {matrix.map((row, i) => (
-                  <React.Fragment key={`row-${METRICS[i]}`}>
-                    <div className="flex items-center justify-end pr-space-xs text-on-surface-variant font-kpi-label text-kpi-label">
-                      {METRICS[i]}
-                    </div>
-                    {row.map((cellVal, j) => {
-                      const isSelected = rowIdx === i && colIdx === j;
-                      const cellSign = cellVal > 0 && cellVal < 1 ? '+' : '';
-                      return (
-                        <button
-                          key={`cell-${i}-${j}`}
-                          type="button"
-                          onClick={() => setSelectedCell([i, j])}
-                          className={`${getCellStyle(cellVal)} ${
-                            isSelected ? 'shadow-xl scale-105 ring-1 ring-on-surface' : 'opacity-90 hover:opacity-100'
-                          } rounded-lg py-space-sm text-center transition-all cursor-pointer tabular-nums`}
-                        >
-                          {cellSign}
-                          {cellVal.toFixed(2)}
-                        </button>
-                      );
-                    })}
-                  </React.Fragment>
-                ))}
+            {/* Live Computed Correlation Pairs */}
+            {liveCorrelations.length === 0 ? (
+              <div className="bg-surface-container-lowest rounded-xl p-space-md font-mono-data text-mono-data text-on-surface-variant">
+                UNAVAILABLE — No correlation pairs computed yet (requires n≥20 aligned samples in window).
               </div>
-            </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-xs font-mono-data text-mono-data">
+                {liveCorrelations.map((pair, idx) => {
+                  const isSelected = idx === selectedPairIdx;
+                  const pSign = pair.r > 0 ? '+' : '';
+                  return (
+                    <button
+                      key={`${pair.x_label}-${pair.y_label}`}
+                      type="button"
+                      onClick={() => setSelectedPairIdx(idx)}
+                      className={`text-left rounded-lg p-space-sm transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-primary-container/20 ring-1 ring-primary-container'
+                          : 'bg-surface-container-low hover:bg-surface-container-high'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-on-surface truncate">
+                          {pair.x_label} ↔ {pair.y_label}
+                        </span>
+                        <span className={`font-bold tabular-nums ${pair.r >= 0 ? 'text-primary' : 'text-error'}`}>
+                          {pSign}
+                          {pair.r.toFixed(3)}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-on-surface-variant mt-1">
+                        n={pair.n} · p={pair.p_value !== undefined ? pair.p_value.toFixed(4) : '—'} · CI95 [{pair.ci_low !== undefined ? pair.ci_low.toFixed(2) : '—'}, {pair.ci_high !== undefined ? pair.ci_high.toFixed(2) : '—'}]
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {/* Pairwise Scatter & Regression Inspector */}
+            {/* Pairwise Inspector */}
             <div className="bg-surface-container-lowest rounded-xl p-space-md grid grid-cols-1 md:grid-cols-12 gap-space-md items-center mt-auto">
-              <div className="md:col-span-5 flex flex-col gap-space-xs min-w-0">
+              <div className="md:col-span-12 flex flex-col gap-space-xs min-w-0">
                 <span className="font-kpi-label text-kpi-label uppercase text-primary">
-                  Selected Pairwise Inspector
+                  Selected Pairwise Inspector (Non-Causal)
                 </span>
                 <div className="font-panel-heading text-panel-heading text-on-surface truncate">
-                  {pairTitle}
+                  {activePair ? `${activePair.x_label} ↔ ${activePair.y_label}` : 'UNAVAILABLE'}
                 </div>
-                <div className="flex items-baseline gap-space-md mt-space-xs">
-                  <span className="font-kpi-value text-kpi-value text-primary tabular-nums">
-                    {sign}
-                    {val.toFixed(2)}
-                  </span>
-                  <span className="font-mono-data text-mono-data text-on-surface-variant tabular-nums">
-                    R² = {r2}
-                  </span>
-                  <span className="font-mono-data text-mono-data text-secondary tabular-nums">
-                    {Math.abs(val) > 0.5 ? 'p < 0.0001' : 'p = 0.014'}
-                  </span>
-                </div>
-                <p className="font-body-base text-body-base text-on-surface-variant mt-space-xs">
-                  {val >= 0.7
-                    ? 'Strong positive linear coupling: VRAM pressure above 88% triggers KV-cache eviction, spiking Time-To-First-Token.'
-                    : val <= -0.7
-                    ? 'Strong inverse coupling: Elevated thermal load triggers PROCHOT# frequency clamping.'
-                    : 'Moderate telemetry coupling across the active rolling sample window.'}
-                </p>
-              </div>
-              <div className="md:col-span-7 bg-surface-container-low rounded-lg p-space-sm">
-                <svg aria-label="Pairwise Scatter Plot" className="w-full h-28 text-primary" viewBox="0 0 320 110">
-                  <line stroke="currentColor" strokeOpacity="0.2" strokeWidth="1" x1="24" x2="308" y1="95" y2="95" />
-                  <line stroke="currentColor" strokeOpacity="0.2" strokeWidth="1" x1="24" x2="24" y1="10" y2="95" />
-                  <line
-                    stroke="currentColor"
-                    strokeDasharray="4 2"
-                    strokeWidth="2"
-                    x1="30"
-                    x2="298"
-                    y1={val >= 0 ? 88 : 18}
-                    y2={val >= 0 ? 18 : 88}
-                  />
-                  <g fill="currentColor" fillOpacity="0.75">
-                    {scatterDots.map((d, idx) => (
-                      <circle key={idx} cx={d.cx} cy={d.cy} r="2.5" />
-                    ))}
-                  </g>
-                </svg>
+                {activePair ? (
+                  <div className="flex flex-wrap items-baseline gap-space-md mt-space-xs font-mono-data text-mono-data">
+                    <span className="font-kpi-value text-kpi-value text-primary tabular-nums">
+                      {activePair.r >= 0 ? '+' : ''}
+                      {activePair.r.toFixed(3)}
+                    </span>
+                    <span className="text-on-surface-variant tabular-nums">
+                      R² = {(activePair.r * activePair.r).toFixed(3)}
+                    </span>
+                    <span className="text-secondary tabular-nums">
+                      p = {activePair.p_value !== undefined ? activePair.p_value.toFixed(4) : '—'} (n={activePair.n})
+                    </span>
+                    <span className="text-on-surface-variant tabular-nums">
+                      95% CI [{activePair.ci_low !== undefined ? activePair.ci_low.toFixed(3) : '—'}, {activePair.ci_high !== undefined ? activePair.ci_high.toFixed(3) : '—'}]
+                    </span>
+                  </div>
+                ) : (
+                  <div className="font-mono-data text-mono-data text-on-surface-variant">
+                    Awaiting real correlation pairs from /api/correlations.
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -373,94 +366,29 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
               </span>
             </div>
 
-            <div className="flex flex-col gap-space-sm">
-              <button
-                type="button"
-                onClick={() => setHighlightedChain('vram')}
-                className={`text-left w-full rounded-xl p-space-md transition-all flex flex-col gap-space-xs cursor-pointer ${
-                  highlightedChain === 'vram'
-                    ? 'bg-surface-container-high ring-1 ring-primary-container'
-                    : 'bg-surface-container-low hover:bg-surface-container-high'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-space-sm">
-                  <div className="flex items-center gap-space-sm min-w-0">
-                    <span className="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">
-                      CRITICAL
-                    </span>
-                    <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #1 4-Thread AVX2 Saturation
-                    </span>
+              <div className="flex flex-col gap-space-sm">
+                {strongPairs.length === 0 ? (
+                  <div className="rounded-xl p-space-md bg-surface-container-low font-mono-data text-mono-data text-on-surface-variant">
+                    No strong couplings (|r| ≥ 0.70) detected in current window.
                   </div>
-                  <span className="font-mono-data text-mono-data text-error shrink-0">IMPACT 88/100</span>
-                </div>
-                <p className="font-body-base text-body-base text-on-surface-variant">
-                  Quadro P400 (2GB VRAM) leaves LLM inference CPU-bound on Xeon E5-1650 v4 AVX2; exceeding 4 threads raises TTFT.
-                </p>
-                <div className="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
-                  <span>ROOT: llama.cpp -t 4 saturation</span>
-                  <span>r = +0.88 → TTFT</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setHighlightedChain('thermal')}
-                className={`text-left w-full rounded-xl p-space-md transition-all flex flex-col gap-space-xs cursor-pointer ${
-                  highlightedChain === 'thermal'
-                    ? 'bg-surface-container-high ring-1 ring-error'
-                    : 'bg-surface-container-low hover:bg-surface-container-high'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-space-sm">
-                  <div className="flex items-center gap-space-sm min-w-0">
-                    <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                      WATCH
-                    </span>
-                    <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #2 CPU Package Thermal Headroom
-                    </span>
-                  </div>
-                  <span className="font-mono-data text-mono-data text-tertiary shrink-0">IMPACT 74/100</span>
-                </div>
-                <p className="font-body-base text-body-base text-on-surface-variant">
-                  Xeon E5-1650 v4 (6C/12T) sustained AVX2 load raises package temp toward 74°C, trimming all-core boost.
-                </p>
-                <div className="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
-                  <span>ROOT: Chassis Intake Fan 42%</span>
-                  <span>r = -0.87 → CLOCK</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setHighlightedChain('pcie')}
-                className={`text-left w-full rounded-xl p-space-md transition-all flex flex-col gap-space-xs cursor-pointer ${
-                  highlightedChain === 'pcie'
-                    ? 'bg-surface-container-high ring-1 ring-secondary-container'
-                    : 'bg-surface-container-low hover:bg-surface-container-high'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-space-sm">
-                  <div className="flex items-center gap-space-sm min-w-0">
-                    <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                      WARNING
-                    </span>
-                    <span className="font-panel-heading text-panel-heading text-on-surface truncate">
-                      #3 PCIe Gen3 x16 Lane Contention
-                    </span>
-                  </div>
-                  <span className="font-mono-data text-mono-data text-secondary shrink-0">IMPACT 58/100</span>
-                </div>
-                <p className="font-body-base text-body-base text-on-surface-variant">
-                  Concurrent NVMe checkpointing + tensor offload saturating 12.4 GB/s of 15.75 GB/s theoretical bus.
-                </p>
-                <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                  <span>ROOT: DMA Burst Overlap</span>
-                  <span>r = +0.72 → QUEUE</span>
-                </div>
-              </button>
-            </div>
+                ) : (
+                  strongPairs.map((p) => (
+                    <div key={`${p.x_label}-${p.y_label}`} className="rounded-xl p-space-md bg-surface-container-low flex flex-col gap-space-xs">
+                      <div className="flex items-center justify-between gap-space-sm">
+                        <span className="font-panel-heading text-panel-heading text-on-surface truncate">
+                          {p.x_label} ↔ {p.y_label}
+                        </span>
+                        <span className="font-mono-data text-mono-data text-primary">
+                          r = {p.r >= 0 ? '+' : ''}{p.r.toFixed(3)}
+                        </span>
+                      </div>
+                      <div className="font-mono-data text-mono-data text-on-surface-variant">
+                        n={p.n} · p={p.p_value !== undefined ? p.p_value.toFixed(4) : '—'} · CI95 [{p.ci_low !== undefined ? p.ci_low.toFixed(2) : '—'}, {p.ci_high !== undefined ? p.ci_high.toFixed(2) : '—'}]
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
           </div>
         </div>
       </section>
@@ -479,115 +407,13 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                   Directed root-cause propagation with Granger causality weights
                 </p>
               </div>
-              <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                CALCULATED · DAG
+              <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                NOT IMPLEMENTED
               </span>
             </div>
 
-            <div className="bg-surface-container-lowest rounded-xl p-space-md overflow-x-auto">
-              <div className="min-w-[560px] grid grid-cols-3 gap-space-lg items-center relative">
-                <div className="flex flex-col gap-space-md">
-                  <div className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                    1. Root Triggers
-                  </div>
-                  <div
-                    className={`rounded-xl p-space-md shadow-sm transition-all ${
-                      highlightedChain === 'vram'
-                        ? 'bg-primary-container/20 ring-1 ring-primary-container'
-                        : 'bg-surface-container-high'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">ROOT CAUSE</span>
-                      <span className="font-mono-data text-mono-data text-primary">4T / 12T</span>
-                    </div>
-                    <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      AVX2 Thread Saturation
-                    </div>
-                    <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      0 MB GPU VRAM · CPU Bound
-                    </div>
-                  </div>
-                  <div
-                    className={`rounded-xl p-space-md shadow-sm transition-all ${
-                      highlightedChain === 'thermal'
-                        ? 'bg-error-container/40 ring-1 ring-error'
-                        : 'bg-surface-container-high'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-tertiary uppercase">ROOT CAUSE</span>
-                      <span className="font-mono-data text-mono-data text-primary">58°C</span>
-                    </div>
-                    <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      CPU Package Temp
-                    </div>
-                    <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      Fan PWM 42%
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-space-md">
-                  <div className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                    2. Mechanisms
-                  </div>
-                  <div className="bg-surface-container rounded-xl p-space-md shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-secondary uppercase">w = 0.94</span>
-                      <span className="font-mono-data text-mono-data text-primary">+2.4s lag</span>
-                    </div>
-                    <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      KV-Cache Eviction
-                    </div>
-                    <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      142 blocks/s swapped
-                    </div>
-                  </div>
-                  <div className="bg-surface-container rounded-xl p-space-md shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-secondary uppercase">w = -0.87</span>
-                      <span className="font-mono-data text-mono-data text-error">+0.8s lag</span>
-                    </div>
-                    <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      PROCHOT# Assert
-                    </div>
-                    <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      Voltage/Freq Clamp
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-space-md">
-                  <div className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                    3. Observed Impact
-                  </div>
-                  <div className="bg-error-container/30 rounded-xl p-space-md shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-error uppercase">SYMPTOM</span>
-                      <span className="font-mono-data text-mono-data text-error">482 ms</span>
-                    </div>
-                    <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      TTFT Latency Spike
-                    </div>
-                    <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      Baseline: 142 ms
-                    </div>
-                  </div>
-                  <div className="bg-error-container/30 rounded-xl p-space-md shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-badge-caps text-badge-caps text-error uppercase">SYMPTOM</span>
-                      <span className="font-mono-data text-mono-data text-error">3.10 GHz</span>
-                    </div>
-                    <div className="font-panel-heading text-panel-heading text-on-surface mt-space-xs">
-                      All-Core Clock Drop
-                    </div>
-                    <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                      Baseline: 3.75 GHz
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="bg-surface-container-lowest rounded-xl p-space-md font-mono-data text-mono-data text-on-surface-variant">
+              NOT IMPLEMENTED — Granger causality DAG is not computed by the collector. Only non-causal Pearson r with Fisher-z 95% CI is provided.
             </div>
           </div>
         </div>
@@ -599,59 +425,10 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
                 Lagged Cross-Correlation
               </h2>
-              <span className="font-mono-data text-mono-data text-primary">PEAK AT +2.4S</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
             </div>
-            <div className="bg-surface-container-lowest rounded-xl p-space-md">
-              <svg aria-label="Lagged Cross-Correlation Chart" className="w-full h-24 text-primary" viewBox="0 0 300 90">
-                <line stroke="currentColor" strokeOpacity="0.2" strokeWidth="1" x1="10" x2="290" y1="75" y2="75" />
-                <line
-                  stroke="currentColor"
-                  strokeDasharray="3 3"
-                  strokeOpacity="0.3"
-                  strokeWidth="1"
-                  x1="150"
-                  x2="150"
-                  y1="10"
-                  y2="75"
-                />
-                <path
-                  d="M 15 70 Q 60 66 100 54 T 150 32 T 185 12 T 230 58 T 285 72"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                />
-                <circle cx="185" cy="12" fill="currentColor" r="4" />
-              </svg>
-              <div className="flex justify-between font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                <span>-30s</span>
-                <span>0s (Sync)</span>
-                <span className="text-primary">+2.4s (Causal Peak)</span>
-                <span>+30s</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-space-xs">
-              <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                Recommended Remediations
-              </span>
-              {[
-                { cmd: 'vllm --gpu-memory-utilization 0.85', color: 'text-primary' },
-                { cmd: 'ipmitool raw 0x30 0x30 0x02 0xff 0x4b', color: 'text-secondary' },
-              ].map((item) => (
-                <div
-                  key={item.cmd}
-                  className="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between gap-space-sm"
-                >
-                  <code className={`font-mono-data text-mono-data ${item.color} truncate`}>{item.cmd}</code>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCmd(item.cmd)}
-                    className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface font-button-label text-button-label hover:bg-primary-container hover:text-on-primary-container transition-all shrink-0 cursor-pointer"
-                  >
-                    {copiedCmd === item.cmd ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-              ))}
+            <div className="bg-surface-container-lowest rounded-xl p-space-md font-mono-data text-mono-data text-on-surface-variant">
+              UNAVAILABLE — Lagged cross-correlation sweep is not implemented in the backend collector.
             </div>
           </div>
         </div>

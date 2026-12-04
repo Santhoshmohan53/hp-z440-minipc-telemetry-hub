@@ -28,147 +28,83 @@ const DAG_STAGES: {
   {
     key: 'ingest',
     label: '01. Ingest',
-    labelColor: 'text-primary',
-    dotColor: 'bg-primary-container',
-    statusText: '100% OK',
-    statusColor: 'text-on-surface',
-    avgText: '42ms avg',
-    inspectorTitle: 'Stage 01. Ingest — Payload validation & schema normalization',
-    inspectorMeta: 'Throughput: 440 tasks/min | Queue: 0',
+    labelColor: 'text-on-surface-variant',
+    dotColor: 'bg-outline',
+    statusText: 'UNAVAILABLE',
+    statusColor: 'text-on-surface-variant',
+    avgText: 'NOT IMPLEMENTED',
+    inspectorTitle: 'Stage 01. Ingest — No workflow collector feed connected',
+    inspectorMeta: 'Throughput: UNAVAILABLE | Queue: UNAVAILABLE',
   },
   {
     key: 'embed',
     label: '02. Embed',
-    labelColor: 'text-primary',
-    dotColor: 'bg-primary-container',
-    statusText: '99.2% OK',
-    statusColor: 'text-on-surface',
-    avgText: '185ms avg',
-    inspectorTitle: 'Stage 02. Embed — BGE-Large vectorization on GPU-0',
-    inspectorMeta: 'Throughput: 425 tasks/min | Queue: 4',
+    labelColor: 'text-on-surface-variant',
+    dotColor: 'bg-outline',
+    statusText: 'UNAVAILABLE',
+    statusColor: 'text-on-surface-variant',
+    avgText: 'NOT IMPLEMENTED',
+    inspectorTitle: 'Stage 02. Embed — No workflow collector feed connected',
+    inspectorMeta: 'Throughput: UNAVAILABLE | Queue: UNAVAILABLE',
   },
   {
     key: 'router',
     label: '03. Router',
-    labelColor: 'text-primary',
-    dotColor: 'bg-primary-container',
-    dotPulse: true,
-    statusText: '98.1% OK',
-    statusColor: 'text-on-surface',
-    avgText: '64ms avg',
-    inspectorTitle: 'Stage 03. Router — Active dispatch to 14 worker threads',
-    inspectorMeta: 'Throughput: 412 tasks/min | Queue: 18',
+    labelColor: 'text-on-surface-variant',
+    dotColor: 'bg-outline',
+    statusText: 'UNAVAILABLE',
+    statusColor: 'text-on-surface-variant',
+    avgText: 'NOT IMPLEMENTED',
+    inspectorTitle: 'Stage 03. Router — No workflow collector feed connected',
+    inspectorMeta: 'Throughput: UNAVAILABLE | Queue: UNAVAILABLE',
   },
   {
     key: 'tools',
     label: '04. Tools',
-    labelColor: 'text-error',
-    dotColor: 'bg-error',
-    statusText: '2 Retries',
-    statusColor: 'text-error',
-    avgText: '890ms avg',
-    inspectorTitle: 'Stage 04. Tools — External API & sandbox execution (2 retries)',
-    inspectorMeta: 'Throughput: 390 tasks/min | Queue: 24',
+    labelColor: 'text-on-surface-variant',
+    dotColor: 'bg-outline',
+    statusText: 'UNAVAILABLE',
+    statusColor: 'text-on-surface-variant',
+    avgText: 'NOT IMPLEMENTED',
+    inspectorTitle: 'Stage 04. Tools — No workflow collector feed connected',
+    inspectorMeta: 'Throughput: UNAVAILABLE | Queue: UNAVAILABLE',
   },
   {
     key: 'commit',
     label: '05. Commit',
-    labelColor: 'text-secondary',
-    dotColor: 'bg-secondary-container',
-    statusText: '96.4% OK',
-    statusColor: 'text-on-surface',
-    avgText: '239ms avg',
-    inspectorTitle: 'Stage 05. Commit — State persistence & audit log flush',
-    inspectorMeta: 'Throughput: 388 tasks/min | Queue: 2',
+    labelColor: 'text-on-surface-variant',
+    dotColor: 'bg-outline',
+    statusText: 'UNAVAILABLE',
+    statusColor: 'text-on-surface-variant',
+    avgText: 'NOT IMPLEMENTED',
+    inspectorTitle: 'Stage 05. Commit — No workflow collector feed connected',
+    inspectorMeta: 'Throughput: UNAVAILABLE | Queue: UNAVAILABLE',
   },
 ];
 
-const LOG_ENTRIES = [
-  {
-    timestamp: '14:22:09.412',
-    agent: 'coder-v4-alpha',
-    agentColor: 'text-primary',
-    level: 'INFO' as const,
-    levelColor: 'text-primary',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    duration: '1.12s',
-    durationColor: 'text-on-surface',
-    message: 'Completed AST_REFACTOR on module telemetry_parser.py',
-    messageColor: 'text-on-surface',
-  },
-  {
-    timestamp: '14:22:07.105',
-    agent: 'qa-verifier-01',
-    agentColor: 'text-error',
-    level: 'WARN' as const,
-    levelColor: 'text-tertiary',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    duration: '2.95s',
-    durationColor: 'text-on-surface',
-    message: 'Tool timeout in SANDBOX_EXEC; scheduling retry #2',
-    messageColor: 'text-on-surface',
-  },
-  {
-    timestamp: '14:22:04.889',
-    agent: 'rag-indexer-02',
-    agentColor: 'text-secondary',
-    level: 'INFO' as const,
-    levelColor: 'text-primary',
-    freshness: 'CALCULATED',
-    freshnessClass: 'bg-secondary-container text-on-secondary-container',
-    duration: '0.84s',
-    durationColor: 'text-on-surface',
-    message: 'Upserted 256 embeddings to Qdrant collection z440_docs',
-    messageColor: 'text-on-surface',
-  },
-  {
-    timestamp: '14:21:58.204',
-    agent: 'qa-verifier-01',
-    agentColor: 'text-error',
-    level: 'ERROR' as const,
-    levelColor: 'text-error',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    duration: '4.01s',
-    durationColor: 'text-error',
-    message: 'AssertionError in test_pipeline_commit: expected 200, got 503',
-    messageColor: 'text-error',
-  },
-  {
-    timestamp: '14:21:55.019',
-    agent: 'log-triage-bot',
-    agentColor: 'text-tertiary',
-    level: 'INFO' as const,
-    levelColor: 'text-primary',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
-    duration: '0.48s',
-    durationColor: 'text-on-surface',
-    message: 'Synthetic load spike injected: +15% queue depth',
-    messageColor: 'text-on-surface',
-  },
-];
+const LOG_ENTRIES: {
+  timestamp: string;
+  agent: string;
+  agentColor: string;
+  level: 'INFO' | 'WARN' | 'ERROR';
+  levelColor: string;
+  freshness: string;
+  freshnessClass: string;
+  duration: string;
+  durationColor: string;
+  message: string;
+  messageColor: string;
+}[] = [];
 
 export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
-  machine,
   timeWindow,
-  liveTick,
-  isLiveStream,
 }) => {
   const [selectedDagNode, setSelectedDagNode] = useState<DagNodeKey>('router');
   const [logFilter, setLogFilter] = useState<LogLevelFilter>('ALL');
-  const [retryCount, setRetryCount] = useState<number>(7);
 
   const activeStage = DAG_STAGES.find((s) => s.key === selectedDagNode) ?? DAG_STAGES[2];
   const visibleLogs =
     logFilter === 'ALL' ? LOG_ENTRIES : LOG_ENTRIES.filter((entry) => entry.level === logFilter);
-
-  const queueDepth = Math.max(
-    42,
-    (machine === 'z440' ? 128 : 84) + (isLiveStream ? (liveTick % 5) - 2 : 0),
-  );
 
   return (
     <div className="flex flex-col w-full gap-space-xl pb-space-xl opacity-55 grayscale">
@@ -190,25 +126,9 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-space-sm">
-          <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase flex items-center gap-space-xs">
-            <span
-              className={`w-1.5 h-1.5 rounded-full bg-on-primary-container ${isLiveStream ? 'animate-pulse' : ''}`}
-            />
-            INACTIVE
+          <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+            NOT IMPLEMENTED
           </span>
-          <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-            CALCULATED
-          </span>
-          <span className="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">
-            INACTIVE
-          </span>
-          <button
-            type="button"
-            onClick={() => setRetryCount(0)}
-            className="px-space-md py-space-xs rounded-lg bg-surface-container-high hover:bg-surface-bright text-on-surface font-button-label text-button-label transition-colors flex items-center gap-space-xs cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>Flush Retries
-          </button>
         </div>
       </div>
 
@@ -220,25 +140,14 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
               Active Agents
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              INACTIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+              UNAVAIL
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-              14<span className="text-on-surface-variant font-mono-data text-mono-data">/16</span>
-            </span>
-            <svg className="w-16 h-6 text-primary-container" fill="none" viewBox="0 0 64 24">
-              <path
-                d="M2 18 L12 14 L22 16 L32 8 L42 10 L52 4 L62 6"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-              />
-            </svg>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAIL</span>
           </div>
-          <span className="font-mono-data text-mono-data text-primary">87.5% pool utilization</span>
+          <span className="font-mono-data text-mono-data text-on-surface-variant">No orchestrator feed</span>
         </div>
 
         <div className="bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm relative overflow-hidden">
@@ -247,19 +156,16 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
               Queue Depth
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps">
-              CALC
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+              UNAVAIL
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-              {queueDepth}
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
+              UNAVAIL
             </span>
-            <span className="font-mono-data text-mono-data text-secondary">+14/min</span>
           </div>
-          <div className="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-            <div className="h-full bg-secondary-container rounded-full" style={{ width: '64%' }} />
-          </div>
+          <div className="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden" />
         </div>
 
         <div className="bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm relative overflow-hidden">
@@ -268,28 +174,14 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
               Step Completion
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              INACTIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+              UNAVAIL
             </span>
           </div>
           <div className="flex items-center justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">96.4%</span>
-            <svg className="w-9 h-9 -rotate-90 text-primary-container" viewBox="0 0 36 36">
-              <circle cx="18" cy="18" fill="none" r="14" stroke="currentColor" strokeOpacity="0.18" strokeWidth="4" />
-              <circle
-                cx="18"
-                cy="18"
-                fill="none"
-                r="14"
-                stroke="currentColor"
-                strokeDasharray="88"
-                strokeDashoffset="4"
-                strokeLinecap="round"
-                strokeWidth="4"
-              />
-            </svg>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAIL</span>
           </div>
-          <span className="font-mono-data text-mono-data text-on-surface-variant">1,842 / 1,910 steps</span>
+          <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
         </div>
 
         <div className="bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm relative overflow-hidden">
@@ -298,15 +190,14 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
               Avg Duration
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps">
-              CALC
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+              UNAVAIL
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">1.42s</span>
-            <span className="font-mono-data text-mono-data text-primary">-0.18s</span>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAIL</span>
           </div>
-          <span className="font-mono-data text-mono-data text-on-surface-variant">p95: 3.10s</span>
+          <span className="font-mono-data text-mono-data text-on-surface-variant">p95: —</span>
         </div>
 
         <div className="bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm relative overflow-hidden">
@@ -315,17 +206,16 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
               Retry Count
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">
-              INACTIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+              UNAVAIL
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-              {retryCount}
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
+              UNAVAIL
             </span>
-            <span className="font-mono-data text-mono-data text-tertiary">{timeWindow} window</span>
           </div>
-          <span className="font-mono-data text-mono-data text-on-surface-variant">Backoff: exponential</span>
+          <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
         </div>
 
         <div className="bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm relative overflow-hidden">
@@ -334,15 +224,14 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">
               Failure Count
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">
-              INACTIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+              UNAVAIL
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-error tabular-nums">2</span>
-            <span className="font-mono-data text-mono-data text-error">0.10%</span>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAIL</span>
           </div>
-          <span className="font-mono-data text-mono-data text-on-surface-variant">Last: 4m 12s ago</span>
+          <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
         </div>
       </div>
 
@@ -421,28 +310,10 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
           </div>
           <div className="flex flex-col gap-space-md">
             {[
-              { label: 'CRITICAL', count: '12 tasks', pct: 18, textColor: 'text-error', barColor: 'bg-error' },
-              {
-                label: 'HIGH PRIORITY',
-                count: '46 tasks',
-                pct: 52,
-                textColor: 'text-primary',
-                barColor: 'bg-primary-container',
-              },
-              {
-                label: 'NORMAL',
-                count: '54 tasks',
-                pct: 68,
-                textColor: 'text-secondary',
-                barColor: 'bg-secondary-container',
-              },
-              {
-                label: 'BATCH / IDLE',
-                count: '16 tasks',
-                pct: 24,
-                textColor: 'text-on-surface-variant',
-                barColor: 'bg-surface-bright',
-              },
+              { label: 'CRITICAL', count: 'UNAVAILABLE', pct: 0, textColor: 'text-on-surface-variant', barColor: 'bg-outline' },
+              { label: 'HIGH PRIORITY', count: 'UNAVAILABLE', pct: 0, textColor: 'text-on-surface-variant', barColor: 'bg-outline' },
+              { label: 'NORMAL', count: 'UNAVAILABLE', pct: 0, textColor: 'text-on-surface-variant', barColor: 'bg-outline' },
+              { label: 'BATCH / IDLE', count: 'UNAVAILABLE', pct: 0, textColor: 'text-on-surface-variant', barColor: 'bg-outline' },
             ].map((q) => (
               <div key={q.label} className="flex flex-col gap-space-xs">
                 <div className="flex justify-between font-mono-data text-mono-data">
@@ -465,82 +336,11 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
             Active Agent Workloads
           </h2>
           <span className="font-mono-data text-mono-data text-on-surface-variant">
-            4 Primary Workers Shown
+            NOT IMPLEMENTED
           </span>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
-          {[
-            {
-              name: 'coder-v4-alpha',
-              nameColor: 'text-primary',
-              badge: 'INACTIVE',
-              badgeClass: 'bg-primary-container text-on-primary-container',
-              step: 'Step: AST_REFACTOR',
-              pct: 84,
-              pctColor: 'text-on-surface',
-              barColor: 'bg-primary-container',
-              vram: 'VRAM: 6.2 GB',
-              dur: 'Dur: 1.12s',
-            },
-            {
-              name: 'rag-indexer-02',
-              nameColor: 'text-secondary',
-              badge: 'CALC',
-              badgeClass: 'bg-secondary-container text-on-secondary-container',
-              step: 'Step: VECTOR_UPSERT',
-              pct: 62,
-              pctColor: 'text-on-surface',
-              barColor: 'bg-secondary-container',
-              vram: 'VRAM: 3.8 GB',
-              dur: 'Dur: 0.84s',
-            },
-            {
-              name: 'qa-verifier-01',
-              nameColor: 'text-error',
-              badge: 'RETRY',
-              badgeClass: 'bg-error-container text-on-error-container',
-              step: 'Step: SANDBOX_EXEC',
-              pct: 41,
-              pctColor: 'text-error',
-              barColor: 'bg-error',
-              vram: 'VRAM: 2.1 GB',
-              dur: 'Dur: 2.95s',
-            },
-            {
-              name: 'log-triage-bot',
-              nameColor: 'text-tertiary',
-              badge: 'SIM',
-              badgeClass: 'bg-tertiary-container text-on-tertiary-container',
-              step: 'Step: ANOMALY_SCAN',
-              pct: 95,
-              pctColor: 'text-on-surface',
-              barColor: 'bg-tertiary-container',
-              vram: 'VRAM: 1.4 GB',
-              dur: 'Dur: 0.48s',
-            },
-          ].map((agent) => (
-            <div key={agent.name} className="bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col gap-space-md">
-              <div className="flex items-center justify-between">
-                <span className={`font-mono-data text-mono-data ${agent.nameColor} font-bold`}>
-                  {agent.name}
-                </span>
-                <span className={`px-space-xs py-0.5 rounded font-badge-caps text-badge-caps ${agent.badgeClass}`}>
-                  {agent.badge}
-                </span>
-              </div>
-              <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
-                <span>{agent.step}</span>
-                <span className={agent.pctColor}>{agent.pct}%</span>
-              </div>
-              <div className="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-                <div className={`h-full ${agent.barColor} rounded-full`} style={{ width: `${agent.pct}%` }} />
-              </div>
-              <div className="flex justify-between font-mono-data text-mono-data text-on-surface-variant">
-                <span>{agent.vram}</span>
-                <span>{agent.dur}</span>
-              </div>
-            </div>
-          ))}
+        <div className="bg-surface-container rounded-xl p-space-lg shadow-md font-mono-data text-mono-data text-on-surface-variant text-center">
+          NOT IMPLEMENTED — No active agent orchestrator feed connected to collector.
         </div>
       </div>
 
@@ -587,20 +387,28 @@ export const AgentsWorkflowsView: React.FC<AgentsWorkflowsViewProps> = ({
               </tr>
             </thead>
             <tbody className="font-mono-data text-mono-data">
-              {visibleLogs.map((row) => (
-                <tr key={`${row.timestamp}-${row.agent}`} className="hover:bg-surface-container-low transition-colors">
-                  <td className="py-space-sm px-space-md text-on-surface-variant tabular-nums">{row.timestamp}</td>
-                  <td className={`py-space-sm px-space-md ${row.agentColor}`}>{row.agent}</td>
-                  <td className={`py-space-sm px-space-md ${row.levelColor}`}>{row.level}</td>
-                  <td className="py-space-sm px-space-md">
-                    <span className={`px-space-xs py-0.5 rounded font-badge-caps text-badge-caps ${row.freshnessClass}`}>
-                      {row.freshness}
-                    </span>
+              {visibleLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-space-md px-space-md text-center text-on-surface-variant">
+                    NOT IMPLEMENTED — No agent execution log collector connected.
                   </td>
-                  <td className={`py-space-sm px-space-md ${row.durationColor} tabular-nums`}>{row.duration}</td>
-                  <td className={`py-space-sm px-space-md ${row.messageColor}`}>{row.message}</td>
                 </tr>
-              ))}
+              ) : (
+                visibleLogs.map((row) => (
+                  <tr key={`${row.timestamp}-${row.agent}`} className="hover:bg-surface-container-low transition-colors">
+                    <td className="py-space-sm px-space-md text-on-surface-variant tabular-nums">{row.timestamp}</td>
+                    <td className={`py-space-sm px-space-md ${row.agentColor}`}>{row.agent}</td>
+                    <td className={`py-space-sm px-space-md ${row.levelColor}`}>{row.level}</td>
+                    <td className="py-space-sm px-space-md">
+                      <span className={`px-space-xs py-0.5 rounded font-badge-caps text-badge-caps ${row.freshnessClass}`}>
+                        {row.freshness}
+                      </span>
+                    </td>
+                    <td className={`py-space-sm px-space-md ${row.durationColor} tabular-nums`}>{row.duration}</td>
+                    <td className={`py-space-sm px-space-md ${row.messageColor}`}>{row.message}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

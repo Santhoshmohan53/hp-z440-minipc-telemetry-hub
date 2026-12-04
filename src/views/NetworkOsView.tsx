@@ -119,16 +119,21 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
   timeWindow,
   isLiveStream,
 }) => {
-  const [selectedNic, setSelectedNic] = useState<NicId>('eth0');
+  const [selectedNicKey, setSelectedNicKey] = useState<string>('');
   const profile = profileProp ?? MACHINE_PROFILES[machine];
   const liveNics = Object.entries(profile.networkInterfaces ?? {});
-  const primaryNic = liveNics[0]?.[1];
+  const activeNicEntry = liveNics.find(([k]) => k === selectedNicKey) ?? liveNics[0];
+  const primaryNic = activeNicEntry?.[1];
+  const nicErrors =
+    primaryNic?.rx_errors !== undefined || primaryNic?.tx_errors !== undefined
+      ? (primaryNic.rx_errors ?? 0) + (primaryNic.tx_errors ?? 0)
+      : undefined;
   const nic = primaryNic
     ? {
         label: primaryNic.name,
         rx: formatMetricValue(primaryNic.down_mbps, '', 2),
         tx: formatMetricValue(primaryNic.up_mbps, '', 2),
-        loss: 'UNAVAIL',
+        loss: nicErrors !== undefined ? String(nicErrors) : 'UNAVAIL',
         dns: 'UNAVAIL',
         linkSpeed: primaryNic.link_speed_mbps ? `${primaryNic.link_speed_mbps} Mbps` : 'UNAVAIL',
         utilPct: liveConnected ? 'LIVE' : 'OFFLINE',
@@ -143,6 +148,13 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
         utilPct: 'OFFLINE',
       };
   const rxVal = nic.rx;
+  const liveServices = Object.entries(profile.services ?? {}).map(([name, info]) => ({
+    name,
+    port: info.port,
+    pid: info.pid,
+    http_status: info.http_status,
+    status: info.online ? 'UP' : 'DOWN',
+  }));
 
   return (
     <div className="flex flex-col w-full gap-gutter pb-space-xl">
@@ -206,19 +218,19 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
               PACKET LOSS &amp; CRC
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              {nicErrors !== undefined ? 'LIVE' : 'UNAVAILABLE'}
             </span>
           </div>
           <div className="flex items-baseline gap-space-sm my-space-xs">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-primary tabular-nums">
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
               {nic.loss}
             </span>
-            <span className="font-mono-data text-mono-data text-on-surface-variant">DROP RATE</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">NIC ERRORS</span>
           </div>
           <div className="flex items-center justify-between text-on-surface-variant font-mono-data text-mono-data mt-space-xs">
-            <span>RX ERR: 0</span>
-            <span>TX RETRY: 14</span>
+            <span>ERRORS: {nicErrors ?? 'UNAVAIL'}</span>
+            <span>DROP PROBE: UNAVAIL</span>
           </div>
         </div>
 
@@ -228,19 +240,19 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
               DNS RESOLVER LATENCY
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-              CALCULATED
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              UNAVAILABLE
             </span>
           </div>
           <div className="flex items-baseline gap-space-sm my-space-xs">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-secondary tabular-nums">
-              {nic.dns}
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
+              UNAVAIL
             </span>
-            <span className="font-mono-data text-mono-data text-on-surface-variant">ms (P95: 9.2ms)</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">No DNS probe</span>
           </div>
           <div className="flex items-center justify-between text-on-surface-variant font-mono-data text-mono-data mt-space-xs">
-            <span>1.1.1.1 (DoH)</span>
-            <span className="text-primary">CACHE HIT: 94.1%</span>
+            <span>NOT IMPLEMENTED</span>
+            <span>—</span>
           </div>
         </div>
 
@@ -250,18 +262,18 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
               ACTIVE TCP / UDP SOCKETS
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              UNAVAILABLE
             </span>
           </div>
           <div className="flex items-baseline gap-space-sm my-space-xs">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">1,428</span>
-            <span className="font-mono-data text-mono-data text-on-surface-variant">TOTAL</span>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAIL</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">No socket table</span>
           </div>
           <div className="flex items-center justify-between text-on-surface-variant font-mono-data text-mono-data mt-space-xs">
-            <span>ESTAB: 312</span>
-            <span>TIME_WAIT: 84</span>
-            <span>UDP: 196</span>
+            <span>ESTAB: —</span>
+            <span>TIME_WAIT: —</span>
+            <span>UDP: —</span>
           </div>
         </div>
       </div>
@@ -281,23 +293,29 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               </span>
             </div>
             <div className="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs">
-              {(['eth0', 'wifi', 'wg0'] as NicId[]).map((id) => {
-                const active = selectedNic === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setSelectedNic(id)}
-                    className={`px-space-sm py-space-xs rounded font-button-label text-button-label transition-all cursor-pointer ${
-                      active
-                        ? 'bg-primary-container text-on-primary-container'
-                        : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
-                    }`}
-                  >
-                    {NIC_DATA[id].label}
-                  </button>
-                );
-              })}
+              {liveNics.length === 0 ? (
+                <span className="px-space-sm py-space-xs font-mono-data text-mono-data text-on-surface-variant">
+                  NO NICS REPORTED
+                </span>
+              ) : (
+                liveNics.map(([key, item]) => {
+                  const active = activeNicEntry?.[0] === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedNicKey(key)}
+                      className={`px-space-sm py-space-xs rounded font-button-label text-button-label transition-all cursor-pointer ${
+                        active
+                          ? 'bg-primary-container text-on-primary-container'
+                          : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -360,30 +378,25 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                   TCP / UDP CONNECTION STATES
                 </span>
-                <span className="font-mono-data text-mono-data text-primary">1,428 ACTIVE</span>
+                <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAILABLE</span>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-surface-container-lowest overflow-hidden flex gap-0.5">
-                <div className="h-full bg-primary-container" style={{ width: '48%' }} />
-                <div className="h-full bg-secondary" style={{ width: '24%' }} />
-                <div className="h-full bg-tertiary-container" style={{ width: '16%' }} />
-                <div className="h-full bg-surface-bright" style={{ width: '12%' }} />
-              </div>
+              <div className="w-full h-2.5 rounded-full bg-surface-container-lowest overflow-hidden" />
               <div className="grid grid-cols-2 gap-space-xs font-mono-data text-mono-data pt-space-xs">
                 <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
-                  <span className="text-primary">ESTABLISHED</span>
-                  <span>312</span>
+                  <span className="text-on-surface-variant">ESTABLISHED</span>
+                  <span>UNAVAIL</span>
                 </div>
                 <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
-                  <span className="text-secondary">LISTEN</span>
-                  <span>68</span>
+                  <span className="text-on-surface-variant">LISTEN</span>
+                  <span>UNAVAIL</span>
                 </div>
                 <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
-                  <span className="text-tertiary">TIME_WAIT</span>
-                  <span>84</span>
+                  <span className="text-on-surface-variant">TIME_WAIT</span>
+                  <span>UNAVAIL</span>
                 </div>
                 <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
                   <span className="text-on-surface-variant">UDP_BOUND</span>
-                  <span>196</span>
+                  <span>UNAVAIL</span>
                 </div>
               </div>
             </div>
@@ -393,22 +406,18 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                   DNS RESOLVER &amp; QUERY HEALTH
                 </span>
-                <span className="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                  CALCULATED
+                <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                  UNAVAILABLE
                 </span>
               </div>
               <div className="flex flex-col gap-space-xs font-mono-data text-mono-data">
                 <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
-                  <span className="text-on-surface">1.1.1.1 (Cloudflare DoH)</span>
-                  <span className="text-primary">4.8 ms</span>
+                  <span className="text-on-surface-variant">DNS Probe</span>
+                  <span className="text-on-surface-variant">NOT IMPLEMENTED</span>
                 </div>
                 <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
-                  <span className="text-on-surface">9.9.9.9 (Quad9 Sec)</span>
-                  <span className="text-secondary">11.4 ms</span>
-                </div>
-                <div className="flex items-center justify-between bg-surface-container-lowest px-space-sm py-space-xs rounded">
-                  <span className="text-on-surface-variant">NXDOMAIN / SERVFAIL (1h)</span>
-                  <span className="text-on-surface">12 / 0</span>
+                  <span className="text-on-surface-variant">NXDOMAIN / SERVFAIL</span>
+                  <span className="text-on-surface-variant">UNAVAILABLE</span>
                 </div>
               </div>
             </div>
@@ -453,15 +462,17 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                 OPEN HANDLES
               </span>
-              <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">148,920</span>
-              <span className="font-mono-data text-mono-data text-primary">PEAK: 162,400</span>
+              <span className="font-kpi-value text-kpi-value text-on-surface-variant tabular-nums">UNAVAIL</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">No kernel handle probe</span>
             </div>
             <div className="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs">
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                 KERNEL THREADS
               </span>
-              <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">4,812</span>
-              <span className="font-mono-data text-mono-data text-secondary">PROC: 284</span>
+              <span className="font-kpi-value text-kpi-value text-on-surface-variant tabular-nums">UNAVAIL</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                TOP PROCS: {(profile.processes ?? []).length}
+              </span>
             </div>
           </div>
 
@@ -469,33 +480,21 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <div className="relative w-20 h-20 flex-shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 80 80">
                 <circle cx="40" cy="40" fill="none" r="32" stroke="#070e1d" strokeWidth="8" />
-                <circle
-                  className="text-tertiary-container"
-                  cx="40"
-                  cy="40"
-                  fill="none"
-                  r="32"
-                  stroke="currentColor"
-                  strokeDasharray="201"
-                  strokeDashoffset="136"
-                  strokeLinecap="round"
-                  strokeWidth="8"
-                />
               </svg>
-              <span className="absolute font-mono-data text-mono-data text-on-surface tabular-nums">32%</span>
+              <span className="absolute font-mono-data text-mono-data text-on-surface-variant tabular-nums">UNAVAIL</span>
             </div>
             <div className="flex flex-col gap-space-xs min-w-0 flex-1">
               <div className="flex items-center justify-between">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                   PAGEFILE.SYS
                 </span>
-                <span className="px-space-xs py-0.5 rounded bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-                  CALCULATED
+                <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                  UNAVAILABLE
                 </span>
               </div>
-              <div className="font-mono-data text-mono-data text-on-surface">10.2 GB / 32.0 GB</div>
+              <div className="font-mono-data text-mono-data text-on-surface-variant">No pagefile probe</div>
               <div className="font-mono-data text-mono-data text-on-surface-variant truncate">
-                COMMIT: 44.8 / 160.0 GB
+                RAM: {profile.ramUsedGb !== null ? `${profile.ramUsedGb.toFixed(1)}` : '—'} / {profile.ramTotalGb !== null ? `${profile.ramTotalGb.toFixed(1)} GB` : '—'}
               </div>
             </div>
           </div>
@@ -518,19 +517,13 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
               FIREWALL &amp; PORT EXPOSURE SUMMARY
             </h2>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
+            <span className="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              {liveConnected && liveServices.length > 0 ? 'MONITORED SERVICES' : 'UNAVAILABLE'}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-space-sm">
-            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-low font-mono-data text-mono-data text-primary">
-              PROFILE: PRIVATE + DOMAIN
-            </span>
-            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-low font-mono-data text-mono-data text-on-surface">
-              INBOUND: BLOCK DEFAULT (14 ALLOW)
-            </span>
-            <span className="px-space-sm py-space-xs rounded-lg bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">
-              1 PUBLIC EXPOSURE
+            <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-low font-mono-data text-mono-data text-on-surface-variant">
+              FIREWALL POLICY PROBE: NOT IMPLEMENTED
             </span>
           </div>
         </div>
@@ -540,19 +533,16 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
             <thead className="bg-surface-container-high sticky top-0 z-10">
               <tr>
                 <th className="px-space-md py-space-sm font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  PORT / PROTO
+                  PORT
                 </th>
                 <th className="px-space-md py-space-sm font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                   SERVICE / PROCESS
                 </th>
                 <th className="px-space-md py-space-sm font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  BIND ADDRESS
+                  PID
                 </th>
                 <th className="px-space-md py-space-sm font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  FIREWALL RULE
-                </th>
-                <th className="px-space-md py-space-sm font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  EXPOSURE
+                  HTTP / STATUS
                 </th>
                 <th className="px-space-md py-space-sm font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                   FRESHNESS
@@ -560,22 +550,29 @@ export const NetworkOsView: React.FC<NetworkOsViewProps> = ({
               </tr>
             </thead>
             <tbody className="font-mono-data text-mono-data">
-              {PORT_EXPOSURE.map((row) => (
-                <tr key={row.port} className="hover:bg-surface-container-low transition-colors">
-                  <td className={`px-space-md py-space-sm ${row.portColor}`}>{row.port}</td>
-                  <td className="px-space-md py-space-sm text-on-surface">{row.service}</td>
-                  <td className="px-space-md py-space-sm text-on-surface-variant">{row.bind}</td>
-                  <td className="px-space-md py-space-sm text-on-surface">{row.rule}</td>
-                  <td className="px-space-md py-space-sm">
-                    <span className={`px-space-xs py-0.5 rounded ${row.exposureClass}`}>{row.exposure}</span>
-                  </td>
-                  <td className="px-space-md py-space-sm">
-                    <span className={`px-space-xs py-0.5 rounded font-badge-caps text-badge-caps ${row.freshnessClass}`}>
-                      {row.freshness}
-                    </span>
+              {liveServices.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-space-md py-space-md text-center text-on-surface-variant">
+                    UNAVAILABLE — No service endpoint telemetry reported.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                liveServices.map((svc) => (
+                  <tr key={svc.name} className="hover:bg-surface-container-low transition-colors">
+                    <td className="px-space-md py-space-sm text-primary">:{svc.port}</td>
+                    <td className="px-space-md py-space-sm text-on-surface">{svc.name}</td>
+                    <td className="px-space-md py-space-sm text-on-surface-variant">{svc.pid ?? '—'}</td>
+                    <td className="px-space-md py-space-sm text-on-surface">
+                      {svc.status} {svc.http_status ? `(HTTP ${svc.http_status})` : ''}
+                    </td>
+                    <td className="px-space-md py-space-sm">
+                      <span className="px-space-xs py-0.5 rounded font-badge-caps text-badge-caps bg-primary-container text-on-primary-container">
+                        {liveConnected ? 'LIVE' : 'STALE'}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

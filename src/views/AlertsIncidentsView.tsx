@@ -43,28 +43,6 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [selectedId, setSelectedId] = useState<string>(incidents[0]?.id ?? '');
   const [noteDraft, setNoteDraft] = useState('');
-  const [adminToken, setAdminToken] = useState<string>(() => {
-    try {
-      return window.sessionStorage.getItem('telemetry_admin_token') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [tokenSaved, setTokenSaved] = useState(false);
-
-  const handleSaveToken = () => {
-    try {
-      if (adminToken.trim()) {
-        window.sessionStorage.setItem('telemetry_admin_token', adminToken.trim());
-      } else {
-        window.sessionStorage.removeItem('telemetry_admin_token');
-      }
-      setTokenSaved(true);
-      window.setTimeout(() => setTokenSaved(false), 1500);
-    } catch {
-      // Ignore storage errors
-    }
-  };
 
   const criticalCount = incidents.filter((i) => i.severity === 'critical').length;
   const warningCount = incidents.filter((i) => i.severity === 'warning').length;
@@ -102,25 +80,6 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
           {mutationError}
         </div>
       )}
-      <div className="bg-surface-container-low rounded-xl px-space-lg py-space-sm border border-outline-variant/25 flex flex-wrap items-center justify-between gap-2 font-mono-data text-[11px]">
-        <span className="text-on-surface-variant">OPERATOR ADMIN TOKEN (SESSION ONLY)</span>
-        <div className="flex items-center gap-2">
-          <input
-            type="password"
-            value={adminToken}
-            onChange={(e) => setAdminToken(e.target.value)}
-            placeholder="Bearer token for mutations..."
-            className="bg-surface-container-lowest text-on-surface px-2.5 py-1 rounded border border-outline-variant/30 text-[11px] w-56 focus:outline-none focus:border-primary"
-          />
-          <button
-            type="button"
-            onClick={handleSaveToken}
-            className="px-2.5 py-1 rounded bg-primary-container text-on-primary-container font-badge-caps text-[10px] uppercase cursor-pointer"
-          >
-            {tokenSaved ? 'SAVED' : 'APPLY'}
-          </button>
-        </div>
-      </div>
       {/* Top KPI & Severity Summary Strip */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter">
         <div className="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md flex flex-col justify-between gap-space-sm">

@@ -178,10 +178,18 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
     return typeMatch && matchesSearch([svc.name, svc.desc, svc.pid, svc.state]);
   });
 
-  const visibleContainers = CONTAINERS.filter((c) => {
-    const typeMatch = filterType === 'all' || filterType === 'docker';
-    return typeMatch && matchesSearch([c.name, c.image]);
-  });
+  const liveServices = Object.entries(profile.services ?? {}).map(([name, info]) => ({
+    name,
+    port: info.port,
+    pid: info.pid,
+    http_status: info.http_status,
+    status: info.online ? 'UP' : 'DOWN',
+  }));
+  const liveTasks = profile.scheduledTasks ?? [];
+  const topRamProcs = [...(profile.processes ?? [])].sort((a, b) => b.ram_mb - a.ram_mb).slice(0, 3);
+  const degradedCount = liveServices.filter((s) => s.status !== 'UP').length;
+
+  const visibleContainers: typeof CONTAINERS = [];
 
   const handleRestartService = (name: string) => {
     setServiceAction((prev) => ({ ...prev, [name]: 'pending' }));
@@ -241,10 +249,10 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
           </div>
           <div className="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs">
             {[
-              { id: 'all' as ServiceFilter, label: 'ALL (24)' },
-              { id: 'win' as ServiceFilter, label: 'WIN SVC (12)' },
-              { id: 'docker' as ServiceFilter, label: 'DOCKER/WSL2 (7)' },
-              { id: 'degraded' as ServiceFilter, label: 'ALERTS (2)' },
+              { id: 'all' as ServiceFilter, label: `ALL (${liveProcRows.length})` },
+              { id: 'win' as ServiceFilter, label: `PROC (${liveProcRows.length})` },
+              { id: 'docker' as ServiceFilter, label: 'DOCKER (0)' },
+              { id: 'degraded' as ServiceFilter, label: `ALERTS (${degradedCount})` },
             ].map((btn) => {
               const active = filterType === btn.id;
               return (
@@ -287,7 +295,7 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
             </div>
             <div className="font-mono-data text-mono-data text-primary mt-1">
               {profile.servicesUp !== null && profile.servicesTotal !== null
-                ? `${((profile.servicesUp / profile.servicesTotal) * 100).toFixed(1)}% DEMO • ${profile.servicesTotal - profile.servicesUp} STOPPED`
+                ? `${profile.servicesTotal > 0 ? ((profile.servicesUp / profile.servicesTotal) * 100).toFixed(1) : '0.0'}% UP • ${profile.servicesTotal - profile.servicesUp} DOWN`
                 : 'UNAVAILABLE (UNVERIFIED)'}
             </div>
           </div>
@@ -323,14 +331,14 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                 Docker &amp; WSL2
               </span>
-              <span className="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">
-                LIVE
+              <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+                NOT IMPLEMENTED
               </span>
             </div>
-            <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
-              7 <span className="font-mono-data text-mono-data text-on-surface-variant">ACTIVE</span>
+            <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant mt-1 tabular-nums">
+              UNAVAILABLE
             </div>
-            <div className="font-mono-data text-mono-data text-secondary mt-1">18.4 GB RAM • 14.2% CPU</div>
+            <div className="font-mono-data text-mono-data text-on-surface-variant mt-1">No Docker/WSL2 probe</div>
           </div>
           <div className="flex items-end gap-1 h-12">
             <span className="w-2 h-5 rounded-sm bg-secondary-container/50" />
@@ -349,14 +357,15 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                 Listening Ports
               </span>
               <span className="px-1.5 py-0.5 rounded bg-secondary-container/30 text-secondary font-badge-caps text-badge-caps">
-                CALCULATED
+                {liveConnected ? 'LIVE' : 'UNAVAILABLE'}
               </span>
             </div>
             <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
-              38 <span className="font-mono-data text-mono-data text-on-surface-variant">SOCKETS</span>
+              {liveConnected ? liveServices.filter((s) => s.status === 'UP').length : 'UNAVAIL'}{' '}
+              <span className="font-mono-data text-mono-data text-on-surface-variant">MONITORED UP</span>
             </div>
             <div className="font-mono-data text-mono-data text-on-surface-variant mt-1">
-              24 TCP • 14 UDP • 0 CONFLICTS
+              {liveConnected ? `${liveServices.length} CONFIGURED ENDPOINTS` : 'NO COLLECTOR FEED'}
             </div>
           </div>
           <span className="material-symbols-outlined text-[36px] text-tertiary-fixed-dim">lan</span>
@@ -369,28 +378,15 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
                 Scheduled Jobs
               </span>
-              <span
-                className={`px-1.5 py-0.5 rounded font-badge-caps text-badge-caps ${
-                  clearedCron['Model-Weights-Sync']
-                    ? 'bg-primary-container text-on-primary-container'
-                    : 'bg-error-container text-on-error-container'
-                }`}
-              >
-                {clearedCron['Model-Weights-Sync'] ? 'ALL OK' : '1 STALE'}
+              <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+                {liveTasks.length > 0 ? 'LIVE' : 'UNAVAILABLE'}
               </span>
             </div>
             <div className="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1 tabular-nums">
-              {clearedCron['Model-Weights-Sync'] ? 12 : 11}{' '}
-              <span className="font-mono-data text-mono-data text-on-surface-variant">/ 12 OK</span>
+              {liveTasks.length > 0 ? liveTasks.length : 'UNAVAIL'}
             </div>
-            <div
-              className={`font-mono-data text-mono-data mt-1 ${
-                clearedCron['Model-Weights-Sync'] ? 'text-primary' : 'text-error'
-              }`}
-            >
-              {clearedCron['Model-Weights-Sync']
-                ? 'SYNC-WEIGHTS COMPLETED'
-                : 'SYNC-WEIGHTS OVERDUE (+14m)'}
+            <div className="font-mono-data text-mono-data text-on-surface-variant mt-1">
+              {liveTasks.length > 0 ? 'Windows Scheduled Tasks' : 'No scheduled task inventory'}
             </div>
           </div>
           <span
@@ -608,18 +604,28 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               </span>
             </div>
             <div className="space-y-space-xs font-mono-data text-mono-data">
-              {LISTENING_PORTS.filter((p) => matchesSearch([p.bind, p.proto, p.proc])).map((port) => (
-                <div
-                  key={port.bind}
-                  className="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg"
-                >
-                  <div>
-                    <span className="text-primary font-bold">{port.bind}</span>
-                    <span className="text-on-surface-variant ml-2">{port.proto}</span>
-                  </div>
-                  <span className="text-on-surface">{port.proc}</span>
+              {liveServices.length === 0 ? (
+                <div className="bg-surface-container-low px-space-md py-2 rounded-lg text-on-surface-variant">
+                  UNAVAILABLE — No monitored service port telemetry.
                 </div>
-              ))}
+              ) : (
+                liveServices
+                  .filter((s) => matchesSearch([s.name, String(s.port), s.status]))
+                  .map((svc) => (
+                    <div
+                      key={svc.name}
+                      className="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg"
+                    >
+                      <div>
+                        <span className="text-primary font-bold">:{svc.port}</span>
+                        <span className="text-on-surface-variant ml-2">{svc.status}</span>
+                      </div>
+                      <span className="text-on-surface">
+                        {svc.name} {svc.pid ? `(PID ${svc.pid})` : ''}
+                      </span>
+                    </div>
+                  ))
+              )}
             </div>
           </div>
 
@@ -633,68 +639,33 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
                   Scheduled Jobs / Cron
                 </h2>
               </div>
-              <span
-                className={`px-1.5 py-0.5 rounded font-badge-caps text-badge-caps ${
-                  clearedCron['Model-Weights-Sync']
-                    ? 'bg-primary-container text-on-primary-container'
-                    : 'bg-error-container text-on-error-container'
-                }`}
-              >
-                {clearedCron['Model-Weights-Sync'] ? 'ALL OK' : '1 STALE'}
+              <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps">
+                {liveTasks.length > 0 ? 'LIVE' : 'UNAVAILABLE'}
               </span>
             </div>
             <div className="space-y-space-sm">
-              {[
-                { name: 'Telemetry-Snapshot-15m', meta: 'LAST: 04m ago • EXIT 0', stale: false },
-                { name: 'ECC-Memory-Scrub', meta: 'LAST: 02h ago • EXIT 0', stale: false },
-                { name: 'Model-Weights-Sync', meta: 'OVERDUE +14m • STALE', stale: true },
-              ].map((job) => {
-                const act = cronAction[job.name] ?? 'idle';
-                const isStillStale = job.stale && !clearedCron[job.name];
-                return (
+              {liveTasks.length === 0 ? (
+                <div className="rounded-lg p-space-md bg-surface-container-low font-mono-data text-mono-data text-on-surface-variant">
+                  UNAVAILABLE — No scheduled tasks reported by collector.
+                </div>
+              ) : (
+                liveTasks.slice(0, 5).map((job) => (
                   <div
                     key={job.name}
-                    className={`rounded-lg p-space-md flex items-center justify-between ${
-                      isStillStale ? 'bg-error-container/20' : 'bg-surface-container-low'
-                    }`}
+                    className="rounded-lg p-space-md flex items-center justify-between bg-surface-container-low"
                   >
                     <div>
-                      <div
-                        className={`font-mono-data text-mono-data font-bold ${
-                          isStillStale ? 'text-error' : 'text-on-surface'
-                        }`}
-                      >
-                        {job.name}
-                      </div>
-                      <div
-                        className={`font-mono-data text-[11px] ${
-                          isStillStale ? 'text-on-error-container' : 'text-on-surface-variant'
-                        }`}
-                      >
-                        {job.stale && clearedCron[job.name] ? 'LAST: just now • EXIT 0' : job.meta}
+                      <div className="font-mono-data text-mono-data font-bold text-on-surface">{job.name}</div>
+                      <div className="font-mono-data text-[11px] text-on-surface-variant">
+                        STATE: {job.state} {job.last_run ? `• LAST: ${job.last_run}` : ''}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={act === 'pending'}
-                      onClick={() => handleTriggerCron(job.name)}
-                      className={`px-2 py-1 rounded font-button-label text-button-label transition-colors cursor-pointer ${
-                        isStillStale
-                          ? 'bg-error-container hover:bg-error text-on-error-container hover:text-on-error'
-                          : 'bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary'
-                      }`}
-                    >
-                      {act === 'pending'
-                        ? 'Running...'
-                        : act === 'done'
-                        ? 'Done'
-                        : isStillStale
-                        ? 'Force'
-                        : 'Run'}
-                    </button>
+                    <span className="px-2 py-1 rounded bg-surface-container-high font-badge-caps text-badge-caps text-primary">
+                      {job.state}
+                    </span>
                   </div>
-                );
-              })}
+                ))
+              )}
             </div>
           </div>
 
@@ -713,33 +684,24 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
               </span>
             </div>
             <div className="space-y-space-sm font-mono-data text-mono-data">
-              <div>
-                <div className="flex justify-between text-on-surface mb-1">
-                  <span>vLLM-Inference-Svc</span>
-                  <span>11.2 GB (17.5%)</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
-                  <div className="h-full bg-primary-container rounded-full" style={{ width: '58%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-on-surface mb-1">
-                  <span>ollama-gpu-worker</span>
-                  <span>6.4 GB (10.0%)</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
-                  <div className="h-full bg-secondary-container rounded-full" style={{ width: '34%' }} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-on-surface mb-1">
-                  <span>Docker-Desktop-Backend</span>
-                  <span>4.8 GB (7.5%)</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
-                  <div className="h-full bg-tertiary-container rounded-full" style={{ width: '26%' }} />
-                </div>
-              </div>
+              {topRamProcs.length === 0 ? (
+                <div className="text-on-surface-variant">UNAVAILABLE — No process memory telemetry.</div>
+              ) : (
+                topRamProcs.map((proc) => {
+                  const pct = profile.ramTotalGb ? Math.min(100, ((proc.ram_mb / 1024) / profile.ramTotalGb) * 100) : 0;
+                  return (
+                    <div key={proc.pid}>
+                      <div className="flex justify-between text-on-surface mb-1">
+                        <span>{proc.name} (PID {proc.pid})</span>
+                        <span>{proc.ram_mb.toFixed(1)} MB ({pct.toFixed(1)}%)</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+                        <div className="h-full bg-primary-container rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

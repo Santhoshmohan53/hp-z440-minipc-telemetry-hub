@@ -168,6 +168,16 @@ class TestGate4IncidentsRcaSecurity(unittest.TestCase):
             audit_cnt = conn.execute("SELECT COUNT(*) FROM audit_log WHERE target='ALERT-CPU-HIGH'").fetchone()[0]
             self.assertEqual(audit_cnt, 1)
             conn.close()
+
+            # Verify /api/status exposes per-route API instrumentation (rps + routes)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as sresp:
+                st = json.loads(sresp.read().decode("utf-8"))
+                api_m = st.get("apiMetrics", {})
+                self.assertIn("rps", api_m)
+                self.assertIsInstance(api_m.get("routes"), list)
+                paths = [r["path"] for r in api_m["routes"]]
+                self.assertIn("/api/ingest/workstation", paths)
+                self.assertIn("/api/incidents/ALERT-CPU-HIGH", paths)
         finally:
             server.shutdown()
             server.server_close()

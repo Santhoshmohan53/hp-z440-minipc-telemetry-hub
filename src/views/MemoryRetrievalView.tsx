@@ -31,110 +31,23 @@ interface TierCardInfo {
   cacheHitColor: string;
 }
 
-const TIER_CARDS: TierCardInfo[] = [
-  {
-    tier: 'B0',
-    name: 'L1 Hot RAM Cache',
-    spec: 'HNSW-FP16 // ECC-DIMM',
-    tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    progressPct: '100.0%',
-    progressColor: 'text-primary',
-    progressBarClass: 'bg-primary-container',
-    vectors: '420,180',
-    latency: '0.8 ms',
-    latencyColor: 'text-primary',
-    recall: '99.4%',
-    cacheHit: '98.7%',
-    cacheHitColor: 'text-primary',
-  },
-  {
-    tier: 'B1',
-    name: 'Working Episodic',
-    spec: 'IVF-PQ // NVMe-0',
-    tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    progressPct: '98.4%',
-    progressColor: 'text-primary',
-    progressBarClass: 'bg-primary-container',
-    vectors: '1,840,920',
-    latency: '2.1 ms',
-    latencyColor: 'text-primary',
-    recall: '97.8%',
-    cacheHit: '95.1%',
-    cacheHitColor: 'text-primary',
-  },
-  {
-    tier: 'B2',
-    name: 'Semantic Vector',
-    spec: 'Qdrant-Shard // NVMe-1',
-    tierBadgeClass: 'bg-secondary-container text-on-secondary-container',
-    freshness: 'CALCULATED',
-    freshnessClass: 'bg-secondary-container text-on-secondary-container',
-    progressPct: '94.6%',
-    progressColor: 'text-secondary',
-    progressBarClass: 'bg-secondary-container',
-    vectors: '4,920,110',
-    latency: '4.4 ms',
-    latencyColor: 'text-secondary',
-    recall: '96.2%',
-    cacheHit: '91.4%',
-    cacheHitColor: 'text-secondary',
-  },
-  {
-    tier: 'B3',
-    name: 'Procedural Graph',
-    spec: 'Graph-ANN // ZFS-Pool',
-    tierBadgeClass: 'bg-primary-container text-on-primary-container',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    progressPct: '91.2%',
-    progressColor: 'text-primary',
-    progressBarClass: 'bg-primary-container',
-    vectors: '3,110,400',
-    latency: '6.9 ms',
-    latencyColor: 'text-primary',
-    recall: '94.8%',
-    cacheHit: '88.9%',
-    cacheHitColor: 'text-primary',
-  },
-  {
-    tier: 'B4',
-    name: 'Long-Term Archive',
-    spec: 'DiskANN // RAIDZ2',
-    tierBadgeClass: 'bg-tertiary-container text-on-tertiary-container',
-    freshness: 'INACTIVE',
-    freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
-    progressPct: '86.5%',
-    progressColor: 'text-tertiary',
-    progressBarClass: 'bg-tertiary-container',
-    vectors: '2,890,000',
-    latency: '14.2 ms',
-    latencyColor: 'text-tertiary',
-    recall: '91.5%',
-    cacheHit: '76.3%',
-    cacheHitColor: 'text-tertiary',
-  },
-  {
-    tier: 'B5',
-    name: 'Cold Snapshots',
-    spec: 'Parquet-Zstd // NAS',
-    tierBadgeClass: 'bg-error-container text-on-error-container',
-    freshness: 'STALE',
-    freshnessClass: 'bg-error-container text-on-error-container',
-    progressPct: '62.0%',
-    progressColor: 'text-error',
-    progressBarClass: 'bg-error-container',
-    vectors: '1,638,800',
-    latency: '38.6 ms',
-    latencyColor: 'text-error',
-    recall: '84.2%',
-    cacheHit: '41.8%',
-    cacheHitColor: 'text-error',
-  },
-];
+const TIER_CARDS: TierCardInfo[] = (['B0', 'B1', 'B2', 'B3', 'B4', 'B5'] as const).map((tier) => ({
+  tier,
+  name: `Memory Tier ${tier}`,
+  spec: 'NOT IMPLEMENTED',
+  tierBadgeClass: 'bg-surface-container-high text-on-surface-variant',
+  freshness: 'UNAVAILABLE',
+  freshnessClass: 'bg-surface-container-highest text-on-surface-variant',
+  progressPct: '0%',
+  progressColor: 'text-on-surface-variant',
+  progressBarClass: 'bg-surface-container-highest',
+  vectors: 'UNAVAILABLE',
+  latency: 'UNAVAILABLE',
+  latencyColor: 'text-on-surface-variant',
+  recall: 'UNAVAILABLE',
+  cacheHit: 'UNAVAILABLE',
+  cacheHitColor: 'text-on-surface-variant',
+}));
 
 const TRACE_ROWS = [
   {
@@ -224,12 +137,8 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
   isLiveStream,
 }) => {
   const [selectedTier, setSelectedTier] = useState<TierFilter>('ALL');
-  const mult = TIME_WINDOW_MULTIPLIER[timeWindow];
-  const vectorShift = isLiveStream ? liveTick * 12 : 0;
-  const totalVectors = (machine === 'z440' ? 14820410 : 6412800) + vectorShift;
 
-  const visibleTraces =
-    selectedTier === 'ALL' ? TRACE_ROWS : TRACE_ROWS.filter((r) => r.tier === selectedTier);
+  const visibleTraces: typeof TRACE_ROWS = [];
 
   const tierButtons: TierFilter[] = ['ALL', 'B0', 'B1', 'B2', 'B3', 'B4', 'B5'];
 
@@ -299,17 +208,15 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-              {totalVectors.toLocaleString()}
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
+              UNAVAILABLE
             </span>
-            <span className="font-mono-data text-mono-data text-primary">+12.4k/m</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
           </div>
-          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-            <div className="h-full bg-primary-container rounded-full" style={{ width: '94%' }} />
-          </div>
+          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden" />
           <div className="mt-space-xs flex justify-between font-mono-data text-mono-data text-on-surface-variant">
-            <span>CHUNKS: 18.2M</span>
-            <span>94.1% INDEXED</span>
+            <span>CHUNKS: UNAVAILABLE</span>
+            <span>NO VECTOR FEED</span>
           </div>
         </div>
 
@@ -319,22 +226,20 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
               Avg Query Latency
             </span>
-            <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-              CALCULATED
+            <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              UNAVAILABLE
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-              {(4.8 * mult).toFixed(1)} ms
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
+              UNAVAILABLE
             </span>
-            <span className="font-mono-data text-mono-data text-secondary">p95: 11.2 ms</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">p95: —</span>
           </div>
-          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-            <div className="h-full bg-secondary-container rounded-full" style={{ width: '78%' }} />
-          </div>
+          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden" />
           <div className="mt-space-xs flex justify-between font-mono-data text-mono-data text-on-surface-variant">
-            <span>p50: 3.1 ms</span>
-            <span>SLA &lt; 15.0 ms</span>
+            <span>p50: —</span>
+            <span>NOT IMPLEMENTED</span>
           </div>
         </div>
 
@@ -349,15 +254,13 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">96.4%</span>
-            <span className="font-mono-data text-mono-data text-primary">+0.6% vs {timeWindow}</span>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAILABLE</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
           </div>
-          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-            <div className="h-full bg-primary-container rounded-full" style={{ width: '96.4%' }} />
-          </div>
+          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden" />
           <div className="mt-space-xs flex justify-between font-mono-data text-mono-data text-on-surface-variant">
-            <span>R@1: 88.2%</span>
-            <span>R@5: 93.8%</span>
+            <span>R@1: —</span>
+            <span>R@5: —</span>
           </div>
         </div>
 
@@ -372,15 +275,13 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">1,240</span>
-            <span className="font-mono-data text-mono-data text-primary">HIT: 94.2%</span>
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">UNAVAILABLE</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">HIT: —</span>
           </div>
-          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-            <div className="h-full bg-tertiary-container rounded-full" style={{ width: '34%' }} />
-          </div>
+          <div className="mt-space-sm w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden" />
           <div className="mt-space-xs flex justify-between font-mono-data text-mono-data text-on-surface-variant">
-            <span>4 WORKERS ACTIVE</span>
-            <span>410 vec/s</span>
+            <span>WORKERS: UNAVAILABLE</span>
+            <span>NOT IMPLEMENTED</span>
           </div>
         </div>
       </div>
@@ -473,65 +374,29 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
                 R@1 / R@5 / R@10 vs p95 Retrieval Latency (ms)
               </p>
             </div>
-            <span className="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">
-              CALCULATED
+            <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+              NOT IMPLEMENTED
             </span>
           </div>
-          <div className="bg-surface-container-lowest rounded-lg p-space-md mb-space-md">
-            <svg aria-label="Recall@K and Latency Chart" className="w-full h-44 text-primary" viewBox="0 0 600 180">
-              <line stroke="currentColor" strokeDasharray="4 4" strokeOpacity="0.1" x1="40" x2="580" y1="20" y2="20" />
-              <line stroke="currentColor" strokeDasharray="4 4" strokeOpacity="0.1" x1="40" x2="580" y1="60" y2="60" />
-              <line stroke="currentColor" strokeDasharray="4 4" strokeOpacity="0.1" x1="40" x2="580" y1="100" y2="100" />
-              <line stroke="currentColor" strokeOpacity="0.2" x1="40" x2="580" y1="140" y2="140" />
-              <rect fill="currentColor" fillOpacity="0.35" height="4" rx="2" width="24" x="70" y="136" />
-              <rect fill="currentColor" fillOpacity="0.35" height="10" rx="2" width="24" x="160" y="130" />
-              <rect fill="currentColor" fillOpacity="0.35" height="20" rx="2" width="24" x="250" y="120" />
-              <rect fill="currentColor" fillOpacity="0.35" height="32" rx="2" width="24" x="340" y="108" />
-              <rect fill="currentColor" fillOpacity="0.35" height="58" rx="2" width="24" x="430" y="82" />
-              <rect fill="currentColor" fillOpacity="0.35" height="98" rx="2" width="24" x="520" y="42" />
-              <polyline fill="none" points="82,22 172,26 262,31 352,36 442,48 532,68" stroke="currentColor" strokeWidth="2.5" />
-              <circle cx="82" cy="22" fill="currentColor" r="4" />
-              <circle cx="172" cy="26" fill="currentColor" r="4" />
-              <circle cx="262" cy="31" fill="currentColor" r="4" />
-              <circle cx="352" cy="36" fill="currentColor" r="4" />
-              <circle cx="442" cy="48" fill="currentColor" r="4" />
-              <circle cx="532" cy="68" fill="currentColor" r="4" />
-              <text fill="currentColor" fontFamily="JetBrains Mono" fontSize="11" x="74" y="162">
-                B0
-              </text>
-              <text fill="currentColor" fontFamily="JetBrains Mono" fontSize="11" x="164" y="162">
-                B1
-              </text>
-              <text fill="currentColor" fontFamily="JetBrains Mono" fontSize="11" x="254" y="162">
-                B2
-              </text>
-              <text fill="currentColor" fontFamily="JetBrains Mono" fontSize="11" x="344" y="162">
-                B3
-              </text>
-              <text fill="currentColor" fontFamily="JetBrains Mono" fontSize="11" x="434" y="162">
-                B4
-              </text>
-              <text fill="currentColor" fontFamily="JetBrains Mono" fontSize="11" x="524" y="162">
-                B5
-              </text>
-            </svg>
+          <div className="bg-surface-container-lowest rounded-lg p-space-md mb-space-md h-44 flex items-center justify-center font-mono-data text-mono-data text-on-surface-variant">
+            NO VECTOR RETRIEVAL TELEMETRY FEED CONNECTED
           </div>
           <div className="grid grid-cols-4 gap-space-sm font-mono-data text-mono-data">
             <div className="bg-surface-container-low rounded-lg p-space-sm">
               <div className="text-on-surface-variant">R@1 AVG</div>
-              <div className="text-on-surface font-bold">88.2%</div>
+              <div className="text-on-surface-variant font-bold">UNAVAILABLE</div>
             </div>
             <div className="bg-surface-container-low rounded-lg p-space-sm">
               <div className="text-on-surface-variant">R@5 AVG</div>
-              <div className="text-on-surface font-bold">93.8%</div>
+              <div className="text-on-surface-variant font-bold">UNAVAILABLE</div>
             </div>
             <div className="bg-surface-container-low rounded-lg p-space-sm">
               <div className="text-on-surface-variant">R@10 AVG</div>
-              <div className="text-primary font-bold">96.4%</div>
+              <div className="text-on-surface-variant font-bold">UNAVAILABLE</div>
             </div>
             <div className="bg-surface-container-low rounded-lg p-space-sm">
               <div className="text-on-surface-variant">p99 LATENCY</div>
-              <div className="text-secondary font-bold">18.4 ms</div>
+              <div className="text-on-surface-variant font-bold">UNAVAILABLE</div>
             </div>
           </div>
         </div>
@@ -554,54 +419,36 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
 
           <div className="flex items-center gap-space-lg my-space-sm">
             <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
-              <svg className="w-24 h-24 -rotate-90 text-primary" viewBox="0 0 100 100">
+              <svg className="w-24 h-24 -rotate-90 text-on-surface-variant" viewBox="0 0 100 100">
                 <circle cx="50" cy="50" fill="none" r="40" stroke="currentColor" strokeOpacity="0.15" strokeWidth="10" />
-                <circle
-                  cx="50"
-                  cy="50"
-                  fill="none"
-                  r="40"
-                  stroke="currentColor"
-                  strokeDasharray="251.2"
-                  strokeDashoffset="14.5"
-                  strokeLinecap="round"
-                  strokeWidth="10"
-                />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">94.2%</span>
+                <span className="font-kpi-value text-kpi-value text-on-surface-variant tabular-nums">UNAVAIL</span>
                 <span className="font-kpi-label text-kpi-label text-on-surface-variant">HIT</span>
               </div>
             </div>
             <div className="flex-1 space-y-space-sm">
               <div className="flex justify-between font-mono-data text-mono-data">
                 <span className="text-on-surface-variant">QUEUE DEPTH</span>
-                <span className="text-on-surface">1,240 / 10,000</span>
+                <span className="text-on-surface-variant">UNAVAILABLE</span>
               </div>
-              <div className="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden">
-                <div className="h-full bg-primary-container rounded-full" style={{ width: '12.4%' }} />
-              </div>
+              <div className="w-full h-1.5 bg-surface-container-lowest rounded-full overflow-hidden" />
               <div className="flex justify-between font-mono-data text-mono-data">
                 <span className="text-on-surface-variant">THROUGHPUT</span>
-                <span className="text-primary">410 vec/s</span>
+                <span className="text-on-surface-variant">UNAVAILABLE</span>
               </div>
               <div className="flex justify-between font-mono-data text-mono-data">
                 <span className="text-on-surface-variant">BATCH SIZE</span>
-                <span className="text-on-surface">64 chunks</span>
+                <span className="text-on-surface-variant">UNAVAILABLE</span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-space-sm mt-space-md">
-            {[
-              { id: 'EMB-W01', status: 'BUSY 84%', color: 'text-primary' },
-              { id: 'EMB-W02', status: 'BUSY 79%', color: 'text-primary' },
-              { id: 'EMB-W03', status: 'IDLE 12%', color: 'text-secondary' },
-              { id: 'EMB-W04', status: 'BUSY 91%', color: 'text-primary' },
-            ].map((w) => (
-              <div key={w.id} className="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between">
-                <span className="font-mono-data text-mono-data text-on-surface">{w.id}</span>
-                <span className={`font-badge-caps text-badge-caps ${w.color}`}>{w.status}</span>
+            {['EMB-W01', 'EMB-W02', 'EMB-W03', 'EMB-W04'].map((id) => (
+              <div key={id} className="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between">
+                <span className="font-mono-data text-mono-data text-on-surface">{id}</span>
+                <span className="font-badge-caps text-badge-caps text-on-surface-variant">UNAVAILABLE</span>
               </div>
             ))}
           </div>
@@ -638,21 +485,29 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
               </tr>
             </thead>
             <tbody className="text-on-surface">
-              {visibleTraces.map((row) => (
-                <tr key={row.hash} className="hover:bg-surface-container-low transition-colors">
-                  <td className="px-space-md py-space-sm text-on-surface-variant tabular-nums">{row.timestamp}</td>
-                  <td className={`px-space-md py-space-sm ${row.tierColor} font-bold`}>{row.tier}</td>
-                  <td className="px-space-md py-space-sm">{row.hash}</td>
-                  <td className={`px-space-md py-space-sm ${row.latencyColor} tabular-nums`}>{row.latency}</td>
-                  <td className="px-space-md py-space-sm tabular-nums">{row.recall}</td>
-                  <td className={`px-space-md py-space-sm ${row.cacheColor}`}>{row.cache}</td>
-                  <td className="px-space-md py-space-sm">
-                    <span className={`px-space-xs py-space-xs rounded font-badge-caps text-badge-caps ${row.freshnessClass}`}>
-                      {row.freshness}
-                    </span>
+              {visibleTraces.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-space-md py-space-md text-center text-on-surface-variant">
+                    NOT IMPLEMENTED — No vector retrieval trace collector connected.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                visibleTraces.map((row) => (
+                  <tr key={row.hash} className="hover:bg-surface-container-low transition-colors">
+                    <td className="px-space-md py-space-sm text-on-surface-variant tabular-nums">{row.timestamp}</td>
+                    <td className={`px-space-md py-space-sm ${row.tierColor} font-bold`}>{row.tier}</td>
+                    <td className="px-space-md py-space-sm">{row.hash}</td>
+                    <td className={`px-space-md py-space-sm ${row.latencyColor} tabular-nums`}>{row.latency}</td>
+                    <td className="px-space-md py-space-sm tabular-nums">{row.recall}</td>
+                    <td className={`px-space-md py-space-sm ${row.cacheColor}`}>{row.cache}</td>
+                    <td className="px-space-md py-space-sm">
+                      <span className={`px-space-xs py-space-xs rounded font-badge-caps text-badge-caps ${row.freshnessClass}`}>
+                        {row.freshness}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

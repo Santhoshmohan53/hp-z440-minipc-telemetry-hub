@@ -351,16 +351,16 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                   <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
                 </div>
                 <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-secondary">C1 HALT</span>
-                  <span className="font-mono-data text-mono-data text-on-surface">18.0%</span>
+                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C1 HALT</span>
+                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
                 </div>
                 <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-tertiary">C3 SLEEP</span>
-                  <span className="font-mono-data text-mono-data text-on-surface">10.0%</span>
+                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C3 SLEEP</span>
+                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
                 </div>
                 <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                   <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C6 DEEP</span>
-                  <span className="font-mono-data text-mono-data text-on-surface">8.0%</span>
+                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
                 </div>
               </div>
             </div>

@@ -119,11 +119,21 @@ export interface LiveHistoryPayload {
   records: LiveHistoryRecord[];
 }
 
+export interface ApiRouteMetric {
+  path: string;
+  count: number;
+  rps: number;
+  p95_ms: number | null;
+  errors: number;
+}
+
 export interface ApiMetricsSummary {
   total_requests: number;
   error_count: number;
+  rps?: number;
   avg_latency_ms: number | null;
   p95_latency_ms: number | null;
+  routes?: ApiRouteMetric[];
 }
 
 export default function App() {
@@ -294,16 +304,9 @@ export default function App() {
 
   const toggleDemoPlayback = () => setIsDemoPlayback((s) => !s);
 
-  const getAdminHeaders = (): Record<string, string> => {
-    const h: Record<string, string> = { 'Content-Type': 'application/json' };
-    try {
-      const tok = window.sessionStorage.getItem('telemetry_admin_token');
-      if (tok) h['Authorization'] = `Bearer ${tok}`;
-    } catch {
-      // Ignore storage errors
-    }
-    return h;
-  };
+  const getAdminHeaders = (): Record<string, string> => ({
+    'Content-Type': 'application/json',
+  });
 
   const persistIncidentMutation = async (
     id: string,

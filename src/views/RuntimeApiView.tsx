@@ -182,10 +182,27 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
   isLiveStream,
 }) => {
   const [scope, setScope] = useState<EndpointScope>('all');
-  const reqRate = apiMetrics ? apiMetrics.total_requests : 0;
+  const reqRate = apiMetrics?.rps ?? 0;
+
+  const liveRouteRows: EndpointRow[] = (apiMetrics?.routes ?? []).map((r, idx) => ({
+    method: r.path.includes('incidents') ? 'POST' : 'GET',
+    methodClass: 'bg-primary-container/20 text-primary',
+    path: r.path,
+    target: 'MINIPC:8085',
+    scope: 'hub',
+    reqPerSec: r.rps.toFixed(3),
+    p50: '—',
+    p95: r.p95_ms !== null ? `${r.p95_ms}ms` : 'UNAVAIL',
+    p99: '—',
+    okPct: r.count > 0 ? `${(((r.count - r.errors) * 100) / r.count).toFixed(1)}%` : '—',
+    warnPct: '0%',
+    errPct: r.count > 0 ? `${((r.errors * 100) / r.count).toFixed(1)}%` : '0%',
+    status: r.errors > 0 ? 'DEGRADED' : 'HEALTHY',
+    striped: idx % 2 === 1,
+  }));
 
   const visibleEndpoints =
-    scope === 'all' ? ENDPOINTS : ENDPOINTS.filter((e) => e.scope === scope);
+    scope === 'local' ? [] : liveRouteRows;
 
   return (
     <div className="flex flex-col w-full py-space-lg gap-space-xl">
@@ -300,30 +317,29 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
                 </span>
                 <div className="flex items-baseline gap-space-sm">
                   <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-                    99.14%
+                    {apiMetrics && apiMetrics.total_requests > 0
+                      ? `${(((apiMetrics.total_requests - apiMetrics.error_count) * 100) / apiMetrics.total_requests).toFixed(1)}%`
+                      : 'UNAVAIL'}
                   </span>
-                  <span className="font-mono-data text-mono-data text-primary">2xx OK</span>
+                  <span className="font-mono-data text-mono-data text-primary">OK</span>
                 </div>
               </div>
               <span className="px-space-sm py-space-xs rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">
-                0.18% 5xx
+                {apiMetrics ? `${apiMetrics.error_count} 5xx` : 'UNAVAIL'}
               </span>
             </div>
             <div className="flex flex-col gap-space-xs">
               <div className="w-full h-3 rounded-full bg-surface-container-lowest overflow-hidden flex">
-                <div className="h-full bg-primary-container" style={{ width: '96.2%' }} />
-                <div className="h-full bg-secondary-container" style={{ width: '2.9%' }} />
-                <div className="h-full bg-error" style={{ width: '0.9%' }} />
+                <div className="h-full bg-primary-container" style={{ width: apiMetrics && apiMetrics.total_requests > 0 ? '100%' : '0%' }} />
               </div>
               <div className="flex items-center justify-between font-mono-data text-mono-data">
-                <span className="text-primary">2xx: 142,810</span>
-                <span className="text-secondary">4xx: 984</span>
-                <span className="text-error">5xx: 267</span>
+                <span className="text-primary">Total: {apiMetrics?.total_requests ?? 'UNAVAIL'}</span>
+                <span className="text-error">5xx: {apiMetrics?.error_count ?? 'UNAVAIL'}</span>
               </div>
             </div>
             <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant">
-              <span>429 RATE-LIMIT: 112</span>
-              <span>503 TIMEOUT: 48</span>
+              <span>AVG: {formatMetricValue(apiMetrics?.avg_latency_ms, 'ms', 2)}</span>
+              <span>P95: {formatMetricValue(apiMetrics?.p95_latency_ms, 'ms', 2)}</span>
             </div>
           </div>
 

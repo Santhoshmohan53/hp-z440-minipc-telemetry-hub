@@ -132,16 +132,18 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
   const [imgError, setImgError] = useState(false);
 
   const activeSeries = METRIC_SERIES[selectedMetric];
-  const cpuBase = liveBaselines?.metrics?.find((m) => m.label === 'CPU');
+  const baselineReady = Boolean(liveConnected && liveBaselines?.ready);
+  const findBase = (needle: string) =>
+    liveBaselines?.metrics?.find((m) => m.label.toUpperCase().includes(needle));
+  const cpuBase = findBase('CPU');
+  const gpuBase = findBase('GPU');
+  const ramBase = findBase('RAM');
+  const diskBase = findBase('DISK');
   const cpuVal = profile?.cpuUtil !== null && profile?.cpuUtil !== undefined
     ? profile.cpuUtil.toFixed(1)
     : (cpuBase?.current !== null && cpuBase?.current !== undefined ? cpuBase.current.toFixed(1) : 'UNAVAIL');
 
-  const visibleAnomalies = ANOMALY_EVENTS.filter((row) => {
-    if (anomalyFilter === 'critical') return row.severity === 'critical';
-    if (anomalyFilter === 'live') return row.freshnessKey === 'live';
-    return true;
-  });
+  const visibleAnomalies: typeof ANOMALY_EVENTS = [];
 
   return (
     <div className="flex flex-col gap-space-lg py-space-lg">
@@ -212,36 +214,29 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
                 CPU UTILIZATION σ
               </span>
               <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-                +1.42σ
+                {baselineReady && cpuBase?.z_score !== null && cpuBase?.z_score !== undefined
+                  ? `${cpuBase.z_score >= 0 ? '+' : ''}${cpuBase.z_score.toFixed(2)}σ`
+                  : 'WARMING'}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-space-sm">
               <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
-                {cpuVal}%
+                {cpuVal === 'UNAVAIL' ? 'UNAVAIL' : `${cpuVal}%`}
               </span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">BASE 48.2%</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {baselineReady && cpuBase ? `BASE ${cpuBase.mean.toFixed(1)}%` : 'BASE UNAVAIL'}
+              </span>
             </div>
-            <div className="w-full h-10 text-primary-container">
-              <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 200 40">
-                <path
-                  d="M0,30 L25,28 L50,24 L75,26 L100,19 L125,21 L150,14 L175,16 L200,10"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M0,26 L200,26"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="4 4"
-                  strokeOpacity="0.3"
-                  strokeWidth="1.5"
-                />
-              </svg>
+            <div className="w-full h-10 flex items-center font-mono-data text-mono-data text-on-surface-variant">
+              {baselineReady ? 'Rolling baseline active' : 'Baseline warming up'}
             </div>
             <div className="flex items-center justify-between pt-space-xs">
-              <span className="font-mono-data text-mono-data text-on-surface-variant">P92.2 PERCENTILE</span>
-              <span className="font-badge-caps text-badge-caps text-primary-container">NOMINAL</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {cpuBase ? `n=${cpuBase.samples}` : 'AWAITING SAMPLES'}
+              </span>
+              <span className="font-badge-caps text-badge-caps text-primary-container">
+                {baselineReady ? 'READY' : 'UNAVAILABLE'}
+              </span>
             </div>
           </div>
         </div>
@@ -251,37 +246,32 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
           <div className="p-space-lg flex flex-col gap-space-sm">
             <div className="flex items-center justify-between">
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                GPU VRAM PRESSURE σ
+                GPU LOAD σ
               </span>
-              <span className="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">
-                +2.84σ
+              <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                {baselineReady && gpuBase?.z_score !== null && gpuBase?.z_score !== undefined
+                  ? `${gpuBase.z_score >= 0 ? '+' : ''}${gpuBase.z_score.toFixed(2)}σ`
+                  : 'WARMING'}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-space-sm">
-              <span className="font-kpi-value-hero text-kpi-value-hero text-error tabular-nums">21.4 GB</span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">BASE 14.1 GB</span>
+              <span className="kpi-value-hero font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
+                {profile?.gpuLoad !== null && profile?.gpuLoad !== undefined ? `${profile.gpuLoad.toFixed(1)}%` : 'UNAVAIL'}
+              </span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {baselineReady && gpuBase ? `BASE ${gpuBase.mean.toFixed(1)}%` : 'BASE UNAVAIL'}
+              </span>
             </div>
-            <div className="w-full h-10 text-error">
-              <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 200 40">
-                <path
-                  d="M0,32 L30,30 L60,29 L90,25 L120,22 L150,12 L180,8 L200,6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M0,24 L200,24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="4 4"
-                  strokeOpacity="0.3"
-                  strokeWidth="1.5"
-                />
-              </svg>
+            <div className="w-full h-10 flex items-center font-mono-data text-mono-data text-on-surface-variant">
+              {baselineReady ? 'Rolling baseline active' : 'Baseline warming up'}
             </div>
             <div className="flex items-center justify-between pt-space-xs">
-              <span className="font-mono-data text-mono-data text-on-surface-variant">P99.7 ANOMALY</span>
-              <span className="font-badge-caps text-badge-caps text-error">ELEVATED</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {gpuBase ? `n=${gpuBase.samples}` : 'AWAITING SAMPLES'}
+              </span>
+              <span className="font-badge-caps text-badge-caps text-on-surface-variant">
+                {baselineReady ? 'READY' : 'UNAVAILABLE'}
+              </span>
             </div>
           </div>
         </div>
@@ -291,37 +281,32 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
           <div className="p-space-lg flex flex-col gap-space-sm">
             <div className="flex items-center justify-between">
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                ECC RAM BANDWIDTH σ
+                RAM UTILIZATION σ
               </span>
               <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-secondary font-badge-caps text-badge-caps uppercase">
-                -0.38σ
+                {baselineReady && ramBase?.z_score !== null && ramBase?.z_score !== undefined
+                  ? `${ramBase.z_score >= 0 ? '+' : ''}${ramBase.z_score.toFixed(2)}σ`
+                  : 'WARMING'}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-space-sm">
-              <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">42.1 GB/s</span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">BASE 44.6 GB/s</span>
+              <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
+                {profile?.ramUsedGb !== null && profile?.ramUsedGb !== undefined ? `${profile.ramUsedGb.toFixed(1)} GB` : 'UNAVAIL'}
+              </span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {baselineReady && ramBase ? `BASE ${ramBase.mean.toFixed(1)}` : 'BASE UNAVAIL'}
+              </span>
             </div>
-            <div className="w-full h-10 text-secondary">
-              <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 200 40">
-                <path
-                  d="M0,18 L30,20 L60,16 L90,22 L120,21 L150,24 L180,22 L200,23"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M0,20 L200,20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="4 4"
-                  strokeOpacity="0.3"
-                  strokeWidth="1.5"
-                />
-              </svg>
+            <div className="w-full h-10 flex items-center font-mono-data text-mono-data text-on-surface-variant">
+              {baselineReady ? 'Rolling baseline active' : 'Baseline warming up'}
             </div>
             <div className="flex items-center justify-between pt-space-xs">
-              <span className="font-mono-data text-mono-data text-on-surface-variant">P35.2 PERCENTILE</span>
-              <span className="font-badge-caps text-badge-caps text-secondary">OPTIMAL</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {ramBase ? `n=${ramBase.samples}` : 'AWAITING SAMPLES'}
+              </span>
+              <span className="font-badge-caps text-badge-caps text-secondary">
+                {baselineReady ? 'READY' : 'UNAVAILABLE'}
+              </span>
             </div>
           </div>
         </div>
@@ -331,37 +316,32 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
           <div className="p-space-lg flex flex-col gap-space-sm">
             <div className="flex items-center justify-between">
               <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                NVME QUEUE DEPTH σ
+                DISK I/O σ
               </span>
               <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-                +0.15σ
+                {baselineReady && diskBase?.z_score !== null && diskBase?.z_score !== undefined
+                  ? `${diskBase.z_score >= 0 ? '+' : ''}${diskBase.z_score.toFixed(2)}σ`
+                  : 'WARMING'}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-space-sm">
-              <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">18.4k</span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">BASE 17.9k</span>
+              <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
+                {profile?.storageReadMbps !== null && profile?.storageReadMbps !== undefined ? `${profile.storageReadMbps.toFixed(1)} MB/s` : 'UNAVAIL'}
+              </span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {baselineReady && diskBase ? `BASE ${diskBase.mean.toFixed(1)}` : 'BASE UNAVAIL'}
+              </span>
             </div>
-            <div className="w-full h-10 text-tertiary-container">
-              <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 200 40">
-                <path
-                  d="M0,22 L35,24 L70,19 L105,21 L140,18 L175,22 L200,20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M0,21 L200,21"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="4 4"
-                  strokeOpacity="0.3"
-                  strokeWidth="1.5"
-                />
-              </svg>
+            <div className="w-full h-10 flex items-center font-mono-data text-mono-data text-on-surface-variant">
+              {baselineReady ? 'Rolling baseline active' : 'Baseline warming up'}
             </div>
             <div className="flex items-center justify-between pt-space-xs">
-              <span className="font-mono-data text-mono-data text-on-surface-variant">P56.0 PERCENTILE</span>
-              <span className="font-badge-caps text-badge-caps text-primary-container">NOMINAL</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {diskBase ? `n=${diskBase.samples}` : 'AWAITING SAMPLES'}
+              </span>
+              <span className="font-badge-caps text-badge-caps text-primary-container">
+                {baselineReady ? 'READY' : 'UNAVAILABLE'}
+              </span>
             </div>
           </div>
         </div>
@@ -393,57 +373,11 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
               </div>
             </div>
 
-            <div className="relative w-full h-64 bg-surface-container-lowest rounded-lg p-space-md flex flex-col justify-between">
-              <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 800 200">
-                <defs>
-                  <linearGradient id="liveGradBaseline" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
-                    <stop offset="100%" stopColor="currentColor" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                <g className="text-on-surface-variant" stroke="currentColor" strokeOpacity="0.12" strokeWidth="1">
-                  <line x1="0" x2="800" y1="40" y2="40" />
-                  <line x1="0" x2="800" y1="90" y2="90" />
-                  <line x1="0" x2="800" y1="140" y2="140" />
-                  <line x1="0" x2="800" y1="185" y2="185" />
-                </g>
-                <path
-                  className="text-tertiary-container"
-                  d="M0,120 Q100,110 200,115 T400,105 T600,118 T800,108 L800,148 Q600,158 400,145 T200,155 T0,160 Z"
-                  fill="currentColor"
-                  fillOpacity="0.08"
-                />
-                <path
-                  className="text-tertiary-container"
-                  d="M0,140 Q100,130 200,135 T400,125 T600,138 T800,128"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="6 4"
-                  strokeWidth="2"
-                />
-                <path
-                  className="text-primary-container"
-                  d={`${activeSeries.livePath} L800,200 L0,200 Z`}
-                  fill="url(#liveGradBaseline)"
-                />
-                <path
-                  className="text-primary-container"
-                  d={activeSeries.livePath}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                />
-                <circle className="text-error" cx="600" cy="68" fill="currentColor" r="5" />
-                <circle className="text-primary-container" cx="800" cy="52" fill="currentColor" r="4" />
-              </svg>
-              <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
-                <span>00:00</span>
-                <span>04:00</span>
-                <span>08:00</span>
-                <span>12:00</span>
-                <span>16:00</span>
-                <span>20:00</span>
-                <span className="text-primary-container">NOW</span>
+            <div className="relative w-full h-64 bg-surface-container-lowest rounded-lg p-space-md flex items-center justify-center">
+              <div className="font-mono-data text-mono-data text-on-surface-variant text-center">
+                {liveHistory && liveHistory.sample_count > 0
+                  ? `${liveHistory.sample_count} DB samples recorded in ${timeWindow.toUpperCase()} window (${liveHistory.coverage_pct}% coverage). ${baselineReady ? 'Baseline READY.' : 'Baseline WARMING UP — envelope suppressed until coverage threshold met.'}`
+                  : 'UNAVAILABLE — No historical telemetry samples in window.'}
               </div>
             </div>
 
@@ -451,23 +385,23 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">7D MEAN</span>
                 <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">
-                  {activeSeries.mean}
+                  {baselineReady && cpuBase ? `${cpuBase.mean.toFixed(1)}%` : 'UNAVAILABLE'}
                 </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  7D P95 CEILING
+                  7D STDDEV
                 </span>
                 <span className="font-kpi-value text-kpi-value text-tertiary-container tabular-nums">
-                  {activeSeries.p95}
+                  {baselineReady && cpuBase ? `${cpuBase.std.toFixed(2)}` : 'UNAVAILABLE'}
                 </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  PEAK DEVIATION
+                  COVERAGE
                 </span>
-                <span className="font-kpi-value text-kpi-value text-error tabular-nums">
-                  {activeSeries.peak}
+                <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">
+                  {liveBaselines?.coverage_pct !== undefined ? `${liveBaselines.coverage_pct}%` : 'UNAVAILABLE'}
                 </span>
               </div>
             </div>
@@ -510,10 +444,10 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
 
             <div className="flex flex-col gap-space-sm">
               {[
-                { label: 'CPU LOAD', left: '64.8%', right: '31.2%', leftPct: 64.8, rightPct: 31.2 },
-                { label: 'THERMAL HEADROOM', left: '62°C', right: '54°C', leftPct: 62, rightPct: 38 },
-                { label: 'INFERENCE LATENCY', left: '18ms', right: '44ms', leftPct: 28, rightPct: 68 },
-                { label: 'POWER DRAW', left: '284W', right: '42W', leftPct: 82, rightPct: 14 },
+                { label: 'CPU LOAD', left: cpuVal === 'UNAVAIL' ? 'UNAVAIL' : `${cpuVal}%`, right: 'UNAVAIL', leftPct: profile?.cpuUtil ?? 0, rightPct: 0 },
+                { label: 'GPU TEMP', left: profile?.gpuTemp !== null && profile?.gpuTemp !== undefined ? `${profile.gpuTemp.toFixed(1)}°C` : 'UNAVAIL', right: 'UNAVAIL', leftPct: profile?.gpuTemp ?? 0, rightPct: 0 },
+                { label: 'INFERENCE LATENCY', left: 'UNAVAIL', right: 'UNAVAIL', leftPct: 0, rightPct: 0 },
+                { label: 'POWER DRAW', left: 'UNAVAIL', right: 'UNAVAIL', leftPct: 0, rightPct: 0 },
               ].map((bar) => (
                 <div key={bar.label} className="flex flex-col gap-space-xs">
                   <div className="flex justify-between font-mono-data text-mono-data">
@@ -588,24 +522,32 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
                 </tr>
               </thead>
               <tbody className="font-mono-data text-mono-data">
-                {visibleAnomalies.map((row) => (
-                  <tr key={`${row.timestamp}-${row.metric}`} className="hover:bg-surface-container-high transition-colors">
-                    <td className="p-space-sm text-on-surface tabular-nums">{row.timestamp}</td>
-                    <td className={`p-space-sm ${row.nodeColor}`}>{row.node}</td>
-                    <td className="p-space-sm text-on-surface">{row.metric}</td>
-                    <td className="p-space-sm">
-                      <span className={`px-space-sm py-space-xs rounded-full font-badge-caps text-badge-caps ${row.devClass}`}>
-                        {row.deviation}
-                      </span>
+                {visibleAnomalies.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-space-md text-center text-on-surface-variant">
+                      {baselineReady ? 'No >2.5σ anomalies recorded in current window.' : 'UNAVAILABLE — Baseline warming up; anomaly detection suppressed.'}
                     </td>
-                    <td className="p-space-sm">
-                      <span className={`px-space-sm py-space-xs rounded-full font-badge-caps text-badge-caps ${row.freshClass}`}>
-                        {row.freshness}
-                      </span>
-                    </td>
-                    <td className="p-space-sm text-on-surface-variant">{row.context}</td>
                   </tr>
-                ))}
+                ) : (
+                  visibleAnomalies.map((row) => (
+                    <tr key={`${row.timestamp}-${row.metric}`} className="hover:bg-surface-container-high transition-colors">
+                      <td className="p-space-sm text-on-surface tabular-nums">{row.timestamp}</td>
+                      <td className={`p-space-sm ${row.nodeColor}`}>{row.node}</td>
+                      <td className="p-space-sm text-on-surface">{row.metric}</td>
+                      <td className="p-space-sm">
+                        <span className={`px-space-sm py-space-xs rounded-full font-badge-caps text-badge-caps ${row.devClass}`}>
+                          {row.deviation}
+                        </span>
+                      </td>
+                      <td className="p-space-sm">
+                        <span className={`px-space-sm py-space-xs rounded-full font-badge-caps text-badge-caps ${row.freshClass}`}>
+                          {row.freshness}
+                        </span>
+                      </td>
+                      <td className="p-space-sm text-on-surface-variant">{row.context}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

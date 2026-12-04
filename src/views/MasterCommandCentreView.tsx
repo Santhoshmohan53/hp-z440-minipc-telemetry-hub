@@ -89,7 +89,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const e2eLatencyS = isVerified && profile.e2eLatencyS !== null ? profile.e2eLatencyS : 0;
   const kvCachePct = 0;
 
-  const apiRps = apiMetrics?.total_requests ?? 0;
+  const apiRps = apiMetrics?.rps ?? 0;
   const apiP95Ms = apiMetrics?.p95_latency_ms ?? 0;
   const apiErrPct = apiMetrics && apiMetrics.total_requests > 0
     ? +((apiMetrics.error_count * 100) / apiMetrics.total_requests).toFixed(2)
@@ -124,7 +124,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const ttftTrend = computeMetricTrend({ current: profile.ttftMs, timeWindow });
   const e2eTrend = computeMetricTrend({ current: profile.e2eLatencyS, timeWindow });
 
-  const apiRpsTrend = computeMetricTrend({ current: apiMetrics?.total_requests ?? null, timeWindow });
+  const apiRpsTrend = computeMetricTrend({ current: apiMetrics?.rps ?? null, timeWindow });
   const apiP95Trend = computeMetricTrend({ current: apiMetrics?.p95_latency_ms ?? null, timeWindow });
   const apiErrTrend = computeMetricTrend({ current: apiErrPct, timeWindow });
 
@@ -178,20 +178,22 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
         },
       ];
 
-  // Category 05: ECC DIMM Slot Heatmap (data-driven from ramTotalGb/ramPct; unavailable when offline)
-  const perDimmGb = profile.ramTotalGb ? (profile.ramTotalGb / 4).toFixed(1) : null;
-  const eccSlotCells: HeatmapCellItem[] = isVerified && liveConnected && profile.ramPct !== null && perDimmGb
-    ? ['B0', 'B1', 'B2', 'B3'].map((slot) => ({
-        id: `dimm-${slot.toLowerCase()}`,
-        label: slot,
-        valueText: `${perDimmGb}G`,
-        intensity: Math.round(ramPct),
-        status: ramPct >= 90 ? 'crit' : ramPct >= 80 ? 'warn' : 'ok',
-        tooltipRows: [
-          { label: 'Spec', value: profile.ramSpec, tone: 'primary' },
-          { label: 'Used', value: `${ramPct}%`, tone: 'muted' },
-        ],
-      }))
+  // Category 05: System RAM Aggregate (per-DIMM utilization is not exposed by Windows)
+  const eccSlotCells: HeatmapCellItem[] = isVerified && liveConnected && profile.ramPct !== null
+    ? [
+        {
+          id: 'ram-agg',
+          label: `RAM ${profile.ramTotalGb ?? '—'}G`,
+          valueText: `${Math.round(ramPct)}%`,
+          intensity: Math.round(ramPct),
+          status: ramPct >= 90 ? 'crit' : ramPct >= 80 ? 'warn' : 'ok',
+          tooltipRows: [
+            { label: 'Spec', value: profile.ramSpec, tone: 'primary' },
+            { label: 'Aggregate Used', value: `${ramPct}%`, tone: 'muted' },
+            { label: 'Per-DIMM Util', value: 'UNAVAILABLE (aggregate only)', tone: 'muted' },
+          ],
+        },
+      ]
     : [
         { id: 'dimm-unavail', label: 'RAM', valueText: 'UNAVAIL', intensity: 0, status: 'ok', tooltipRows: [{ label: 'Status', value: liveConnected ? 'UNAVAILABLE' : 'OFFLINE', tone: 'muted' }] },
       ];
@@ -256,13 +258,19 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
       ]
     : [{ name: 'OFFLINE', model: 'COLLECTOR DISCONNECTED', tps: 'UNAVAIL', queue: '—', quant: '—', state: 'IDLE' as const }];
 
-  // Category 08: Collector API Routes (real instrumented /api/* summary; per-route breakdown not instrumented)
-  const apiRoutes: Array<{ path: string; rps: number; p95: string; code: string; status: 'ok' | 'warn' }> = [
-    { path: '/api/telemetry', rps: apiMetrics ? apiMetrics.total_requests : 0, p95: apiMetrics?.p95_latency_ms ? `${apiMetrics.p95_latency_ms}ms` : 'UNAVAIL', code: liveConnected ? '200' : '—', status: 'ok' as const },
-    { path: '/api/telemetry/stream', rps: 0, p95: 'SSE', code: liveConnected ? 'SSE' : '—', status: 'ok' as const },
-    { path: '/api/history', rps: 0, p95: 'UNAVAIL', code: '—', status: 'ok' as const },
-    { path: '/api/baselines', rps: 0, p95: 'UNAVAIL', code: '—', status: 'ok' as const },
-  ];
+  // Category 08: Collector API Routes (real per-route instrumentation from collector)
+  const apiRoutes: Array<{ path: string; rps: number; p95: string; code: string; status: 'ok' | 'warn' }> =
+    apiMetrics?.routes && apiMetrics.routes.length > 0
+      ? apiMetrics.routes.slice(0, 4).map((r) => ({
+          path: r.path,
+          rps: r.rps,
+          p95: r.p95_ms !== null ? `${r.p95_ms}ms` : '—',
+          code: r.errors > 0 ? 'ERR' : '200',
+          status: r.errors > 0 ? ('warn' as const) : ('ok' as const),
+        }))
+      : [
+          { path: '/api/*', rps: 0, p95: 'UNAVAIL', code: '—', status: 'ok' as const },
+        ];
 
   // Category 09: Agent Workflow DAG (NOT IMPLEMENTED — no synthetic latencies)
   const dagNodes: TimelineNode[] = [
@@ -270,18 +278,18 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     { id: 'dag-embed', label: 'EMBED', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
     { id: 'dag-retrieve', label: 'RETR', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
     { id: 'dag-reason', label: 'REASN', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
-    { id: 'dag-emit', label: 'EMIT', metric: '2ms', state: 'ok', detailRows: [{ label: 'Completion', value: `${completionPct}%`, tone: 'primary' }, { label: 'Retries', value: '1 / 15m', tone: 'muted' }] },
+    { id: 'dag-emit', label: 'EMIT', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
   ];
 
-  // Category 10: Memory Retrieval Tiers B0..B5
-  const memoryTierCells: HeatmapCellItem[] = [
-    { id: 'mem-b0', label: 'B0', valueText: '99.4%', intensity: 85, status: 'ok', tooltipRows: [{ label: 'Tier', value: 'L0 Hot Context', tone: 'primary' }, { label: 'Latency', value: '0.8ms', tone: 'muted' }, { label: 'Vectors', value: '42K', tone: 'muted' }] },
-    { id: 'mem-b1', label: 'B1', valueText: '97.8%', intensity: 76, status: 'ok', tooltipRows: [{ label: 'Tier', value: 'L1 Session KV', tone: 'primary' }, { label: 'Latency', value: '2.1ms', tone: 'muted' }, { label: 'Vectors', value: '184K', tone: 'muted' }] },
-    { id: 'mem-b2', label: 'B2', valueText: '95.2%', intensity: 68, status: 'ok', tooltipRows: [{ label: 'Tier', value: 'L2 Episodic', tone: 'primary' }, { label: 'Latency', value: '6.4ms', tone: 'muted' }, { label: 'Vectors', value: '412K', tone: 'muted' }] },
-    { id: 'mem-b3', label: 'B3', valueText: '93.1%', intensity: 58, status: 'ok', tooltipRows: [{ label: 'Tier', value: 'L3 Semantic', tone: 'primary' }, { label: 'Latency', value: '11.2ms', tone: 'muted' }, { label: 'Vectors', value: '790K', tone: 'muted' }] },
-    { id: 'mem-b4', label: 'B4', valueText: '90.4%', intensity: 48, status: 'warn', tooltipRows: [{ label: 'Tier', value: 'L4 Archive', tone: 'tertiary' }, { label: 'Latency', value: '21.8ms', tone: 'tertiary' }, { label: 'Vectors', value: '620K', tone: 'muted' }] },
-    { id: 'mem-b5', label: 'B5', valueText: 'STALE', intensity: 95, status: 'crit', tooltipRows: [{ label: 'Tier', value: 'L5 Cold Sync', tone: 'error' }, { label: 'Drift', value: '18m behind', tone: 'error' }, { label: 'Vectors', value: '362K', tone: 'muted' }] },
-  ];
+  // Category 10: Memory Retrieval Tiers B0..B5 (NOT IMPLEMENTED — no synthetic figures)
+  const memoryTierCells: HeatmapCellItem[] = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5'].map((t) => ({
+    id: `mem-${t.toLowerCase()}`,
+    label: t,
+    valueText: 'UNAVAIL',
+    intensity: 0,
+    status: 'ok' as const,
+    tooltipRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' as const }],
+  }));
 
   // Category 13: Services & Containers (reflects live collector state)
   const servicesList = liveConnected && isVerified
@@ -935,17 +943,16 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               title="Active Streaming Sockets"
               align="right"
               rows={[
-                { label: 'WebSocket', value: `${activeStreams} open`, tone: 'primary' },
-                { label: 'SSE Streams', value: '14 active', tone: 'muted' },
-                { label: 'Keep-Alive', value: '99.8% ok', tone: 'primary' },
+                { label: 'Total Requests', value: apiMetrics ? String(apiMetrics.total_requests) : 'UNAVAILABLE', tone: 'primary' },
+                { label: '5XX Errors', value: apiMetrics ? String(apiMetrics.error_count) : 'UNAVAILABLE', tone: 'muted' },
               ]}
             >
               <CircularGauge
-                value={Math.min(100, activeStreams * 1.8)}
-                label="WS"
+                value={0}
+                label="API"
                 size={46}
                 strokeColor="#00e5ff"
-                valueText={String(activeStreams)}
+                valueText={apiMetrics ? String(apiMetrics.total_requests) : '—'}
               />
             </HoverDetailPanel>
           </div>
@@ -994,31 +1001,22 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           <div className="grid grid-cols-2 gap-1.5">
             <MicroKpiCard
               label="ACTIVE CHAINS"
-              value={activeWorkloads}
-              unit="run"
-              valueColor="text-primary"
-              sublabel="3 agents · 12 tools"
+              value="UNAVAIL"
+              valueColor="text-on-surface-variant"
+              sublabel="NOT IMPLEMENTED"
               hoverDetail={{
                 title: 'Active Agent Fleet',
-                rows: [
-                  { label: 'Telemetry-RCA', value: 'RUNNING', tone: 'primary' },
-                  { label: 'Index-Curator', value: 'BATCHING', tone: 'tertiary' },
-                  { label: 'Guardrail-Audit', value: 'IDLE', tone: 'muted' },
-                ],
+                rows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }],
               }}
             />
             <MicroKpiCard
               label="QUEUE / FAIL"
-              value={`${queueDepth} / 1`}
-              valueColor={queueDepth >= 4 ? 'text-tertiary-container' : 'text-on-surface'}
-              sublabel="retry 1 · SLA 99.2%"
+              value="UNAVAIL"
+              valueColor="text-on-surface-variant"
+              sublabel="NOT IMPLEMENTED"
               hoverDetail={{
                 title: 'Scheduler Queue',
-                rows: [
-                  { label: 'Pending Jobs', value: `${queueDepth}`, tone: 'tertiary' },
-                  { label: 'Failed (15m)', value: '1 (auto-retried)', tone: 'error' },
-                  { label: 'Median Turn', value: '640ms', tone: 'primary' },
-                ],
+                rows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }],
               }}
             />
           </div>
