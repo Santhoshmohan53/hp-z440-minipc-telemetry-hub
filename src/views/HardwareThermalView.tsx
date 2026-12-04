@@ -28,7 +28,7 @@ const NODE_DATA: Record<
   vrm: {
     title: 'VRM MOSFET BANK (6+2 PHASE)',
     badge: 'LIVE · 2s',
-    desc: 'Core voltage regulator bank · 1.184V VCORE output. Passive aluminum heatsink.',
+    desc: 'Core voltage regulator bank · VCORE sensor unavailable.',
     temp: '54.0 °C',
     power: '12.4 W',
     headroom: '+51.0 °C',
@@ -350,7 +350,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               { label: '+12V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '12.04 V', sub: '±0.3% · 1s' },
               { label: '+5.0V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '5.02 V', sub: '±0.4% · 1s' },
               { label: '+3.3V RAIL', badge: 'LIVE', badgeClass: 'bg-primary-container text-on-primary-container', val: '3.31 V', sub: '±0.3% · 1s' },
-              { label: 'CPU VCORE', badge: 'LIVE', badgeClass: 'bg-secondary-container text-on-secondary-container', val: '1.184 V', sub: 'SVID · 1s' },
+              { label: 'CPU VCORE', badge: 'UNAVAIL', badgeClass: 'bg-surface-container-high text-on-surface-variant', val: 'UNAVAIL', sub: 'No SVID probe' },
             ].map((rail) => (
               <div key={rail.label} className="bg-surface-container-low rounded-xl p-space-md">
                 <div className="flex items-center justify-between mb-space-xs">

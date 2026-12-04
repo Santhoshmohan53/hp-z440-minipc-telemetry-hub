@@ -68,12 +68,9 @@ def _resolve_dist_dir():
 DIST_DIR = _resolve_dist_dir()
 
 ALLOWED_NETWORKS = [
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("192.168.137.0/24"),
-    ipaddress.ip_network("192.168.10.0/24"),
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network(cidr.strip())
+    for cidr in os.environ.get("TELEMETRY_ALLOWED_CIDRS", "127.0.0.0/8,192.168.137.0/24").split(",")
+    if cidr.strip()
 ]
 
 logging.basicConfig(
@@ -1054,7 +1051,8 @@ def build_ui_payload() -> dict:
         db_ok = latest_state["db_ok"]
         seq = latest_state["last_ws_seq"]
 
-    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+    now_iso = now_dt.isoformat()
     age_sec = round(time.monotonic() - last_mono, 2) if last_mono is not None else None
     ws_quality = "STALE" if (ws_online and ws_stale) else ("LIVE" if ws_online else "UNAVAILABLE")
 
@@ -1079,14 +1077,24 @@ def build_ui_payload() -> dict:
         else None
     )
 
-    def _m_qual(val, group_qual=None):
+    def _calc_metric_age_and_quality(group_dict: dict, val, max_age_sec: float = STALE_AFTER_SEC) -> tuple[float | None, str]:
         if not ws_online:
-            return "UNAVAILABLE"
-        if ws_stale:
-            return "STALE"
+            return age_sec, "UNAVAILABLE"
         if val is None:
-            return "UNAVAILABLE"
-        return group_qual or "LIVE"
+            return age_sec, "UNAVAILABLE"
+        g_qual = group_dict.get("quality") if isinstance(group_dict, dict) else None
+        if g_qual in ("ERROR", "UNKNOWN", "UNAVAILABLE"):
+            return age_sec, g_qual
+        src_ts = group_dict.get("source_timestamp") if isinstance(group_dict, dict) else None
+        m_age = age_sec
+        if isinstance(src_ts, str) and src_ts:
+            dt = _parse_iso_utc(src_ts)
+            if dt is not None:
+                raw_age = (now_dt - dt).total_seconds() - (clock_skew_sec or 0.0)
+                m_age = round(max(0.0, raw_age), 2)
+        if ws_stale or g_qual == "STALE" or (m_age is not None and m_age > max_age_sec):
+            return m_age, "STALE"
+        return m_age, "LIVE"
 
     z440_patch = {
         "quality": ws_quality,
@@ -1176,26 +1184,32 @@ def build_ui_payload() -> dict:
         "osLabel": "Debian 13 (Minipc)",
     }
 
+    cpu_age, cpu_qual = _calc_metric_age_and_quality(cpu, cpu.get("usage_pct"), STALE_AFTER_SEC)
+    cpu_temp_age, cpu_temp_qual = _calc_metric_age_and_quality(cpu, cpu.get("temp_c"), STALE_AFTER_SEC)
+    gpu_age, gpu_qual = _calc_metric_age_and_quality(gpu, gpu.get("util_pct"), 10.0)
+    gpu_temp_age, gpu_temp_qual = _calc_metric_age_and_quality(gpu, gpu.get("temp_c"), 10.0)
+    ram_age, ram_qual = _calc_metric_age_and_quality(mem, mem.get("used_pct"), STALE_AFTER_SEC)
+
     canonical_metrics = {
         "z440.cpu_utilization": _metric_envelope(
             "cpu_utilization", cpu.get("usage_pct"), "percent", "Win32_GetSystemTimes",
-            cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(cpu.get("usage_pct"))
+            cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, cpu_age, cpu_qual
         ),
         "z440.cpu_temperature": _metric_envelope(
             "cpu_temperature", cpu.get("temp_c"), "celsius", "HWiNFO",
-            ws_source_iso, last_ingest_iso, age_sec, _m_qual(cpu.get("temp_c"))
+            cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, cpu_temp_age, cpu_temp_qual
         ),
         "z440.gpu_utilization": _metric_envelope(
             "gpu_utilization", gpu.get("util_pct"), "percent", "NVML",
-            gpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(gpu.get("util_pct"))
+            gpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, gpu_age, gpu_qual
         ),
         "z440.gpu_temperature": _metric_envelope(
             "gpu_temperature", gpu.get("temp_c"), "celsius", "NVML",
-            gpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(gpu.get("temp_c"))
+            gpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, gpu_temp_age, gpu_temp_qual
         ),
         "z440.ram_utilization": _metric_envelope(
             "ram_utilization", mem.get("used_pct"), "percent", "Win32_GlobalMemoryStatusEx",
-            mem.get("source_timestamp") or ws_source_iso, last_ingest_iso, age_sec, _m_qual(mem.get("used_pct"))
+            mem.get("source_timestamp") or ws_source_iso, last_ingest_iso, ram_age, ram_qual
         ),
         "minipc.cpu_utilization": _metric_envelope(
             "cpu_utilization", mini.get("cpu_pct"), "percent", "proc_stat",
@@ -1332,7 +1346,11 @@ def compute_correlations() -> dict:
     except Exception as exc:
         logger.warning(f"Correlation compute error: {exc}")
 
-    res = {"pairs": pairs[:8], "min_samples_required": 20}
+    res = {
+        "pairs": pairs[:8],
+        "min_samples_required": 20,
+        "autocorrelation_note": "15s telemetry samples are serially autocorrelated; effective degrees of freedom may be lower than n.",
+    }
     _cached_corr = res
     _cached_corr_mono = now_mono
     return res
@@ -1692,6 +1710,34 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": f"Bad JSON: {exc}"})
             return
 
+        now_mono = time.monotonic()
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
+        now_iso = now_dt.isoformat()
+
+        # 1. Validate timestamps & staleness BEFORE caching sample_id or updating online status
+        clock_skew_sec = None
+        src_iso = ws_frame.get("source_timestamp") or ws_frame.get("iso_timestamp")
+        if src_iso is not None:
+            if not isinstance(src_iso, str) or not src_iso.strip():
+                self._send_json(400, {"error": "Invalid source_timestamp"})
+                return
+            src_dt = _parse_iso_utc(src_iso)
+            if src_dt is None:
+                self._send_json(400, {"error": "Malformed ISO source_timestamp"})
+                return
+            clock_skew_sec = round(now_dt.timestamp() - src_dt.timestamp(), 3)
+
+        frame_age = ws_frame.get("frame_age_sec")
+        explicit_stale = bool(
+            ws_frame.get("stale") is True
+            or ws_frame.get("quality") == "STALE"
+            or (isinstance(frame_age, (int, float)) and frame_age > STALE_AFTER_SEC)
+        )
+        if explicit_stale:
+            self._send_json(422, {"error": "Stale frame rejected", "rejected_stale": True})
+            return
+
+        # 2. Idempotent sample_id deduplication ONLY after frame passes validation
         sample_id = ws_frame.get("sample_id")
         if isinstance(sample_id, str) and sample_id:
             with state_lock:
@@ -1703,26 +1749,6 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                     _seen_sample_set.discard(old)
                 _seen_sample_ids.append(sample_id)
                 _seen_sample_set.add(sample_id)
-
-        now_mono = time.monotonic()
-        now_dt = datetime.datetime.now(datetime.timezone.utc)
-        now_iso = now_dt.isoformat()
-
-        clock_skew_sec = None
-        src_iso = ws_frame.get("source_timestamp") or ws_frame.get("iso_timestamp")
-        if isinstance(src_iso, str) and src_iso:
-            try:
-                src_dt = datetime.datetime.fromisoformat(src_iso.replace("Z", "+00:00"))
-                if src_dt.tzinfo is None:
-                    src_dt = src_dt.replace(tzinfo=datetime.timezone.utc)
-                clock_skew_sec = round(now_dt.timestamp() - src_dt.timestamp(), 3)
-            except Exception:
-                pass
-
-        explicit_stale = bool(ws_frame.get("stale") is True or ws_frame.get("quality") == "STALE")
-        if explicit_stale:
-            self._send_json(422, {"error": "Stale frame rejected", "rejected_stale": True})
-            return
 
         mini_frame = sample_minipc_local()
         alerts, events = alert_engine.evaluate(ws_frame, ws_stale=False, ws_online=True)

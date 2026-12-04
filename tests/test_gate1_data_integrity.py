@@ -168,6 +168,58 @@ class TestGate1DataIntegrity(unittest.TestCase):
                 self.assertIsNone(status["profiles"]["z440"]["cpuTemp"])
                 self.assertEqual(status["metrics"]["z440.cpu_temperature"]["quality"], "UNAVAILABLE")
                 self.assertFalse(status["metrics"]["z440.cpu_temperature"]["valid"])
+
+            # 3. Invalid timestamp (400) must NOT cache sample_id
+            bad_ts_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps({"sample_id": "s-retry-ok", "source_timestamp": "not-a-timestamp"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_bad:
+                urllib.request.urlopen(bad_ts_req, timeout=2)
+            self.assertEqual(ctx_bad.exception.code, 400)
+            self.assertNotIn("s-retry-ok", collector._seen_sample_set)
+
+            # 4. Delayed frame (frame_age_sec > 4.0) rejected (422) and does not cache sample_id
+            delayed_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps({"sample_id": "s-delayed", "frame_age_sec": 9.5, "source_timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx_del:
+                urllib.request.urlopen(delayed_req, timeout=2)
+            self.assertEqual(ctx_del.exception.code, 422)
+            self.assertNotIn("s-delayed", collector._seen_sample_set)
+
+            # 5. Per-metric source_timestamp freshness: old gpu.source_timestamp -> STALE while cpu remains LIVE
+            now_utc = datetime.datetime.now(datetime.timezone.utc)
+            old_gpu_iso = (now_utc - datetime.timedelta(seconds=25)).isoformat()
+            mixed_frame = {
+                "sample_id": "s-retry-ok",
+                "collector_seq": 43,
+                "source_timestamp": now_utc.isoformat(),
+                "cpu": {"usage_pct": 18.0, "source_timestamp": now_utc.isoformat()},
+                "memory": {"used_pct": 35.0, "source_timestamp": now_utc.isoformat()},
+                "gpu": {"util_pct": 12.0, "temp_c": 38.0, "source_timestamp": old_gpu_iso},
+                "storage": {},
+                "llama": {},
+            }
+            req_mixed = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/ingest/workstation",
+                data=json.dumps(mixed_frame).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_mixed, timeout=2) as mr:
+                self.assertFalse(json.loads(mr.read().decode("utf-8")).get("duplicate", False))
+
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as sresp2:
+                st2 = json.loads(sresp2.read().decode("utf-8"))
+                self.assertEqual(st2["metrics"]["z440.cpu_utilization"]["quality"], "LIVE")
+                self.assertEqual(st2["metrics"]["z440.gpu_utilization"]["quality"], "STALE")
+                self.assertFalse(st2["metrics"]["z440.gpu_utilization"]["valid"])
         finally:
             server.shutdown()
             server.server_close()

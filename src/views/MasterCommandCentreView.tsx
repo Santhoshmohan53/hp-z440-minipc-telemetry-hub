@@ -178,59 +178,51 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
         },
       ];
 
-  // Category 05: ECC DIMM Slot Heatmap B0..B3 (32GB = 4 x 8GB ECC DDR4-2133)
-  const eccSlotCells: HeatmapCellItem[] = isVerified
-    ? [
-        { id: 'dimm-b0', label: 'B0', valueText: '8G', intensity: Math.round(ramPct), status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Used', value: `${ramPct}%`, tone: 'muted' }] },
-        { id: 'dimm-b1', label: 'B1', valueText: '8G', intensity: Math.round(ramPct), status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Used', value: `${ramPct}%`, tone: 'muted' }] },
-        { id: 'dimm-b2', label: 'B2', valueText: '8G', intensity: Math.round(ramPct), status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Used', value: `${ramPct}%`, tone: 'muted' }] },
-        { id: 'dimm-b3', label: 'B3', valueText: '8G', intensity: Math.round(ramPct), status: 'ok', tooltipRows: [{ label: 'Spec', value: 'DDR4-2133 ECC', tone: 'primary' }, { label: 'Used', value: `${ramPct}%`, tone: 'muted' }] },
-      ]
+  // Category 05: ECC DIMM Slot Heatmap (data-driven from ramTotalGb/ramPct; unavailable when offline)
+  const perDimmGb = profile.ramTotalGb ? (profile.ramTotalGb / 4).toFixed(1) : null;
+  const eccSlotCells: HeatmapCellItem[] = isVerified && liveConnected && profile.ramPct !== null && perDimmGb
+    ? ['B0', 'B1', 'B2', 'B3'].map((slot) => ({
+        id: `dimm-${slot.toLowerCase()}`,
+        label: slot,
+        valueText: `${perDimmGb}G`,
+        intensity: Math.round(ramPct),
+        status: ramPct >= 90 ? 'crit' : ramPct >= 80 ? 'warn' : 'ok',
+        tooltipRows: [
+          { label: 'Spec', value: profile.ramSpec, tone: 'primary' },
+          { label: 'Used', value: `${ramPct}%`, tone: 'muted' },
+        ],
+      }))
     : [
-        { id: 'dimm-unavail', label: 'RAM', valueText: 'UNAVAIL', intensity: 0, status: 'ok', tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }] },
+        { id: 'dimm-unavail', label: 'RAM', valueText: 'UNAVAIL', intensity: 0, status: 'ok', tooltipRows: [{ label: 'Status', value: liveConnected ? 'UNAVAILABLE' : 'OFFLINE', tone: 'muted' }] },
       ];
 
-  // Category 06: Storage Heatmap
-  const driveCells: HeatmapCellItem[] = isVerified
-    ? machine === 'z440'
-      ? [
-          {
-            id: 'disk-os',
-            label: 'C: 512G',
-            valueText: `${profile.storagePct ?? 0}%`,
-            intensity: profile.storagePct ?? 0,
-            status: (profile.storagePct ?? 0) >= 85 ? 'warn' : 'ok',
-            tooltipRows: [
-              { label: 'Model', value: 'SanDisk 512GB OS', tone: 'muted' },
-              { label: 'Used', value: `${profile.storageUsedGb ?? 0}/${profile.storageTotalGb ?? 0} GB`, tone: 'primary' },
-              { label: 'Role', value: 'Windows 11 Pro OS', tone: 'muted' },
-            ],
-          },
-          {
-            id: 'disk-backup',
-            label: 'D: 128G',
-            valueText: 'BKUP',
-            intensity: 20,
-            status: 'ok',
-            tooltipRows: [
-              { label: 'Model', value: 'Kingston 128GB Backup', tone: 'muted' },
-              { label: 'Role', value: 'Backup Volume', tone: 'muted' },
-            ],
-          },
-        ]
-      : [
-          {
-            id: 'disk-minipc',
-            label: 'ROOT',
-            valueText: `${profile.storagePct ?? 0}%`,
-            intensity: profile.storagePct ?? 0,
-            status: (profile.storagePct ?? 0) >= 85 ? 'warn' : 'ok',
-            tooltipRows: [
-              { label: 'Used', value: `${profile.storageUsedGb ?? 0}/${profile.storageTotalGb ?? 0} GB`, tone: 'primary' },
-              { label: 'OS', value: 'Debian 13', tone: 'muted' },
-            ],
-          },
-        ]
+  // Category 06: Storage Heatmap (data-driven from profile.volumes / profile.storagePct)
+  const liveVols = profile.volumes ?? [];
+  const driveCells: HeatmapCellItem[] = isVerified && liveConnected && liveVols.length > 0
+    ? liveVols.slice(0, 4).map((v) => ({
+        id: `vol-${v.drive}`,
+        label: `${v.drive} ${Math.round(v.total_gb)}G`,
+        valueText: `${v.used_pct}%`,
+        intensity: Math.round(v.used_pct),
+        status: v.used_pct >= 85 ? 'warn' : 'ok',
+        tooltipRows: [
+          { label: 'Volume', value: `${v.drive} ${v.label || ''}`.trim(), tone: 'muted' },
+          { label: 'Used', value: `${Math.round(v.total_gb - v.free_gb)}/${Math.round(v.total_gb)} GB`, tone: 'primary' },
+        ],
+      }))
+    : isVerified && liveConnected && profile.storagePct !== null
+    ? [
+        {
+          id: 'disk-primary',
+          label: 'ROOT',
+          valueText: `${profile.storagePct}%`,
+          intensity: Math.round(profile.storagePct),
+          status: profile.storagePct >= 85 ? 'warn' : 'ok',
+          tooltipRows: [
+            { label: 'Used', value: `${profile.storageUsedGb ?? '—'}/${profile.storageTotalGb ?? '—'} GB`, tone: 'primary' },
+          ],
+        },
+      ]
     : [
         {
           id: 'disk-unavail',
@@ -238,7 +230,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           valueText: 'UNAVAIL',
           intensity: 0,
           status: 'ok',
-          tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }],
+          tooltipRows: [{ label: 'Status', value: liveConnected ? 'UNAVAILABLE' : 'OFFLINE', tone: 'muted' }],
         },
       ];
 
@@ -250,34 +242,34 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           model: profile.activeModel || 'UNAVAILABLE',
           tps: profile.tokensPerSec !== null ? `${tokensPerSec} t/s` : 'UNAVAIL',
           queue: profile.concurrentReq !== null ? `${profile.concurrentReq} req` : '—',
-          quant: 'AVX2 4T',
-          state: profile.tokensPerSec !== null ? ('ACTIVE' as const) : ('IDLE' as const),
+          quant: profile.inferenceState ?? '—',
+          state: profile.inferenceState === 'INFERRING' ? ('ACTIVE' as const) : ('IDLE' as const),
         },
         {
-          name: 'INFER-API',
-          model: ':8099 lifecycle',
-          tps: profile.promptEvalTps !== null ? `${promptEval} t/s` : 'UNAVAIL',
+          name: 'OLLAMA',
+          model: profile.ollama?.online && profile.ollama.models.length > 0 ? profile.ollama.models[0].name : 'NOT RUNNING',
+          tps: 'UNAVAIL',
           queue: '—',
-          quant: 'CPU',
+          quant: profile.ollama?.state ?? 'STOPPED',
           state: 'IDLE' as const,
         },
       ]
     : [{ name: 'OFFLINE', model: 'COLLECTOR DISCONNECTED', tps: 'UNAVAIL', queue: '—', quant: '—', state: 'IDLE' as const }];
 
-  // Category 08: API Gateway Routes
-  const apiRoutes = [
-    { path: '/v1/chat/completions', rps: Math.round(apiRps * 0.44), p95: `${(apiP95Ms * 1.2).toFixed(1)}ms`, code: '200', status: 'ok' as const },
-    { path: '/v1/telemetry/stream', rps: Math.round(apiRps * 0.31), p95: '6.4ms', code: 'WS', status: 'ok' as const },
-    { path: '/v1/embeddings', rps: Math.round(apiRps * 0.16), p95: `${(apiP95Ms * 2.1).toFixed(1)}ms`, code: 'DEG', status: 'warn' as const },
-    { path: '/v1/vector/upsert', rps: Math.round(apiRps * 0.09), p95: '14.8ms', code: '200', status: 'ok' as const },
+  // Category 08: Collector API Routes (real instrumented /api/* summary; per-route breakdown not instrumented)
+  const apiRoutes: Array<{ path: string; rps: number; p95: string; code: string; status: 'ok' | 'warn' }> = [
+    { path: '/api/telemetry', rps: apiMetrics ? apiMetrics.total_requests : 0, p95: apiMetrics?.p95_latency_ms ? `${apiMetrics.p95_latency_ms}ms` : 'UNAVAIL', code: liveConnected ? '200' : '—', status: 'ok' as const },
+    { path: '/api/telemetry/stream', rps: 0, p95: 'SSE', code: liveConnected ? 'SSE' : '—', status: 'ok' as const },
+    { path: '/api/history', rps: 0, p95: 'UNAVAIL', code: '—', status: 'ok' as const },
+    { path: '/api/baselines', rps: 0, p95: 'UNAVAIL', code: '—', status: 'ok' as const },
   ];
 
-  // Category 09: 5-stage Agent Workflow DAG
+  // Category 09: Agent Workflow DAG (NOT IMPLEMENTED — no synthetic latencies)
   const dagNodes: TimelineNode[] = [
-    { id: 'dag-ingest', label: 'INGEST', metric: '4ms', state: 'ok', detailRows: [{ label: 'Throughput', value: '142 msg/s', tone: 'primary' }, { label: 'Drops', value: '0', tone: 'muted' }] },
-    { id: 'dag-embed', label: 'EMBED', metric: '18ms', state: 'warn', detailRows: [{ label: 'Batch Fill', value: '142 / 256', tone: 'tertiary' }, { label: 'Model', value: 'bge-m3', tone: 'muted' }] },
-    { id: 'dag-retrieve', label: 'RETR', metric: `${queryLatMs}ms`, state: 'ok', detailRows: [{ label: 'Recall@10', value: `${recallAt10}`, tone: 'primary' }, { label: 'Index', value: 'HNSW B0-B4', tone: 'muted' }] },
-    { id: 'dag-reason', label: 'REASN', metric: '612ms', state: 'ok', detailRows: [{ label: 'Decode', value: `${tokensPerSec} tok/s`, tone: 'primary' }, { label: 'Active', value: `${activeWorkloads} chains`, tone: 'muted' }] },
+    { id: 'dag-ingest', label: 'INGEST', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
+    { id: 'dag-embed', label: 'EMBED', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
+    { id: 'dag-retrieve', label: 'RETR', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
+    { id: 'dag-reason', label: 'REASN', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
     { id: 'dag-emit', label: 'EMIT', metric: '2ms', state: 'ok', detailRows: [{ label: 'Completion', value: `${completionPct}%`, tone: 'primary' }, { label: 'Retries', value: '1 / 15m', tone: 'muted' }] },
   ];
 
@@ -510,7 +502,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   title: 'CPU Power Envelope',
                   rows: [
                     { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
-                    { label: 'VCORE Rail', value: isVerified ? '1.184V' : 'UNAVAILABLE', tone: 'primary' },
+                    { label: 'VCORE Rail', value: 'UNAVAILABLE', tone: 'muted' },
                     { label: 'Power Share', value: profile.cpuTdp && cpuPower !== null ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'N/A', tone: 'tertiary' },
                   ],
                 }}
@@ -856,17 +848,17 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               title="KV Cache Allocation"
               align="right"
               rows={[
-                { label: 'Active Fill', value: `${kvCachePct}%`, tone: kvCachePct > 75 ? 'error' : 'tertiary' },
-                { label: 'Context Win', value: '32,768 tok', tone: 'primary' },
-                { label: 'Evictions', value: '0 / 15m', tone: 'muted' },
+                { label: 'Active Fill', value: 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Context Win', value: 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Evictions', value: 'UNAVAILABLE', tone: 'muted' },
               ]}
             >
               <CircularGauge
-                value={kvCachePct}
+                value={0}
                 label="KV"
                 size={48}
                 strokeColor="#e4c4ff"
-                valueText={`${kvCachePct}%`}
+                valueText="UNAVAIL"
               />
             </HoverDetailPanel>
           </div>
@@ -1143,17 +1135,17 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               align="right"
               rows={[
                 { label: 'OS Build', value: profile.osLabel, tone: 'primary' },
-                { label: 'Pagefile Use', value: `${pagefilePct}% (5.8G)`, tone: 'muted' },
-                { label: 'Handles', value: '118,420', tone: 'muted' },
-                { label: 'Ctx Switch', value: '42.6k /s', tone: 'tertiary' },
+                { label: 'Pagefile Use', value: 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Handles', value: 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Ctx Switch', value: 'UNAVAILABLE', tone: 'muted' },
               ]}
             >
               <CircularGauge
-                value={pagefilePct}
+                value={0}
                 label="PAGE"
                 size={46}
                 strokeColor="#adc6ff"
-                valueText={`${pagefilePct}%`}
+                valueText="UNAVAIL"
               />
             </HoverDetailPanel>
           </div>
@@ -1161,7 +1153,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           <div className="grid grid-cols-2 gap-1 font-mono-data text-[9.5px]">
             <div className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-1">
               <span className="text-on-surface-variant">NIC</span>
-              <span className="text-primary">2.5GbE UP</span>
+              <span className="text-primary">{Object.keys(profile.networkInterfaces ?? {}).join('+') || 'UNAVAIL'}</span>
             </div>
             <div className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-1">
               <span className="text-on-surface-variant">TCP</span>

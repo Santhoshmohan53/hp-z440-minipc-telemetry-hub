@@ -336,22 +336,19 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
                   C-State Residency &amp; Throttling Flags
                 </h2>
               </div>
-              <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                LIVE
+              <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                UNAVAILABLE
               </span>
             </div>
 
             <div className="flex flex-col gap-space-xs">
-              <div className="w-full h-4 bg-surface-container-lowest rounded-full overflow-hidden flex">
-                <div className="h-full bg-primary-container" style={{ width: '64%' }} title="C0 Active 64%" />
-                <div className="h-full bg-secondary-container" style={{ width: '18%' }} title="C1 Halt 18%" />
-                <div className="h-full bg-tertiary-container" style={{ width: '10%' }} title="C3 Sleep 10%" />
-                <div className="h-full bg-surface-container-highest" style={{ width: '8%' }} title="C6 Deep 8%" />
+              <div className="font-mono-data text-mono-data text-on-surface-variant py-space-sm">
+                Hardware C-State residency counters are not exported by the Windows collector.
               </div>
               <div className="grid grid-cols-4 gap-space-sm pt-space-xs">
                 <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                  <span className="font-kpi-label text-kpi-label uppercase text-primary">C0 ACTIVE</span>
-                  <span className="font-mono-data text-mono-data text-on-surface">64.0%</span>
+                  <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">C0 ACTIVE</span>
+                  <span className="font-mono-data text-mono-data text-on-surface-variant">UNAVAIL</span>
                 </div>
                 <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                   <span className="font-kpi-label text-kpi-label uppercase text-secondary">C1 HALT</span>

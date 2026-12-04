@@ -19,9 +19,8 @@ export function computeTrendFromHistory(
 ): MetricTrendSnapshot {
   const valid = historyValues.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   if (valid.length < 2) {
-    const fallback = current !== null && Number.isFinite(current) ? [current, current] : [];
     return {
-      series: fallback,
+      series: [],
       prevWindowAvg: current ?? 0,
       deltaAbs: 0,
       deltaPct: 0,

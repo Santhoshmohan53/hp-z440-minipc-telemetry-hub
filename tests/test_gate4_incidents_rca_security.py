@@ -62,6 +62,7 @@ class TestGate4IncidentsRcaSecurity(unittest.TestCase):
 
         corr = collector.compute_correlations()
         self.assertGreater(len(corr["pairs"]), 0)
+        self.assertIn("autocorrelation_note", corr)
         p0 = corr["pairs"][0]
         self.assertEqual(p0["n"], 25)
         self.assertIn("p_value", p0)
@@ -69,6 +70,30 @@ class TestGate4IncidentsRcaSecurity(unittest.TestCase):
         self.assertIn("ci_high", p0)
         self.assertFalse(p0["causal_claim"])
         self.assertEqual(p0["evidence_tier"], "L2")
+
+        # Validate _pearson_stats math against Fisher-z reference for r=0.5, n=25
+        p_val, ci_lo, ci_hi = collector._pearson_stats(0.5, 25)
+        self.assertAlmostEqual(ci_lo, 0.130, places=2)
+        self.assertAlmostEqual(ci_hi, 0.748, places=2)
+        self.assertLess(p_val, 0.02)
+
+    def test_network_allowlist_and_unauthorized_origin(self):
+        # Verify 127.0.0.1 and 192.168.137.1 allowed; 192.168.1.50 and 8.8.8.8 rejected
+        class DummyReq:
+            def __init__(self, ip, origin=""):
+                self.client_address = (ip, 12345)
+                self.headers = {"Origin": origin} if origin else {}
+        h_ok = collector.HubAPIHandler.__new__(collector.HubAPIHandler)
+        h_ok.client_address = ("192.168.137.1", 12345)
+        h_ok.headers = {"Origin": "http://192.168.137.50:8085"}
+        self.assertTrue(h_ok._is_ip_allowed())
+        self.assertEqual(h_ok._cors_origin(), "http://192.168.137.50:8085")
+
+        h_bad_ip = collector.HubAPIHandler.__new__(collector.HubAPIHandler)
+        h_bad_ip.client_address = ("192.168.1.50", 12345)
+        h_bad_ip.headers = {"Origin": "https://evil.example"}
+        self.assertFalse(h_bad_ip._is_ip_allowed())
+        self.assertIsNone(h_bad_ip._cors_origin())
 
     def test_incident_hysteresis_persistence_and_security(self):
         # Trigger ALERT-CPU-HIGH with 2 consecutive breaches (95.0 >= 90.0)

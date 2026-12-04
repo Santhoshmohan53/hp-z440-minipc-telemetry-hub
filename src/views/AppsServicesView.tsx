@@ -158,10 +158,10 @@ export const AppsServicesView: React.FC<AppsServicesViewProps> = ({
 
   const liveProcRows: WinServiceRow[] = (profile.processes ?? []).map((p, idx) => ({
     name: p.name,
-    desc: `Process CPU ${p.cpu_sec}s`,
+    desc: `Process (Cumulative CPU ${p.cpu_sec}s)`,
     pid: String(p.pid),
     state: 'RUNNING',
-    cpu: `${p.cpu_sec}s`,
+    cpu: `${p.cpu_sec}s (cum)`,
     cpuColor: 'text-primary',
     ram: `${p.ram_mb} MB`,
     freshness: liveConnected ? 'LIVE' : 'STALE',

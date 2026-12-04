@@ -336,6 +336,9 @@ class WorkstationSampler:
         self._cached_wddm = {}
         self._cached_slow_mono = 0.0
         self._cached_deep_mono = 0.0
+        self._last_slow_ok_mono = None
+        self._last_deep_ok_mono = None
+        self._probe_errors = {"slow": None, "deep": None}
         self._bg_started = False
 
     def _start_bg_probes(self):
@@ -588,9 +591,13 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
 """
         try:
             data = self._run_ps_json(ps_script, timeout=18.0)
-        except Exception:
-            data = None
+        except Exception as exc:
+            with self._cache_lock:
+                self._probe_errors["deep"] = str(exc)
+            return
         if not isinstance(data, dict):
+            with self._cache_lock:
+                self._probe_errors["deep"] = "Deep Windows probe returned no data"
             return
 
         disks_out = []
@@ -664,6 +671,8 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             self._cached_tasks = data.get("tasks") or []
             self._cached_wddm = wddm_out
             self._cached_port_pids = tcp_pid_map
+            self._last_deep_ok_mono = time.monotonic()
+            self._probe_errors["deep"] = None
 
     def _refresh_slow_probes(self):
         # Refresh llama.cpp and local service port health every 3 seconds
@@ -780,7 +789,7 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
                 # Track slot active -> idle transitions for request-level instrumentation
                 if slots_active > 0 and self._slot_active_start_mono is None:
                     self._slot_active_start_mono = now_mono
-                    self._slot_start_counters = cur_c
+                    self._slot_start_counters = self._prev_llama_counters or cur_c
                 elif slots_active == 0 and self._slot_active_start_mono is not None:
                     sc = self._slot_start_counters or cur_c
                     req_gen = max(0, int(round(cur_c[0] - sc[0])))
@@ -838,6 +847,8 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             self._cached_services = services
             self._cached_llama = llama
             self._cached_ollama = ollama
+            self._last_slow_ok_mono = time.monotonic()
+            self._probe_errors["slow"] = None
             if completed_reqs:
                 self._pending_inf_requests.extend(completed_reqs)
 
@@ -871,6 +882,12 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             inf_reqs = list(self._pending_inf_requests)
             self._pending_inf_requests.clear()
             services = dict(self._cached_services)
+            now_mono_c = time.monotonic()
+            probe_cache = {
+                "slow_age_sec": round(now_mono_c - self._last_slow_ok_mono, 2) if self._last_slow_ok_mono is not None else None,
+                "deep_age_sec": round(now_mono_c - self._last_deep_ok_mono, 2) if self._last_deep_ok_mono is not None else None,
+                "errors": dict(self._probe_errors),
+            }
 
         if wddm:
             gpu_data.update(wddm)
@@ -911,6 +928,7 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             "scheduled_tasks": tasks,
             "sensors": hwinfo_data,
             "sensor_sources": sensor_sources,
+            "probe_cache": probe_cache,
         }
 
 
