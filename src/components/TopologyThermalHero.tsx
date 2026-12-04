@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { MachineId, NavSectionId, TimeWindow } from '../types/telemetry';
-import { MACHINE_PROFILES, TIME_WINDOW_MULTIPLIER } from '../data/telemetryData';
+import { MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
+import { TIME_WINDOW_MULTIPLIER } from '../data/telemetryData';
 import { SegmentedStatusBar } from './cockpit/CockpitPrimitives';
 
 interface TopologyThermalHeroProps {
   machine: MachineId;
+  profile: MachineProfile;
   timeWindow: TimeWindow;
   liveTick: number;
   isLiveStream: boolean;
@@ -34,6 +35,7 @@ interface HotspotInfo {
 
 export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
   machine,
+  profile,
   timeWindow,
   liveTick,
   isLiveStream,
@@ -47,7 +49,6 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
   const [airflowOverlayOn, setAirflowOverlayOn] = useState(true);
   const [imgError, setImgError] = useState(false);
 
-  const profile = MACHINE_PROFILES[machine];
   const isVerified = profile.verifiedInventory;
   const mult = liveConnected ? 1 : TIME_WINDOW_MULTIPLIER[timeWindow];
   const jitter = !liveConnected && isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.4 : 0;

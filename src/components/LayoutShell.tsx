@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { MACHINE_PROFILES, NAV_ITEMS } from '../data/telemetryData';
-import { MachineId, NavSectionId, TimeWindow } from '../types/telemetry';
+import { NAV_ITEMS } from '../data/telemetryData';
+import { MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
 import { SystemPulseWidget } from './SystemPulseWidget';
 
 interface LayoutShellProps {
   activeNav: NavSectionId;
   onNavigate: (id: NavSectionId) => void;
   machine: MachineId;
+  profile: MachineProfile;
   onMachineChange: (machine: MachineId) => void;
   timeWindow: TimeWindow;
   onTimeWindowChange: (win: TimeWindow) => void;
@@ -23,11 +24,11 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   activeNav,
   onNavigate,
   machine,
+  profile,
   onMachineChange,
   timeWindow,
   onTimeWindowChange,
   isDemoPlayback,
-  onToggleDemoPlayback,
   liveConnected = false,
   activeCriticalCount,
   children,
@@ -35,9 +36,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const profile = MACHINE_PROFILES[machine];
   const dynamicHealth =
-    profile.healthScore === null
+    !liveConnected || profile.healthScore === null
       ? null
       : Math.max(72, Math.min(99, profile.healthScore - activeCriticalCount * 4));
 
@@ -157,22 +157,20 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               <span className="hidden 2xl:inline font-mono-data text-mono-data text-on-surface-variant whitespace-nowrap">
                 {profile.verifiedInventory ? profile.uptime : 'UPTIME: UNAVAILABLE'}
               </span>
-              <button
-                type="button"
-                onClick={onToggleDemoPlayback}
+              <span
                 title={
-                    liveConnected
-                      ? 'Connected to Mini PC 1 Hz SSE live stream'
-                      : 'Collector offline — waiting for connection'
-                }
-                className={`px-space-sm py-space-xs rounded-lg font-badge-caps text-badge-caps uppercase cursor-pointer transition-colors whitespace-nowrap ${
                   liveConnected
-                    ? 'bg-secondary-container/40 text-secondary border border-secondary/35 hover:bg-secondary-container/60'
-                    : 'bg-surface-container-high text-on-surface-variant opacity-60 border border-outline-variant/30'
+                    ? 'Connected to Mini PC 1 Hz SSE live stream'
+                    : 'Collector offline — waiting for connection'
+                }
+                className={`px-space-sm py-space-xs rounded-lg font-badge-caps text-badge-caps uppercase whitespace-nowrap ${
+                  liveConnected
+                    ? 'bg-secondary-container/40 text-secondary border border-secondary/35'
+                    : 'bg-surface-container-high text-on-surface-variant opacity-75 border border-outline-variant/30'
                 }`}
               >
                 {liveConnected ? 'LIVE · 1s SSE' : 'OFFLINE'}
-              </button>
+              </span>
               <button
                 type="button"
                 onClick={() => onNavigate('alerts-&-incidents')}

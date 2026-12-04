@@ -13,7 +13,7 @@ export const ApiContractDrawer: React.FC<ApiContractDrawerProps> = ({ open, onCl
       open={open}
       onClose={onClose}
       title="Telemetry Collector API Contracts"
-      subtitle={`Active Adapter: MINIPC_CONSOLIDATED (/api/telemetry) · Schema v1.0.0`}
+      subtitle={`Active Adapter: MINIPC_CONSOLIDATED (/api/telemetry, /api/telemetry/stream) · Schema v1.1.0`}
     >
       <div className="flex flex-col gap-3">
         <div className="bg-surface-container-lowest rounded-xl p-3 border border-primary/30 flex items-start gap-2.5">

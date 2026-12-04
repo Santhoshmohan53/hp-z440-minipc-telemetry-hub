@@ -11,6 +11,43 @@ const ALLOWED_MACHINES = new Set(['z440', 'minipc']);
 const ALLOWED_WINDOWS = new Set(['15m', '1h', '6h', '24h', '7d']);
 const ALLOWED_HORIZONS = new Set(['1h', '6h', '24h']);
 const TELEMETRY_COLLECTOR_URL = (process.env.TELEMETRY_COLLECTOR_URL || 'http://127.0.0.1:8085').replace(/\/$/, '');
+const FORECAST_RATE_LIMIT_WINDOW_MS = 60_000;
+const FORECAST_RATE_LIMIT_MAX = 10;
+const forecastRateMap = new Map<string, { count: number; resetAt: number }>();
+
+interface IncidentOverride {
+  acknowledged?: boolean;
+  silenced?: boolean;
+  status?: 'active' | 'resolved';
+  notes: Array<{ author: string; time: string; text: string }>;
+}
+
+const incidentOverrides = new Map<string, IncidentOverride>();
+
+function buildAllowedQuery(query: Request['query'], allowedKeys: string[]): string {
+  const params = new URLSearchParams();
+  for (const key of allowedKeys) {
+    const val = query[key];
+    if (typeof val === 'string' && val.trim().length > 0 && val.length <= 64) {
+      params.set(key, val.trim());
+    }
+  }
+  return params.toString();
+}
+
+function checkForecastRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = forecastRateMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    forecastRateMap.set(ip, { count: 1, resetAt: now + FORECAST_RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= FORECAST_RATE_LIMIT_MAX) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
 
 function formatUptime(uptimeSec: unknown): string {
   if (typeof uptimeSec !== 'number' || !Number.isFinite(uptimeSec) || uptimeSec < 0) return 'UNAVAILABLE';
@@ -137,6 +174,164 @@ function createGeminiClient(): GoogleGenAI | null {
   });
 }
 
+function sumNetwork(netObj: Record<string, any> | undefined): { rx: number | null; tx: number | null } {
+  if (!netObj || typeof netObj !== 'object') return { rx: null, tx: null };
+  let rx = 0;
+  let tx = 0;
+  let found = false;
+  for (const nic of Object.values(netObj)) {
+    if (nic && typeof nic === 'object') {
+      if (typeof nic.down_mbps === 'number') {
+        rx += nic.down_mbps;
+        found = true;
+      }
+      if (typeof nic.up_mbps === 'number') {
+        tx += nic.up_mbps;
+        found = true;
+      }
+    }
+  }
+  return found ? { rx: +rx.toFixed(2), tx: +tx.toFixed(2) } : { rx: null, tx: null };
+}
+
+function transformCollectorStatus(status: any) {
+  const ws = status?.workstation ?? {};
+  const mini = status?.minipc ?? {};
+  const nowIso = new Date().toISOString();
+  const wsSampleIso =
+    typeof ws.timestamp === 'number' ? new Date(ws.timestamp * 1000).toISOString() : nowIso;
+  const miniSampleIso =
+    typeof mini.timestamp === 'number' ? new Date(mini.timestamp * 1000).toISOString() : nowIso;
+
+  const wsQuality = status?.workstation_stale
+    ? 'STALE'
+    : status?.workstation_online
+    ? 'LIVE'
+    : 'UNAVAILABLE';
+
+  const wsNet = sumNetwork(ws.network);
+  const miniNet = sumNetwork(mini.network);
+  const wsServices = ws.services && typeof ws.services === 'object' ? Object.values(ws.services) : [];
+  const wsServicesUp = wsServices.filter(
+    (s: any) => s && (s.online === true || s.up === true || s.status === 'UP'),
+  ).length;
+
+  const z440Patch = {
+    quality: wsQuality,
+    sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
+    sampledAtIso: wsSampleIso,
+    uptime: formatUptime(ws.uptime_sec),
+    healthScore: typeof status?.health_score === 'number' ? status.health_score : null,
+    cpuUtil: typeof ws.cpu?.usage_pct === 'number' ? ws.cpu.usage_pct : null,
+    cpuClock: typeof ws.cpu?.freq_mhz === 'number' ? +(ws.cpu.freq_mhz / 1000).toFixed(2) : null,
+    gpuLoad: typeof ws.gpu?.util_pct === 'number' ? ws.gpu.util_pct : null,
+    gpuTemp: typeof ws.gpu?.temp_c === 'number' ? ws.gpu.temp_c : null,
+    gpuVramUsed:
+      typeof ws.gpu?.vram_used_mb === 'number' ? +(ws.gpu.vram_used_mb / 1024).toFixed(2) : null,
+    gpuVramTotal:
+      typeof ws.gpu?.vram_total_mb === 'number' ? +(ws.gpu.vram_total_mb / 1024).toFixed(2) : null,
+    gpuPower: typeof ws.gpu?.power_w === 'number' ? ws.gpu.power_w : null,
+    ramPct: typeof ws.memory?.used_pct === 'number' ? ws.memory.used_pct : null,
+    ramUsedGb: typeof ws.memory?.used_gb === 'number' ? +ws.memory.used_gb.toFixed(2) : null,
+    ramFreeGb: typeof ws.memory?.available_gb === 'number' ? +ws.memory.available_gb.toFixed(2) : null,
+    ramTotalGb: typeof ws.memory?.total_gb === 'number' ? +ws.memory.total_gb.toFixed(1) : null,
+    storagePct: typeof ws.storage?.c_used_pct === 'number' ? ws.storage.c_used_pct : null,
+    storageTotalGb: typeof ws.storage?.c_total_gb === 'number' ? Math.round(ws.storage.c_total_gb) : null,
+    storageUsedGb:
+      typeof ws.storage?.c_total_gb === 'number' && typeof ws.storage?.c_free_gb === 'number'
+        ? Math.round(ws.storage.c_total_gb - ws.storage.c_free_gb)
+        : null,
+    storageReadMbps: typeof ws.storage?.read_mbps === 'number' ? ws.storage.read_mbps : null,
+    storageWriteMbps: typeof ws.storage?.write_mbps === 'number' ? ws.storage.write_mbps : null,
+    activeModel: typeof ws.llama?.model === 'string' ? ws.llama.model : 'UNAVAILABLE',
+    concurrentReq: typeof ws.llama?.slots_active === 'number' ? ws.llama.slots_active : null,
+    tokensPerSec:
+      typeof ws.llama?.gen_tok_s === 'number'
+        ? ws.llama.gen_tok_s
+        : typeof ws.llama?.live_gen_tok_s === 'number'
+        ? ws.llama.live_gen_tok_s
+        : null,
+    promptEvalTps:
+      typeof ws.llama?.prompt_tok_s === 'number'
+        ? ws.llama.prompt_tok_s
+        : typeof ws.llama?.live_prompt_tok_s === 'number'
+        ? ws.llama.live_prompt_tok_s
+        : null,
+    netRxMbps: wsNet.rx,
+    netTxMbps: wsNet.tx,
+    servicesUp: wsServices.length > 0 ? wsServicesUp : null,
+    servicesTotal: wsServices.length > 0 ? wsServices.length : null,
+  };
+
+  const miniMemTotal = typeof mini.memory?.total_gb === 'number' ? +mini.memory.total_gb.toFixed(2) : null;
+  const miniMemUsed = typeof mini.memory?.used_gb === 'number' ? +mini.memory.used_gb.toFixed(2) : null;
+  const miniStorageTotal = typeof mini.storage?.total_gb === 'number' ? +mini.storage.total_gb.toFixed(1) : null;
+  const miniStorageFree = typeof mini.storage?.free_gb === 'number' ? +mini.storage.free_gb.toFixed(1) : null;
+
+  const minipcPatch = {
+    verifiedInventory: true,
+    quality: typeof mini.timestamp === 'number' ? 'LIVE' : 'UNAVAILABLE',
+    sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
+    sampledAtIso: miniSampleIso,
+    healthScore: typeof status?.health_score === 'number' ? status.health_score : null,
+    cpuUtil: typeof mini.cpu_pct === 'number' ? mini.cpu_pct : null,
+    cpuTemp: typeof mini.cpu_temp_c === 'number' ? mini.cpu_temp_c : null,
+    ramPct: typeof mini.memory?.used_pct === 'number' ? mini.memory.used_pct : null,
+    ramUsedGb: miniMemUsed,
+    ramTotalGb: miniMemTotal,
+    ramFreeGb:
+      miniMemTotal !== null && miniMemUsed !== null ? +(miniMemTotal - miniMemUsed).toFixed(2) : null,
+    storagePct: typeof mini.storage?.used_pct === 'number' ? mini.storage.used_pct : null,
+    storageTotalGb: miniStorageTotal,
+    storageUsedGb:
+      miniStorageTotal !== null && miniStorageFree !== null
+        ? +(miniStorageTotal - miniStorageFree).toFixed(1)
+        : null,
+    netRxMbps: miniNet.rx,
+    netTxMbps: miniNet.tx,
+    osLabel: 'Debian 13 (Minipc)',
+  };
+
+  const rawAlerts = Array.isArray(status?.alerts) ? status.alerts : [];
+  const liveIncidents = rawAlerts.map((a: any, idx: number) => {
+    const id = String(a.rule_id || a.id || `LIVE-ALERT-${idx + 1}`);
+    const override = incidentOverrides.get(id);
+    const baseStatus: 'active' | 'resolved' = a.state === 'resolved' ? 'resolved' : 'active';
+    return {
+      id,
+      title: String(a.title || a.rule_id || 'Active Telemetry Alert'),
+      severity: a.severity === 'critical' ? 'critical' : a.severity === 'warning' ? 'warning' : 'info',
+      status: override?.status ?? baseStatus,
+      freshness: 'LIVE',
+      sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
+      isDemoFixture: false,
+      subsystem: String(a.subsystem || 'Telemetry'),
+      timestamp: typeof a.ts === 'number' ? new Date(a.ts * 1000).toISOString() : nowIso,
+      acknowledged: override?.acknowledged ?? false,
+      silenced: override?.silenced ?? false,
+      metrics: a.details ? [{ label: 'Details', value: String(a.details) }] : [],
+      rca: String(a.details || 'Reported by Mini PC AlertEngine'),
+      notes: override?.notes ?? [],
+    };
+  });
+
+  return {
+    connected: true,
+    collectorUrl: TELEMETRY_COLLECTOR_URL,
+    mode: status?.mode ?? 'minipc_consolidated',
+    pollCadenceSec: status?.poll_cadence_sec ?? null,
+    pollLatencyMs: status?.poll_latency_ms ?? null,
+    workstationOnline: Boolean(status?.workstation_online),
+    workstationStale: Boolean(status?.workstation_stale),
+    workstationAgeSec: status?.workstation_age_sec ?? null,
+    healthScore: status?.health_score ?? null,
+    hardwareHealth: status?.hardware_health ?? null,
+    monitoringHealth: status?.monitoring_health ?? null,
+    profiles: { z440: z440Patch, minipc: minipcPatch },
+    incidents: liveIncidents,
+  };
+}
+
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
@@ -146,154 +341,7 @@ async function startServer() {
   app.get('/api/telemetry', async (_req: Request, res: Response) => {
     try {
       const status = await fetchCollectorJson('/api/status');
-      const ws = status?.workstation ?? {};
-      const mini = status?.minipc ?? {};
-      const nowIso = new Date().toISOString();
-      const wsSampleIso =
-        typeof ws.timestamp === 'number' ? new Date(ws.timestamp * 1000).toISOString() : nowIso;
-      const miniSampleIso =
-        typeof mini.timestamp === 'number' ? new Date(mini.timestamp * 1000).toISOString() : nowIso;
-
-      const wsQuality = status?.workstation_stale
-        ? 'STALE'
-        : status?.workstation_online
-        ? 'LIVE'
-        : 'UNAVAILABLE';
-
-      const sumNetwork = (netObj: Record<string, any> | undefined): { rx: number | null; tx: number | null } => {
-        if (!netObj || typeof netObj !== 'object') return { rx: null, tx: null };
-        let rx = 0;
-        let tx = 0;
-        let found = false;
-        for (const nic of Object.values(netObj)) {
-          if (nic && typeof nic === 'object') {
-            if (typeof nic.down_mbps === 'number') {
-              rx += nic.down_mbps;
-              found = true;
-            }
-            if (typeof nic.up_mbps === 'number') {
-              tx += nic.up_mbps;
-              found = true;
-            }
-          }
-        }
-        return found ? { rx: +rx.toFixed(2), tx: +tx.toFixed(2) } : { rx: null, tx: null };
-      };
-
-      const wsNet = sumNetwork(ws.network);
-      const miniNet = sumNetwork(mini.network);
-      const wsServices = ws.services && typeof ws.services === 'object' ? Object.values(ws.services) : [];
-      const wsServicesUp = wsServices.filter((s: any) => s && (s.online === true || s.up === true || s.status === 'UP')).length;
-
-      const z440Patch = {
-        quality: wsQuality,
-        sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
-        sampledAtIso: wsSampleIso,
-        uptime: formatUptime(ws.uptime_sec),
-        healthScore: typeof status?.health_score === 'number' ? status.health_score : null,
-        cpuUtil: typeof ws.cpu?.usage_pct === 'number' ? ws.cpu.usage_pct : null,
-        cpuClock: typeof ws.cpu?.freq_mhz === 'number' ? +(ws.cpu.freq_mhz / 1000).toFixed(2) : null,
-        gpuLoad: typeof ws.gpu?.util_pct === 'number' ? ws.gpu.util_pct : null,
-        gpuTemp: typeof ws.gpu?.temp_c === 'number' ? ws.gpu.temp_c : null,
-        gpuVramUsed:
-          typeof ws.gpu?.vram_used_mb === 'number' ? +(ws.gpu.vram_used_mb / 1024).toFixed(2) : null,
-        gpuVramTotal:
-          typeof ws.gpu?.vram_total_mb === 'number' ? +(ws.gpu.vram_total_mb / 1024).toFixed(2) : 2,
-        gpuPower: typeof ws.gpu?.power_w === 'number' ? ws.gpu.power_w : null,
-        ramPct: typeof ws.memory?.used_pct === 'number' ? ws.memory.used_pct : null,
-        ramUsedGb: typeof ws.memory?.used_gb === 'number' ? +ws.memory.used_gb.toFixed(2) : null,
-        ramFreeGb: typeof ws.memory?.available_gb === 'number' ? +ws.memory.available_gb.toFixed(2) : null,
-        ramTotalGb: typeof ws.memory?.total_gb === 'number' ? +ws.memory.total_gb.toFixed(1) : 32,
-        storagePct: typeof ws.storage?.c_used_pct === 'number' ? ws.storage.c_used_pct : null,
-        storageTotalGb: typeof ws.storage?.c_total_gb === 'number' ? Math.round(ws.storage.c_total_gb) : 512,
-        storageUsedGb:
-          typeof ws.storage?.c_total_gb === 'number' && typeof ws.storage?.c_free_gb === 'number'
-            ? Math.round(ws.storage.c_total_gb - ws.storage.c_free_gb)
-            : null,
-        storageReadMbps: typeof ws.storage?.read_mbps === 'number' ? ws.storage.read_mbps : null,
-        storageWriteMbps: typeof ws.storage?.write_mbps === 'number' ? ws.storage.write_mbps : null,
-        activeModel: typeof ws.llama?.model === 'string' ? ws.llama.model : 'UNAVAILABLE',
-        concurrentReq: typeof ws.llama?.slots_active === 'number' ? ws.llama.slots_active : null,
-        tokensPerSec:
-          typeof ws.llama?.gen_tok_s === 'number'
-            ? ws.llama.gen_tok_s
-            : typeof ws.llama?.live_gen_tok_s === 'number'
-            ? ws.llama.live_gen_tok_s
-            : null,
-        promptEvalTps:
-          typeof ws.llama?.prompt_tok_s === 'number'
-            ? ws.llama.prompt_tok_s
-            : typeof ws.llama?.live_prompt_tok_s === 'number'
-            ? ws.llama.live_prompt_tok_s
-            : null,
-        netRxMbps: wsNet.rx,
-        netTxMbps: wsNet.tx,
-        servicesUp: wsServices.length > 0 ? wsServicesUp : null,
-        servicesTotal: wsServices.length > 0 ? wsServices.length : null,
-      };
-
-      const miniMemTotal = typeof mini.memory?.total_gb === 'number' ? +mini.memory.total_gb.toFixed(2) : null;
-      const miniMemUsed = typeof mini.memory?.used_gb === 'number' ? +mini.memory.used_gb.toFixed(2) : null;
-      const miniStorageTotal = typeof mini.storage?.total_gb === 'number' ? +mini.storage.total_gb.toFixed(1) : null;
-      const miniStorageFree = typeof mini.storage?.free_gb === 'number' ? +mini.storage.free_gb.toFixed(1) : null;
-
-      const minipcPatch = {
-        verifiedInventory: true,
-        quality: typeof mini.timestamp === 'number' ? 'LIVE' : 'UNAVAILABLE',
-        sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
-        sampledAtIso: miniSampleIso,
-        healthScore: typeof status?.health_score === 'number' ? status.health_score : null,
-        cpuUtil: typeof mini.cpu_pct === 'number' ? mini.cpu_pct : null,
-        cpuTemp: typeof mini.cpu_temp_c === 'number' ? mini.cpu_temp_c : null,
-        ramPct: typeof mini.memory?.used_pct === 'number' ? mini.memory.used_pct : null,
-        ramUsedGb: miniMemUsed,
-        ramTotalGb: miniMemTotal,
-        ramFreeGb:
-          miniMemTotal !== null && miniMemUsed !== null ? +(miniMemTotal - miniMemUsed).toFixed(2) : null,
-        storagePct: typeof mini.storage?.used_pct === 'number' ? mini.storage.used_pct : null,
-        storageTotalGb: miniStorageTotal,
-        storageUsedGb:
-          miniStorageTotal !== null && miniStorageFree !== null
-            ? +(miniStorageTotal - miniStorageFree).toFixed(1)
-            : null,
-        netRxMbps: miniNet.rx,
-        netTxMbps: miniNet.tx,
-        osLabel: 'Debian 13 (Minipc)',
-      };
-
-      const rawAlerts = Array.isArray(status?.alerts) ? status.alerts : [];
-      const liveIncidents = rawAlerts.map((a: any, idx: number) => ({
-        id: String(a.rule_id || a.id || `LIVE-ALERT-${idx + 1}`),
-        title: String(a.title || a.rule_id || 'Active Telemetry Alert'),
-        severity: a.severity === 'critical' ? 'critical' : a.severity === 'warning' ? 'warning' : 'info',
-        status: a.state === 'resolved' ? 'resolved' : 'active',
-        freshness: 'LIVE',
-        sourceId: `minipc-collector@${TELEMETRY_COLLECTOR_URL}`,
-        isDemoFixture: false,
-        subsystem: String(a.subsystem || 'Telemetry'),
-        timestamp: typeof a.ts === 'number' ? new Date(a.ts * 1000).toISOString() : nowIso,
-        acknowledged: false,
-        silenced: false,
-        metrics: a.details ? [{ label: 'Details', value: String(a.details) }] : [],
-        rca: String(a.details || 'Reported by Mini PC AlertEngine'),
-        notes: [],
-      }));
-
-      res.json({
-        connected: true,
-        collectorUrl: TELEMETRY_COLLECTOR_URL,
-        mode: status?.mode ?? 'minipc_consolidated',
-        pollCadenceSec: status?.poll_cadence_sec ?? null,
-        pollLatencyMs: status?.poll_latency_ms ?? null,
-        workstationOnline: Boolean(status?.workstation_online),
-        workstationStale: Boolean(status?.workstation_stale),
-        workstationAgeSec: status?.workstation_age_sec ?? null,
-        healthScore: status?.health_score ?? null,
-        hardwareHealth: status?.hardware_health ?? null,
-        monitoringHealth: status?.monitoring_health ?? null,
-        profiles: { z440: z440Patch, minipc: minipcPatch },
-        incidents: liveIncidents,
-      });
+      res.json(transformCollectorStatus(status));
     } catch (err: unknown) {
       res.status(503).json({
         connected: false,
@@ -303,9 +351,69 @@ async function startServer() {
     }
   });
 
+  app.get('/api/telemetry/stream', async (req: Request, res: Response) => {
+    const controller = new AbortController();
+    req.on('close', () => controller.abort());
+
+    try {
+      const upstream = await fetch(`${TELEMETRY_COLLECTOR_URL}/api/telemetry/stream`, {
+        signal: controller.signal,
+        headers: { Accept: 'text/event-stream' },
+      });
+
+      if (!upstream.ok || !upstream.body) {
+        res.status(503).json({ connected: false, error: `Collector stream HTTP ${upstream.status}` });
+        return;
+      }
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+
+      const reader = upstream.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (!controller.signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+        for (const frame of frames) {
+          const dataLine = frame
+            .split('\n')
+            .find((line) => line.startsWith('data:'));
+          if (dataLine) {
+            try {
+              const rawJson = JSON.parse(dataLine.slice(5).trim());
+              const transformed = transformCollectorStatus(rawJson);
+              res.write(`event: telemetry\ndata: ${JSON.stringify(transformed)}\n\n`);
+            } catch {
+              // Skip malformed upstream frame
+            }
+          } else if (frame.startsWith(':')) {
+            res.write(`${frame}\n\n`);
+          }
+        }
+      }
+      res.end();
+    } catch (err: unknown) {
+      if (!res.headersSent) {
+        res.status(503).json({
+          connected: false,
+          error: err instanceof Error ? err.message : 'Collector SSE stream unreachable',
+        });
+      } else {
+        res.end();
+      }
+    }
+  });
+
   app.get('/api/telemetry/history', async (req: Request, res: Response) => {
     try {
-      const qs = new URLSearchParams(req.query as Record<string, string>).toString();
+      const qs = buildAllowedQuery(req.query, ['range', 'limit', 'hours', 'machine', 'window']);
       const data = await fetchCollectorJson(`/api/history${qs ? `?${qs}` : ''}`);
       res.json(data);
     } catch (err: unknown) {
@@ -315,7 +423,7 @@ async function startServer() {
 
   app.get('/api/telemetry/correlations', async (req: Request, res: Response) => {
     try {
-      const qs = new URLSearchParams(req.query as Record<string, string>).toString();
+      const qs = buildAllowedQuery(req.query, ['machine', 'window', 'hours']);
       const data = await fetchCollectorJson(`/api/correlations${qs ? `?${qs}` : ''}`);
       res.json(data);
     } catch (err: unknown) {
@@ -323,9 +431,19 @@ async function startServer() {
     }
   });
 
+  app.get('/api/baselines', async (req: Request, res: Response) => {
+    try {
+      const qs = buildAllowedQuery(req.query, ['machine', 'window', 'hours']);
+      const data = await fetchCollectorJson(`/api/baselines${qs ? `?${qs}` : ''}`);
+      res.json(data);
+    } catch (err: unknown) {
+      res.status(503).json({ error: err instanceof Error ? err.message : 'Baselines unavailable' });
+    }
+  });
+
   app.get('/api/telemetry/alerts', async (req: Request, res: Response) => {
     try {
-      const qs = new URLSearchParams(req.query as Record<string, string>).toString();
+      const qs = buildAllowedQuery(req.query, ['status', 'severity']);
       const data = await fetchCollectorJson(`/api/alerts${qs ? `?${qs}` : ''}`);
       res.json(data);
     } catch (err: unknown) {
@@ -333,7 +451,60 @@ async function startServer() {
     }
   });
 
+  app.patch('/api/incidents/:id', (req: Request, res: Response) => {
+    const id = String(req.params.id || '').trim();
+    if (!id || id.length > 128) {
+      res.status(400).json({ error: 'Invalid incident ID.' });
+      return;
+    }
+    const body = req.body as Record<string, unknown> | undefined;
+    const action = typeof body?.action === 'string' ? body.action : '';
+    const existing = incidentOverrides.get(id) ?? { notes: [] };
+
+    if (action === 'acknowledge') {
+      existing.acknowledged = typeof body?.value === 'boolean' ? body.value : !existing.acknowledged;
+    } else if (action === 'silence') {
+      existing.silenced = typeof body?.value === 'boolean' ? body.value : !existing.silenced;
+    } else if (action === 'resolve') {
+      const next = body?.value === 'resolved' || body?.value === 'active'
+        ? body.value
+        : existing.status === 'resolved'
+        ? 'active'
+        : 'resolved';
+      existing.status = next;
+    } else if (action === 'add_note') {
+      const noteText = typeof body?.noteText === 'string' ? body.noteText.trim().slice(0, 500) : '';
+      if (!noteText) {
+        res.status(400).json({ error: 'noteText is required.' });
+        return;
+      }
+      existing.notes = [{ author: 'operator', time: new Date().toISOString(), text: noteText }, ...existing.notes];
+    } else {
+      res.status(400).json({ error: 'Unsupported incident action.' });
+      return;
+    }
+
+    incidentOverrides.set(id, existing);
+    res.json({ ok: true, id, override: existing });
+  });
+
+  app.post('/api/incidents/silence-all-info', (req: Request, res: Response) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.filter((x: unknown) => typeof x === 'string') : [];
+    for (const id of ids) {
+      const existing = incidentOverrides.get(id) ?? { notes: [] };
+      existing.silenced = true;
+      incidentOverrides.set(id, existing);
+    }
+    res.json({ ok: true, silencedCount: ids.length });
+  });
+
   app.post('/api/forecast', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'local';
+    if (!checkForecastRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Forecast rate limit exceeded (max 10 req/min).' });
+      return;
+    }
+
     const body = req.body as Record<string, unknown> | undefined;
     if (!body || typeof body !== 'object') {
       res.status(400).json({ error: 'Invalid forecast request payload.' });
@@ -438,13 +609,27 @@ async function startServer() {
         return;
       }
 
-      const parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const validRisk =
+        parsed.overallRisk === 'CRITICAL' || parsed.overallRisk === 'ELEVATED' || parsed.overallRisk === 'WATCH'
+          ? parsed.overallRisk
+          : 'WATCH';
+      const validTrajectory = Array.isArray(parsed.projectedTrajectory)
+        ? parsed.projectedTrajectory.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).slice(0, 8)
+        : [];
+      const validBottlenecks = Array.isArray(parsed.bottlenecks) ? parsed.bottlenecks.slice(0, 3) : [];
+
       res.json({
         generatedAt: new Date().toISOString(),
         model: 'gemini-4-hydrogen',
         horizon,
         machine,
-        ...parsed,
+        summary: typeof parsed.summary === 'string' ? parsed.summary : 'Forecast generated.',
+        overallRisk: validRisk,
+        primaryCrossoverEta:
+          typeof parsed.primaryCrossoverEta === 'string' ? parsed.primaryCrossoverEta : 'Unknown',
+        projectedTrajectory: validTrajectory,
+        bottlenecks: validBottlenecks,
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Upstream forecast service error.';
@@ -463,6 +648,10 @@ async function startServer() {
             : 'Unable to generate AI forecast right now. Please retry.',
       });
     }
+  });
+
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found' });
   });
 
   if (process.env.NODE_ENV !== 'production') {

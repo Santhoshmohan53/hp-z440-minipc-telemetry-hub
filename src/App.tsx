@@ -3,23 +3,50 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { LayoutShell } from './components/LayoutShell';
 import { INITIAL_INCIDENTS, MACHINE_PROFILES } from './data/telemetryData';
-import { IncidentItem, MachineId, NavSectionId, TimeWindow } from './types/telemetry';
-import { AgentsWorkflowsView } from './views/AgentsWorkflowsView';
-import { AiInferenceView } from './views/AiInferenceView';
-import { AlertsIncidentsView } from './views/AlertsIncidentsView';
-import { AppsServicesView } from './views/AppsServicesView';
-import { BaselinesHistoryView } from './views/BaselinesHistoryView';
-import { CorrelationRcaView } from './views/CorrelationRcaView';
-import { CpuGpuView } from './views/CpuGpuView';
-import { HardwareThermalView } from './views/HardwareThermalView';
-import { MasterCommandCentreView } from './views/MasterCommandCentreView';
-import { MemoryRetrievalView } from './views/MemoryRetrievalView';
-import { NetworkOsView } from './views/NetworkOsView';
-import { RuntimeApiView } from './views/RuntimeApiView';
-import { StorageDiskView } from './views/StorageDiskView';
+import { IncidentItem, MachineId, MachineProfile, NavSectionId, TimeWindow } from './types/telemetry';
+
+const MasterCommandCentreView = lazy(() =>
+  import('./views/MasterCommandCentreView').then((m) => ({ default: m.MasterCommandCentreView })),
+);
+const HardwareThermalView = lazy(() =>
+  import('./views/HardwareThermalView').then((m) => ({ default: m.HardwareThermalView })),
+);
+const CpuGpuView = lazy(() =>
+  import('./views/CpuGpuView').then((m) => ({ default: m.CpuGpuView })),
+);
+const StorageDiskView = lazy(() =>
+  import('./views/StorageDiskView').then((m) => ({ default: m.StorageDiskView })),
+);
+const AiInferenceView = lazy(() =>
+  import('./views/AiInferenceView').then((m) => ({ default: m.AiInferenceView })),
+);
+const RuntimeApiView = lazy(() =>
+  import('./views/RuntimeApiView').then((m) => ({ default: m.RuntimeApiView })),
+);
+const AgentsWorkflowsView = lazy(() =>
+  import('./views/AgentsWorkflowsView').then((m) => ({ default: m.AgentsWorkflowsView })),
+);
+const MemoryRetrievalView = lazy(() =>
+  import('./views/MemoryRetrievalView').then((m) => ({ default: m.MemoryRetrievalView })),
+);
+const NetworkOsView = lazy(() =>
+  import('./views/NetworkOsView').then((m) => ({ default: m.NetworkOsView })),
+);
+const AppsServicesView = lazy(() =>
+  import('./views/AppsServicesView').then((m) => ({ default: m.AppsServicesView })),
+);
+const BaselinesHistoryView = lazy(() =>
+  import('./views/BaselinesHistoryView').then((m) => ({ default: m.BaselinesHistoryView })),
+);
+const CorrelationRcaView = lazy(() =>
+  import('./views/CorrelationRcaView').then((m) => ({ default: m.CorrelationRcaView })),
+);
+const AlertsIncidentsView = lazy(() =>
+  import('./views/AlertsIncidentsView').then((m) => ({ default: m.AlertsIncidentsView })),
+);
 
 export interface LiveCorrelationPair {
   x_label: string;
@@ -53,9 +80,13 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavSectionId>('master-command-centre');
   const [machine, setMachine] = useState<MachineId>('z440');
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('1h');
-  const [isDemoPlayback, setIsDemoPlayback] = useState<boolean>(true);
+  const [isDemoPlayback, setIsDemoPlayback] = useState<boolean>(false);
   const [demoTick, setDemoTick] = useState<number>(0);
   const [liveConnected, setLiveConnected] = useState<boolean>(false);
+  const [profiles, setProfiles] = useState<Record<MachineId, MachineProfile>>(() => ({
+    z440: { ...MACHINE_PROFILES.z440 },
+    minipc: { ...MACHINE_PROFILES.minipc },
+  }));
   const [liveCorrelations, setLiveCorrelations] = useState<LiveCorrelationPair[]>([]);
   const [liveBaselines, setLiveBaselines] = useState<LiveBaselinesPayload | null>(null);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
@@ -66,13 +97,15 @@ export default function App() {
     let sseErrorCount = 0;
 
     const applyPayload = (data: any) => {
-      if (cancelled || !data?.connected || !data?.profiles) return;
-      if (data.profiles.z440) {
-        Object.assign(MACHINE_PROFILES.z440, data.profiles.z440);
+      if (cancelled) return;
+      if (!data?.connected || !data?.profiles) {
+        setLiveConnected(false);
+        return;
       }
-      if (data.profiles.minipc) {
-        Object.assign(MACHINE_PROFILES.minipc, data.profiles.minipc);
-      }
+      setProfiles((prev) => ({
+        z440: data.profiles.z440 ? { ...prev.z440, ...data.profiles.z440 } : prev.z440,
+        minipc: data.profiles.minipc ? { ...prev.minipc, ...data.profiles.minipc } : prev.minipc,
+      }));
       if (Array.isArray(data.incidents)) {
         setIncidents(data.incidents);
       }
@@ -84,11 +117,14 @@ export default function App() {
     const pollTelemetryOnce = async () => {
       try {
         const res = await fetch('/api/telemetry', { headers: { Accept: 'application/json' } });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!cancelled) setLiveConnected(false);
+          return;
+        }
         const data = await res.json();
         applyPayload(data);
       } catch {
-        // Offline or unreachable
+        if (!cancelled) setLiveConnected(false);
       }
     };
 
@@ -121,6 +157,7 @@ export default function App() {
       es.onmessage = handleEvent;
       es.onerror = () => {
         sseErrorCount += 1;
+        if (!cancelled) setLiveConnected(false);
         if (sseErrorCount >= 3) {
           startFallbackPolling();
         }
@@ -162,30 +199,32 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!isDemoPlayback || liveConnected) return;
-    const timer = window.setInterval(() => {
-      setDemoTick((t) => t + 1);
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [isDemoPlayback, liveConnected]);
-
   const activeCriticalCount = incidents.filter(
     (inc) => inc.status === 'active' && inc.severity === 'critical',
   ).length;
 
   const toggleDemoPlayback = () => setIsDemoPlayback((s) => !s);
 
+  const persistIncidentMutation = (id: string, body: Record<string, unknown>) => {
+    fetch(`/api/incidents/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => undefined);
+  };
+
   const handleToggleAck = (id: string) => {
     setIncidents((prev) =>
       prev.map((inc) => (inc.id === id ? { ...inc, acknowledged: !inc.acknowledged } : inc)),
     );
+    persistIncidentMutation(id, { action: 'acknowledge' });
   };
 
   const handleToggleSilence = (id: string) => {
     setIncidents((prev) =>
       prev.map((inc) => (inc.id === id ? { ...inc, silenced: !inc.silenced } : inc)),
     );
+    persistIncidentMutation(id, { action: 'silence' });
   };
 
   const handleToggleResolve = (id: string) => {
@@ -196,6 +235,7 @@ export default function App() {
           : inc,
       ),
     );
+    persistIncidentMutation(id, { action: 'resolve' });
   };
 
   const handleAddNote = (id: string, text: string) => {
@@ -209,13 +249,22 @@ export default function App() {
           : inc,
       ),
     );
+    persistIncidentMutation(id, { action: 'add_note', noteText: text });
   };
 
   const handleSilenceAllInfo = () => {
+    const infoIds = incidents.filter((inc) => inc.severity === 'info').map((inc) => inc.id);
     setIncidents((prev) =>
       prev.map((inc) => (inc.severity === 'info' ? { ...inc, silenced: true } : inc)),
     );
+    fetch('/api/incidents/silence-all-info', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: infoIds }),
+    }).catch(() => undefined);
   };
+
+  const activeProfile = profiles[machine];
 
   const renderActiveView = () => {
     switch (activeNav) {
@@ -223,6 +272,7 @@ export default function App() {
         return (
           <MasterCommandCentreView
             machine={machine}
+            profile={activeProfile}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -238,6 +288,8 @@ export default function App() {
         return (
           <HardwareThermalView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
           />
@@ -246,6 +298,8 @@ export default function App() {
         return (
           <CpuGpuView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -255,6 +309,8 @@ export default function App() {
         return (
           <StorageDiskView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
           />
@@ -263,6 +319,8 @@ export default function App() {
         return (
           <AiInferenceView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -273,6 +331,8 @@ export default function App() {
         return (
           <RuntimeApiView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -282,6 +342,8 @@ export default function App() {
         return (
           <AgentsWorkflowsView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -291,6 +353,8 @@ export default function App() {
         return (
           <MemoryRetrievalView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -300,6 +364,8 @@ export default function App() {
         return (
           <NetworkOsView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -309,6 +375,8 @@ export default function App() {
         return (
           <AppsServicesView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -318,6 +386,9 @@ export default function App() {
         return (
           <BaselinesHistoryView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
+            liveBaselines={liveBaselines}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -327,6 +398,9 @@ export default function App() {
         return (
           <CorrelationRcaView
             machine={machine}
+            profile={activeProfile}
+            liveConnected={liveConnected}
+            liveCorrelations={liveCorrelations}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}
@@ -336,6 +410,7 @@ export default function App() {
         return (
           <AlertsIncidentsView
             incidents={incidents}
+            liveConnected={liveConnected}
             onToggleAck={handleToggleAck}
             onToggleSilence={handleToggleSilence}
             onToggleResolve={handleToggleResolve}
@@ -352,6 +427,7 @@ export default function App() {
       activeNav={activeNav}
       onNavigate={setActiveNav}
       machine={machine}
+      profile={activeProfile}
       onMachineChange={setMachine}
       timeWindow={timeWindow}
       onTimeWindowChange={setTimeWindow}
@@ -360,7 +436,15 @@ export default function App() {
       liveConnected={liveConnected}
       activeCriticalCount={activeCriticalCount}
     >
-      {renderActiveView()}
+      <Suspense
+        fallback={
+          <div className="p-space-xl font-mono-data text-mono-data text-on-surface-variant">
+            Loading telemetry view...
+          </div>
+        }
+      >
+        {renderActiveView()}
+      </Suspense>
     </LayoutShell>
   );
 }

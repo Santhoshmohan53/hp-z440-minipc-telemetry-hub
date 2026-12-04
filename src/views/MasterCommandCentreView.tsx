@@ -21,10 +21,11 @@ import {
 import { TopologyThermalHero } from '../components/TopologyThermalHero';
 import type { LiveBaselinesPayload, LiveCorrelationPair } from '../App';
 import { MACHINE_PROFILES, TIME_WINDOW_MULTIPLIER } from '../data/telemetryData';
-import { IncidentItem, MachineId, NavSectionId, TimeWindow } from '../types/telemetry';
+import { IncidentItem, MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
 
 interface MasterCommandCentreViewProps {
   machine: MachineId;
+  profile?: MachineProfile;
   timeWindow: TimeWindow;
   liveTick: number;
   isLiveStream: boolean;
@@ -60,6 +61,7 @@ const ANOMALY_TIMELINE_SLOTS = [
 
 export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = ({
   machine,
+  profile: profileProp,
   timeWindow,
   liveTick,
   isLiveStream,
@@ -73,7 +75,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const [apiDrawerOpen, setApiDrawerOpen] = useState(false);
   const [forecastModalOpen, setForecastModalOpen] = useState(false);
 
-  const profile = MACHINE_PROFILES[machine];
+  const profile = profileProp ?? MACHINE_PROFILES[machine];
   const isVerified = profile.verifiedInventory;
   const mult = liveConnected ? 1 : TIME_WINDOW_MULTIPLIER[timeWindow];
   const jitter = !liveConnected && isLiveStream && isVerified ? ((liveTick % 5) - 2) * 0.4 : 0;
@@ -118,7 +120,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
 
   const netRx = isVerified && profile.netRxMbps !== null ? +(profile.netRxMbps * mult).toFixed(2) : 0;
   const netTx = isVerified && profile.netTxMbps !== null ? +(profile.netTxMbps * mult).toFixed(2) : 0;
-  const pagefilePct = isVerified ? 14 : 0;
+  const pagefilePct = 0;
 
   // Window-over-window trends & sparklines
   const cpuUtilTrend = computeMetricTrend({ current: cpuUtil, timeWindow, liveTick, isLiveStream, seed: 2 + machineSeedOffset, baseBias: 0.028, volatility: 0.075 });
@@ -147,27 +149,23 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   const netRxTrend = computeMetricTrend({ current: netRx, timeWindow, liveTick, isLiveStream, seed: 30 + machineSeedOffset, baseBias: 0.052, volatility: 0.12 });
   const netTxTrend = computeMetricTrend({ current: netTx, timeWindow, liveTick, isLiveStream, seed: 32 + machineSeedOffset, baseBias: 0.03, volatility: 0.09 });
 
-  // Category 03: 6-Core Heatmap C0..C5 (6C/12T Xeon E5-1650 v4; UNAVAILABLE on unverified host)
-  const coreHeatmapCells: HeatmapCellItem[] = isVerified
-    ? BASE_CORES.map((base, idx) => {
-        const val = liveConnected ? Math.round(cpuUtil) : Math.min(99, Math.max(8, Math.round(base * mult + ((liveTick + idx) % 3 - 1) * 2)));
-        const coreClk = +(cpuClock - (idx % 3) * 0.05).toFixed(2);
-        const coreTmp = cpuTemp !== null ? Math.round(cpuTemp - 4 + (val / 100) * 9) : null;
-        const status: HeatmapCellItem['status'] = val >= 88 ? 'crit' : val >= 74 ? 'warn' : 'ok';
-        return {
-          id: `core-c${idx}`,
-          label: `C${idx}`,
-          valueText: `${val}%`,
-          intensity: val,
-          status,
+  // Category 03: CPU Core Heatmap (collector reports aggregate CPU % only; per-core breakdown UNAVAILABLE)
+  const coreHeatmapCells: HeatmapCellItem[] = isVerified && liveConnected && profile.cpuUtil !== null
+    ? [
+        {
+          id: 'core-agg',
+          label: 'CPU AVG',
+          valueText: `${Math.round(cpuUtil)}%`,
+          intensity: Math.round(cpuUtil),
+          status: cpuUtil >= 88 ? 'crit' : cpuUtil >= 74 ? 'warn' : 'ok',
           tooltipRows: [
-            { label: 'Host CPU Avg', value: `${val}%`, tone: val >= 88 ? 'error' : 'primary' },
-            { label: 'Clock Freq', value: `${coreClk} GHz`, tone: 'muted' },
-            { label: 'Die Thermal', value: coreTmp !== null ? `${coreTmp}°C` : 'N/A', tone: coreTmp !== null && coreTmp >= 75 ? 'error' : 'tertiary' },
-            { label: 'SMT Threads', value: `T${idx * 2} / T${idx * 2 + 1}`, tone: 'muted' },
+            { label: 'Aggregate Load', value: `${cpuUtil}%`, tone: cpuUtil >= 88 ? 'error' : 'primary' },
+            { label: 'Clock Freq', value: `${cpuClock} GHz`, tone: 'muted' },
+            { label: 'Die Thermal', value: cpuTemp !== null ? `${cpuTemp}°C` : 'UNAVAIL', tone: 'tertiary' },
+            { label: 'Per-Core', value: 'UNAVAILABLE (aggregate only)', tone: 'muted' },
           ],
-        };
-      })
+        },
+      ]
     : [
         {
           id: 'core-unavail',
@@ -175,7 +173,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           valueText: 'UNAVAIL',
           intensity: 0,
           status: 'ok',
-          tooltipRows: [{ label: 'Status', value: 'UNAVAILABLE (UNVERIFIED)', tone: 'muted' }],
+          tooltipRows: [{ label: 'Status', value: liveConnected ? 'UNAVAILABLE' : 'OFFLINE', tone: 'muted' }],
         },
       ];
 
@@ -243,14 +241,27 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
         },
       ];
 
-  // Category 07: AI Runtime Matrix (LIVE TELEMETRYs)
-  const aiRuntimes = isVerified
+  // Category 07: AI Runtime Matrix (reflects live collector state)
+  const aiRuntimes = liveConnected && isVerified
     ? [
-        { name: 'LLAMA.CPP', model: 'minicpm-v4.6', tps: `${tokensPerSec} t/s`, queue: `${profile.concurrentReq} req`, quant: 'AVX2 4T', state: 'ACTIVE' as const },
-        { name: 'INFER-API', model: ':8099 lifecycle', tps: `${promptEval} t/s`, queue: '1 req', quant: 'CPU', state: 'ACTIVE' as const },
-        { name: 'EMBED', model: 'nomic-embed', tps: '0 t/s', queue: '0 req', quant: 'STOPPED', state: 'IDLE' as const },
+        {
+          name: 'LLAMA.CPP',
+          model: profile.activeModel || 'UNAVAILABLE',
+          tps: profile.tokensPerSec !== null ? `${tokensPerSec} t/s` : 'UNAVAIL',
+          queue: profile.concurrentReq !== null ? `${profile.concurrentReq} req` : '—',
+          quant: 'AVX2 4T',
+          state: profile.tokensPerSec !== null ? ('ACTIVE' as const) : ('IDLE' as const),
+        },
+        {
+          name: 'INFER-API',
+          model: ':8099 lifecycle',
+          tps: profile.promptEvalTps !== null ? `${promptEval} t/s` : 'UNAVAIL',
+          queue: '—',
+          quant: 'CPU',
+          state: 'IDLE' as const,
+        },
       ]
-    : [{ name: 'UNAVAIL', model: 'UNVERIFIED HOST', tps: 'UNAVAIL', queue: '—', quant: '—', state: 'IDLE' as const }];
+    : [{ name: 'OFFLINE', model: 'COLLECTOR DISCONNECTED', tps: 'UNAVAIL', queue: '—', quant: '—', state: 'IDLE' as const }];
 
   // Category 08: API Gateway Routes
   const apiRoutes = [
@@ -279,13 +290,16 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     { id: 'mem-b5', label: 'B5', valueText: 'STALE', intensity: 95, status: 'crit', tooltipRows: [{ label: 'Tier', value: 'L5 Cold Sync', tone: 'error' }, { label: 'Drift', value: '18m behind', tone: 'error' }, { label: 'Vectors', value: '362K', tone: 'muted' }] },
   ];
 
-  // Category 13: Services & Containers (LIVE TELEMETRYs)
-  const servicesList = isVerified
+  // Category 13: Services & Containers (reflects live collector state)
+  const servicesList = liveConnected && isVerified
     ? [
-        { name: 'llama-server', kind: 'AI', cpu: '24.2%', mem: '1.8G', state: 'UP' as const },
-        { name: 'z440-monitor', kind: 'SVC', cpu: '1.4%', mem: '0.2G', state: 'UP' as const },
-        { name: 'lan-gateway', kind: 'SVC', cpu: '0.8%', mem: '0.1G', state: 'UP' as const },
-        { name: 'infer-api', kind: 'API', cpu: '1.1%', mem: '0.3G', state: 'UP' as const },
+        {
+          name: 'collector-services',
+          kind: 'SVC',
+          cpu: '—',
+          mem: '—',
+          state: profile.servicesUp !== null && profile.servicesTotal !== null && profile.servicesUp === profile.servicesTotal ? ('UP' as const) : ('DEG' as const),
+        },
       ]
     : [{ name: 'UNAVAILABLE', kind: '—', cpu: '—', mem: '—', state: 'DEG' as const }];
 
@@ -398,6 +412,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
         {/* C0–C4: Categories 01 & 02 — 3D Hardware Digital Twin + Thermal/Power Rails */}
         <TopologyThermalHero
           machine={machine}
+          profile={profile}
           timeWindow={timeWindow}
           liveTick={liveTick}
           isLiveStream={isLiveStream}

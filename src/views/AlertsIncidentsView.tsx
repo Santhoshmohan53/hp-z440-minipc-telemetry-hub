@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { DataQualityBadge } from '../components/DataQualityBadge';
 import { IncidentItem } from '../types/telemetry';
 
 interface AlertsIncidentsViewProps {
   incidents: IncidentItem[];
+  liveConnected?: boolean;
   onToggleAck: (id: string) => void;
   onToggleSilence: (id: string) => void;
   onToggleResolve: (id: string) => void;
@@ -28,6 +30,7 @@ function getFreshnessBadge(fresh: IncidentItem['freshness']): string {
 
 export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
   incidents,
+  liveConnected = false,
   onToggleAck,
   onToggleSilence,
   onToggleResolve,
@@ -49,7 +52,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
   const activeWarnings = incidents.filter(
     (i) => i.severity === 'warning' && i.status === 'active',
   ).length;
-  const resolvedTotal = 12 + incidents.filter((i) => i.status === 'resolved').length;
+  const resolvedTotal = incidents.filter((i) => i.status === 'resolved').length;
 
   const filteredIncidents = incidents.filter((inc) => {
     const sevMatch = severityFilter === 'all' || inc.severity === severityFilter;
@@ -78,9 +81,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
               Active Criticals
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
-            </span>
+            <DataQualityBadge quality={liveConnected ? 'LIVE' : 'UNAVAILABLE'} labelOverride={liveConnected ? 'LIVE' : 'OFFLINE'} />
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
             <span className="font-kpi-value-hero text-kpi-value-hero text-error tabular-nums">
@@ -145,9 +146,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
               Resolved (24h)
             </span>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
-            </span>
+            <DataQualityBadge quality={liveConnected ? 'LIVE' : 'UNAVAILABLE'} labelOverride={liveConnected ? 'LIVE' : 'OFFLINE'} />
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
             <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
@@ -170,9 +169,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
               24h Alert Timeline &amp; Burst Velocity
             </h2>
-            <span className="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-              LIVE
-            </span>
+            <DataQualityBadge quality={liveConnected ? 'LIVE' : 'UNAVAILABLE'} labelOverride={liveConnected ? 'LIVE' : 'OFFLINE'} />
           </div>
           <div className="flex items-center gap-space-lg font-mono-data text-mono-data text-on-surface-variant">
             <span className="flex items-center gap-space-xs">
