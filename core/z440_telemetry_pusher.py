@@ -574,6 +574,77 @@ class HwinfoReader:
         return result
 
 
+class LibreHardwareMonitorReader:
+    """Reads sensors from LibreHardwareMonitor local web server (/data.json)."""
+
+    def __init__(self, url: str = "http://127.0.0.1:8086/data.json"):
+        self.url = url
+        self.last_error: str | None = None
+        self.last_ok_iso: str | None = None
+
+    @staticmethod
+    def _parse_num(val_str: str) -> float | None:
+        m = re.search(r"[-+]?\d+(?:\.\d+)?", str(val_str).replace(",", ""))
+        if not m:
+            return None
+        try:
+            return float(m.group(0))
+        except ValueError:
+            return None
+
+    def read(self) -> dict:
+        try:
+            with urllib.request.urlopen(self.url, timeout=0.35) as resp:
+                tree = json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            self.last_error = str(exc)
+            return {}
+
+        result: dict = {}
+        fan_rpms: list[int] = []
+
+        def walk(node: dict):
+            sid = str(node.get("SensorId") or "").lower()
+            text = str(node.get("Text") or "").lower()
+            val_str = str(node.get("Value") or "")
+            if sid and val_str:
+                num = self._parse_num(val_str)
+                if num is not None:
+                    if "/power/" in sid and ("package" in text or sid.endswith("/power/0")):
+                        result.setdefault("package_power_w", round(num, 1))
+                    elif "/temperature/" in sid:
+                        if "core max" in text or "cpu package" in text or text == "package":
+                            result.setdefault("cpu_temp_c", round(num, 1))
+                        elif "ambient" in text or "system" in text:
+                            result.setdefault("ambient_temp_c", round(num, 1))
+                        elif "nvme" in sid or "hdd" in sid or "ssd" in text or "drive" in text:
+                            result.setdefault("drive_temp_c", round(num, 1))
+                    elif "/fan/" in sid and "rpm" in val_str.lower():
+                        rpm = int(round(num))
+                        if rpm > 0:
+                            fan_rpms.append(rpm)
+                            if "cpu" in text:
+                                result.setdefault("cpu_fan_rpm", rpm)
+                            elif "chassis" in text or "rear" in text or "front" in text or "sys" in text:
+                                result.setdefault("system_fan_rpm", rpm)
+            for child in node.get("Children") or []:
+                if isinstance(child, dict):
+                    walk(child)
+
+        if isinstance(tree, dict):
+            walk(tree)
+        if fan_rpms:
+            result["fan_rpms"] = fan_rpms[:4]
+            result.setdefault("cpu_fan_rpm", fan_rpms[0])
+            if len(fan_rpms) > 1:
+                result.setdefault("system_fan_rpm", fan_rpms[1])
+
+        if result:
+            self.last_error = None
+            self.last_ok_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        return result
+
+
 # ============================================================================
 # WORKSTATION METRICS COLLECTOR (STATEFUL DELTA TRACKING)
 # ============================================================================
@@ -582,6 +653,7 @@ class WorkstationSampler:
         self.logical_cpus = os.cpu_count() or 12
         self.nvml = NvmlReader()
         self.hwinfo = HwinfoReader()
+        self.lhm = LibreHardwareMonitorReader()
 
         self.prev_cpu_times = None
         self.prev_per_core = None
@@ -1458,6 +1530,9 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
     def collect(self, seq: int) -> dict:
         self._start_bg_probes()
         hwinfo_data = self.hwinfo.read()
+        lhm_data = self.lhm.read()
+        if lhm_data:
+            hwinfo_data = {**hwinfo_data, **lhm_data}
         cpu_data = self._sample_cpu()
         if "cpu_temp_c" in hwinfo_data:
             cpu_data["temp_c"] = hwinfo_data["cpu_temp_c"]
