@@ -439,7 +439,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             onDrillDown={() => onNavigate('cpu-&-gpu')}
             drillLabel="CPU"
           >
-            <div className={`grid ${cpuPower !== null ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
+            <div className="grid grid-cols-4 gap-1.5">
               <MicroKpiCard
                 label="UTIL"
                 value={cpuUtil ?? 'UNSUPP'}
@@ -492,30 +492,32 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   ],
                 }}
               />
-              {cpuPower !== null && (
-                <MicroKpiCard
-                  label="PWR"
-                  value={cpuPower}
-                  unit="W"
-                  sparkData={cpuPowerTrend.series}
-                  sparkBaseline={cpuPowerTrend.prevWindowAvg}
-                  sparkColor={getTrendPalette(cpuPowerTrend.direction, 'lower-good').strokeColor}
-                  trend={{
-                    direction: cpuPowerTrend.direction,
-                    polarity: 'lower-good',
-                    deltaText: formatSignedDelta(cpuPowerTrend.deltaAbs, 'W', 0),
-                    timeWindow,
-                    metricName: 'CPU Package Power',
-                  }}
-                  hoverDetail={{
-                    title: 'CPU Power Envelope',
-                    rows: [
-                      { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
-                      { label: 'Power Share', value: profile.cpuTdp ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'N/A', tone: 'tertiary' },
-                    ],
-                  }}
-                />
-              )}
+              <MicroKpiCard
+                label="PWR"
+                value={cpuPower !== null ? cpuPower : 'N/A'}
+                unit={cpuPower !== null ? 'W' : ''}
+                sparkData={cpuPowerTrend.series}
+                sparkBaseline={cpuPowerTrend.prevWindowAvg}
+                sparkColor={getTrendPalette(cpuPowerTrend.direction, 'lower-good').strokeColor}
+                trend={
+                  cpuPower !== null
+                    ? {
+                        direction: cpuPowerTrend.direction,
+                        polarity: 'lower-good',
+                        deltaText: formatSignedDelta(cpuPowerTrend.deltaAbs, 'W', 0),
+                        timeWindow,
+                        metricName: 'CPU Package Power',
+                      }
+                    : undefined
+                }
+                hoverDetail={{
+                  title: 'CPU Power Envelope',
+                  rows: [
+                    { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
+                    { label: 'Power Share', value: profile.cpuTdp && cpuPower !== null ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'N/A', tone: 'tertiary' },
+                  ],
+                }}
+              />
               <MicroKpiCard
                 label="CLK"
                 value={cpuClock ?? 'UNSUPP'}
