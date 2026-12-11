@@ -18,3 +18,12 @@ _test_*
 # Environment and secrets
 .env
 .env.*
+!.env.example
+
+# Node / Frontend
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log

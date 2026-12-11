@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><title>Z440 Unified Telemetry Command Centre</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-primary-container":"#00626e","error-container":"#93000a","surface-container-low":"#151b2b","on-tertiary-container":"#7e22cc","outline":"#849396","on-secondary-fixed":"#001a42","secondary-container":"#0566d9","on-secondary-container":"#e6ecff","on-primary-fixed-variant":"#004f58","on-surface":"#dce2f8","primary-fixed":"#9cf0ff","on-surface-variant":"#bac9cc","surface-container-high":"#232a3a","on-primary-fixed":"#001f24","surface-bright":"#32394a","surface-dim":"#0c1322","surface-tint":"#00daf3","secondary":"#adc6ff","secondary-fixed-dim":"#adc6ff","on-error-container":"#ffdad6","tertiary-fixed-dim":"#ddb7ff","on-tertiary":"#490080","on-secondary-fixed-variant":"#004395","error":"#ffb4ab","inverse-on-surface":"#293041","on-background":"#dce2f8","tertiary":"#f7e7ff","primary":"#c3f5ff","surface-container-lowest":"#070e1d","secondary-fixed":"#d8e2ff","on-secondary":"#002e6a","outline-variant":"#3b494c","primary-fixed-dim":"#00daf3","inverse-primary":"#006875","background":"#0c1322","surface-variant":"#2e3545","surface-container":"#191f2f","surface":"#0c1322","on-tertiary-fixed-variant":"#6900b3","tertiary-container":"#e4c4ff","on-primary":"#00363d","inverse-surface":"#dce2f8","primary-container":"#00e5ff","on-error":"#690005","on-tertiary-fixed":"#2c0051","surface-container-highest":"#2e3545","tertiary-fixed":"#f0dbff"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-lg":"1rem","gutter":"0.875rem","space-xs":"0.25rem","space-md":"0.75rem","space-xl":"1.25rem","margin":"1.25rem","space-sm":"0.5rem"},"fontFamily":{"panel-heading":["Inter"],"body-base":["Inter"],"kpi-label":["Inter"],"badge-caps":["JetBrains Mono"],"button-label":["Inter"],"mono-data":["JetBrains Mono"],"kpi-value-hero":["Inter"],"topbar-brand":["Inter"],"kpi-value":["JetBrains Mono"]},"fontSize":{"panel-heading":["13.5px",{"lineHeight":"18px","letterSpacing":"0.04em","fontWeight":"700"}],"body-base":["13.5px",{"lineHeight":"19.5px","letterSpacing":"0","fontWeight":"400"}],"kpi-label":["10.5px",{"lineHeight":"14px","letterSpacing":"0.06em","fontWeight":"700"}],"badge-caps":["11px",{"lineHeight":"14px","letterSpacing":"0.04em","fontWeight":"700"}],"button-label":["11.5px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"600"}],"mono-data":["12px",{"lineHeight":"16px","letterSpacing":"0","fontWeight":"600"}],"kpi-value-hero":["24px",{"lineHeight":"26px","letterSpacing":"-0.02em","fontWeight":"800"}],"topbar-brand":["14.5px",{"lineHeight":"20px","letterSpacing":"0.04em","fontWeight":"700"}],"kpi-value":["20px",{"lineHeight":"24px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script></head><body class="bg-surface font-body-base text-body-base text-on-surface"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col pt-space-lg pb-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="px-space-xl mb-space-lg flex items-center gap-space-sm"><span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span><span class="font-topbar-brand text-topbar-brand uppercase text-primary tracking-wider">NOC // Z440</span></div><div class="px-space-xl mb-space-sm"><span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Command &amp; Diagnostics</span></div><nav class="flex-1 px-space-md space-y-space-xs overflow-y-auto" data-active-classes="bg-primary-container text-on-primary-container font-bold rounded-lg"><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="master-command-centre" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">dashboard</span>Master Command Centre</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="hardware-&amp;-thermal" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">thermostat</span>Hardware &amp; Thermal</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="cpu-&amp;-gpu" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">memory</span>CPU &amp; GPU</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="storage-&amp;-disk" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hard_drive</span>Storage &amp; Disk</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="ai-inference" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">neurology</span>AI Inference</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="runtime-&amp;-api" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">api</span>Runtime &amp; API</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="agents-&amp;-workflows" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">account_tree</span>Agents &amp; Workflows</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="memory-b0-b5" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">developer_board</span>Memory B0-B5</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="network-&amp;-os" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">lan</span>Network &amp; OS</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="apps-&amp;-services" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">apps</span>Apps &amp; Services</a><a aria-current="page" class="flex items-center px-space-md py-space-sm transition-all bg-primary-container text-on-primary-container font-bold rounded-lg" data-path="baselines-&amp;-history" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">history</span>Baselines &amp; History</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="correlation-&amp;-rca" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hub</span>Correlation &amp; RCA</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="alerts-&amp;-incidents" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">warning</span>Alerts &amp; Incidents</a></nav></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40"><div class="w-full h-full px-margin flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md"><span class="font-topbar-brand text-topbar-brand uppercase text-on-surface">Z440 Unified Telemetry Command Centre</span><select aria-label="Machine Selector" class="bg-surface-container-high text-on-surface font-mono-data text-mono-data px-space-sm py-space-xs rounded-lg focus:outline-none"><option value="z440">HP Z440 Workstation</option><option value="minipc">MiniPC Hub</option></select></div><div class="flex items-center gap-space-md"><span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">HEALTH 98/100</span><span class="font-mono-data text-mono-data text-on-surface-variant">UP 14d 06h 22m</span><span class="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">LIVE</span><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">2 ALERTS</span><div class="flex items-center bg-surface-container-low rounded-lg p-space-xs gap-space-xs"><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">15m</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data bg-secondary-container text-on-secondary-container" type="button">1h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">6h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">24h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">7d</button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 w-full px-margin bg-surface"><div class="flex flex-col w-full">
+<div class="flex flex-col gap-space-lg py-space-lg">
+<div class="flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low rounded-xl p-space-lg shadow-md">
+<div class="flex flex-col gap-space-xs min-w-0">
+<div class="flex items-center gap-space-sm">
+<span class="font-badge-caps text-badge-caps uppercase text-primary-container">SECTOR 10 // BASELINES &amp; HISTORY</span>
+<span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span>
+<span class="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps uppercase">CALCULATED 7D</span>
+</div>
+<p class="font-body-base text-body-base text-on-surface-variant truncate">Rolling 7-day statistical baselines, sigma deviation envelopes, and cross-node hardware comparisons.</p>
+</div>
+<div class="flex flex-wrap items-center gap-space-sm">
+<div class="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs" id="metric-selector">
+<button class="metric-btn px-space-md py-space-xs rounded-lg font-button-label text-button-label bg-primary-container text-on-primary-container transition-all" data-metric="cpu" type="button">CPU Load</button>
+<button class="metric-btn px-space-md py-space-xs rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-metric="gpu" type="button">GPU VRAM</button>
+<button class="metric-btn px-space-md py-space-xs rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-metric="ram" type="button">ECC RAM</button>
+<button class="metric-btn px-space-md py-space-xs rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-metric="nvme" type="button">NVMe IOPS</button>
+</div>
+<div class="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant pl-space-xs">tune</span>
+<span class="font-mono-data text-mono-data text-on-surface pr-space-sm">BAND: ±2.0σ</span>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<div class="relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">CPU UTILIZATION σ</span>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">+1.42σ</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<span class="font-kpi-value-hero text-kpi-value-hero text-on-surface" id="kpi-cpu-val">64.8%</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">BASE 48.2%</span>
+</div>
+<div class="w-full h-10 text-primary-container">
+<svg class="w-full h-full" preserveaspectratio="none" viewbox="0 0 200 40">
+<path d="M0,30 L25,28 L50,24 L75,26 L100,19 L125,21 L150,14 L175,16 L200,10" fill="none" stroke="currentColor" stroke-width="2"></path>
+<path d="M0,26 L200,26" fill="none" stroke="currentColor" stroke-dasharray="4 4" stroke-opacity="0.3" stroke-width="1.5"></path>
+</svg>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-mono-data text-mono-data text-on-surface-variant">P92.2 PERCENTILE</span>
+<span class="font-badge-caps text-badge-caps text-primary-container">NOMINAL</span>
+</div>
+</div>
+</div>
+<div class="relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-error via-tertiary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">GPU VRAM PRESSURE σ</span>
+<span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">+2.84σ</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<span class="font-kpi-value-hero text-kpi-value-hero text-error">21.4 GB</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">BASE 14.1 GB</span>
+</div>
+<div class="w-full h-10 text-error">
+<svg class="w-full h-full" preserveaspectratio="none" viewbox="0 0 200 40">
+<path d="M0,32 L30,30 L60,29 L90,25 L120,22 L150,12 L180,8 L200,6" fill="none" stroke="currentColor" stroke-width="2"></path>
+<path d="M0,24 L200,24" fill="none" stroke="currentColor" stroke-dasharray="4 4" stroke-opacity="0.3" stroke-width="1.5"></path>
+</svg>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-mono-data text-mono-data text-on-surface-variant">P99.7 ANOMALY</span>
+<span class="font-badge-caps text-badge-caps text-error">ELEVATED</span>
+</div>
+</div>
+</div>
+<div class="relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-primary-container via-secondary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">ECC RAM BANDWIDTH σ</span>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-secondary font-badge-caps text-badge-caps uppercase">-0.38σ</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<span class="font-kpi-value-hero text-kpi-value-hero text-on-surface">42.1 GB/s</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">BASE 44.6 GB/s</span>
+</div>
+<div class="w-full h-10 text-secondary">
+<svg class="w-full h-full" preserveaspectratio="none" viewbox="0 0 200 40">
+<path d="M0,18 L30,20 L60,16 L90,22 L120,21 L150,24 L180,22 L200,23" fill="none" stroke="currentColor" stroke-width="2"></path>
+<path d="M0,20 L200,20" fill="none" stroke="currentColor" stroke-dasharray="4 4" stroke-opacity="0.3" stroke-width="1.5"></path>
+</svg>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-mono-data text-mono-data text-on-surface-variant">P35.2 PERCENTILE</span>
+<span class="font-badge-caps text-badge-caps text-secondary">OPTIMAL</span>
+</div>
+</div>
+</div>
+<div class="relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-tertiary-container via-primary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">NVME QUEUE DEPTH σ</span>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">+0.15σ</span>
+</div>
+<div class="flex items-baseline justify-between gap-space-sm">
+<span class="font-kpi-value-hero text-kpi-value-hero text-on-surface">18.4k</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">BASE 17.9k</span>
+</div>
+<div class="w-full h-10 text-tertiary-container">
+<svg class="w-full h-full" preserveaspectratio="none" viewbox="0 0 200 40">
+<path d="M0,22 L35,24 L70,19 L105,21 L140,18 L175,22 L200,20" fill="none" stroke="currentColor" stroke-width="2"></path>
+<path d="M0,21 L200,21" fill="none" stroke="currentColor" stroke-dasharray="4 4" stroke-opacity="0.3" stroke-width="1.5"></path>
+</svg>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-mono-data text-mono-data text-on-surface-variant">P56.0 PERCENTILE</span>
+<span class="font-badge-caps text-badge-caps text-primary-container">NOMINAL</span>
+</div>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter">
+<div class="lg:col-span-8 relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md">
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex flex-col gap-space-xs">
+<span class="font-panel-heading text-panel-heading uppercase text-on-surface" id="chart-title">MULTI-METRIC TIME-SERIES // CPU LOAD VS 7-DAY BASELINE</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">WINDOW: 24H ROLLING • CONFIDENCE ENVELOPE: ±2.0σ</span>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="w-3 h-0.5 bg-primary-container inline-block"></span>
+<span class="font-badge-caps text-badge-caps text-primary-container">CURRENT (LIVE)</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="w-3 h-0.5 bg-tertiary-container inline-block"></span>
+<span class="font-badge-caps text-badge-caps text-tertiary-container">7D BASELINE (CALC)</span>
+</div>
+</div>
+</div>
+<div class="relative w-full h-64 bg-surface-container-lowest rounded-lg p-space-md flex flex-col justify-between">
+<svg class="w-full h-full" id="main-timeseries-svg" preserveaspectratio="none" viewbox="0 0 800 200">
+<defs>
+<lineargradient id="liveGrad" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="currentColor" stop-opacity="0.28"></stop>
+<stop offset="100%" stop-color="currentColor" stop-opacity="0.0"></stop>
+</lineargradient>
+</defs>
+<g class="text-on-surface-variant" stroke="currentColor" stroke-opacity="0.12" stroke-width="1">
+<line x1="0" x2="800" y1="40" y2="40"></line>
+<line x1="0" x2="800" y1="90" y2="90"></line>
+<line x1="0" x2="800" y1="140" y2="140"></line>
+<line x1="0" x2="800" y1="185" y2="185"></line>
+</g>
+<path class="text-tertiary-container" d="M0,120 Q100,110 200,115 T400,105 T600,118 T800,108 L800,148 Q600,158 400,145 T200,155 T0,160 Z" fill="currentColor" fill-opacity="0.08" id="sigma-band"></path>
+<path class="text-tertiary-container" d="M0,140 Q100,130 200,135 T400,125 T600,138 T800,128" fill="none" id="baseline-line" stroke="currentColor" stroke-dasharray="6 4" stroke-width="2"></path>
+<path class="text-primary-container" d="M0,145 L60,138 L120,142 L180,128 L240,118 L300,124 L360,108 L420,96 L480,102 L540,84 L600,68 L660,74 L720,58 L800,52 L800,200 L0,200 Z" fill="url(#liveGrad)" id="live-area"></path>
+<path class="text-primary-container" d="M0,145 L60,138 L120,142 L180,128 L240,118 L300,124 L360,108 L420,96 L480,102 L540,84 L600,68 L660,74 L720,58 L800,52" fill="none" id="live-line" stroke="currentColor" stroke-width="2.5"></path>
+<circle class="text-error" cx="600" cy="68" fill="currentColor" r="5"></circle>
+<circle class="text-primary-container" cx="800" cy="52" fill="currentColor" r="4"></circle>
+</svg>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
+<span>00:00</span>
+<span>04:00</span>
+<span>08:00</span>
+<span>12:00</span>
+<span>16:00</span>
+<span>20:00</span>
+<span class="text-primary-container">NOW</span>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-space-sm">
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">7D MEAN</span>
+<span class="font-kpi-value text-kpi-value text-on-surface" id="stat-mean">48.2%</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">7D P95 CEILING</span>
+<span class="font-kpi-value text-kpi-value text-tertiary-container" id="stat-p95">72.6%</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">PEAK DEVIATION</span>
+<span class="font-kpi-value text-kpi-value text-error" id="stat-peak">+2.84σ</span>
+</div>
+</div>
+</div>
+</div>
+<div class="lg:col-span-4 relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md h-full justify-between">
+<div class="flex items-center justify-between">
+<span class="font-panel-heading text-panel-heading uppercase text-on-surface">MACHINE-TO-MACHINE</span>
+<span class="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">Z440 VS MINIPC</span>
+</div>
+<div class="relative w-full h-32 rounded-lg overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover opacity-80" data-alt="A high-tech dark-graphite workstation server rack and compact mini-PC compute node side by side in a dimly lit operations center, illuminated by subtle cyan and violet LED telemetry strips, crisp industrial photography style matching a dark-mode NOC dashboard." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD7hQNS4vAF7EuMzZwrSVYgdn215NXTwccH_g9eWrBZcs07ibwhLv2L50YwWcAx2N00aSCASrEqmBoy28gw1xKUQ2vT-pdN75ZiwPAwCzahNYrwu8kXZhX37FKieSDQ7QqXlFTmcTkWUbZP0prrsdMAueM8BHWsj5dEBMVzIxp2KPNyX9HF6GJq7fZRYlaitzcV3Nu73RJI48jSsNBS3QmNcWXWjaxahG57aVirnoc"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-transparent to-transparent"></div>
+<div class="absolute bottom-2 left-3 right-3 flex items-center justify-between">
+<span class="font-mono-data text-mono-data text-primary">HP Z440 (PRIMARY)</span>
+<span class="font-mono-data text-mono-data text-secondary">MINIPC HUB (EDGE)</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-sm">
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">CPU LOAD</span>
+<span><span class="text-primary-container">64.8%</span> / <span class="text-secondary">31.2%</span></span>
+</div>
+<div class="w-full h-2 bg-surface-container-lowest rounded-full overflow-hidden flex gap-0.5">
+<div class="h-full bg-primary-container rounded-l-full" style="width: 64.8%"></div>
+<div class="h-full bg-secondary-container rounded-r-full" style="width: 31.2%"></div>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">THERMAL HEADROOM</span>
+<span><span class="text-primary-container">62°C</span> / <span class="text-secondary">54°C</span></span>
+</div>
+<div class="w-full h-2 bg-surface-container-lowest rounded-full overflow-hidden flex gap-0.5">
+<div class="h-full bg-primary-container rounded-l-full" style="width: 62%"></div>
+<div class="h-full bg-secondary-container rounded-r-full" style="width: 38%"></div>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">INFERENCE LATENCY</span>
+<span><span class="text-primary-container">18ms</span> / <span class="text-secondary">44ms</span></span>
+</div>
+<div class="w-full h-2 bg-surface-container-lowest rounded-full overflow-hidden flex gap-0.5">
+<div class="h-full bg-primary-container rounded-l-full" style="width: 28%"></div>
+<div class="h-full bg-secondary-container rounded-r-full" style="width: 68%"></div>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between font-mono-data text-mono-data">
+<span class="text-on-surface-variant">POWER DRAW</span>
+<span><span class="text-primary-container">284W</span> / <span class="text-secondary">42W</span></span>
+</div>
+<div class="w-full h-2 bg-surface-container-lowest rounded-full overflow-hidden flex gap-0.5">
+<div class="h-full bg-primary-container rounded-l-full" style="width: 82%"></div>
+<div class="h-full bg-secondary-container rounded-r-full" style="width: 14%"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="relative overflow-hidden bg-surface-container rounded-xl shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-error via-primary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md">
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="font-panel-heading text-panel-heading uppercase text-on-surface">HISTORICAL ANOMALY TIMELINE</span>
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">LAST 7 DAYS</span>
+</div>
+<div class="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs" id="anomaly-filter">
+<button class="filter-btn px-space-sm py-space-xs rounded font-button-label text-button-label bg-secondary-container text-on-secondary-container transition-all" data-filter="all" type="button">All Events</button>
+<button class="filter-btn px-space-sm py-space-xs rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-filter="critical" type="button">&gt;2.5σ Critical</button>
+<button class="filter-btn px-space-sm py-space-xs rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-filter="live" type="button">LIVE Only</button>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-high text-on-surface-variant font-kpi-label text-kpi-label uppercase">
+<th class="p-space-sm rounded-l-lg">TIMESTAMP</th>
+<th class="p-space-sm">NODE</th>
+<th class="p-space-sm">METRIC</th>
+<th class="p-space-sm">DEVIATION</th>
+<th class="p-space-sm">FRESHNESS</th>
+<th class="p-space-sm rounded-r-lg">ROOT CAUSE / CONTEXT</th>
+</tr>
+</thead>
+<tbody class="font-mono-data text-mono-data" id="anomaly-tbody">
+<tr class="anomaly-row hover:bg-surface-container-high transition-colors" data-freshness="live" data-severity="critical">
+<td class="p-space-sm text-on-surface">14:22:08 UTC</td>
+<td class="p-space-sm text-primary">HP Z440</td>
+<td class="p-space-sm text-on-surface">GPU VRAM</td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps">+2.84σ</span></td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">LIVE</span></td>
+<td class="p-space-sm text-on-surface-variant">Llama-3-70B-Q4KV cache allocation spike</td>
+</tr>
+<tr class="anomaly-row hover:bg-surface-container-high transition-colors" data-freshness="calculated" data-severity="warning">
+<td class="p-space-sm text-on-surface">09:14:51 UTC</td>
+<td class="p-space-sm text-secondary">MINIPC HUB</td>
+<td class="p-space-sm text-on-surface">NET RX</td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-tertiary-container font-badge-caps text-badge-caps">+2.12σ</span></td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps">CALCULATED</span></td>
+<td class="p-space-sm text-on-surface-variant">Scheduled telemetry snapshot sync</td>
+</tr>
+<tr class="anomaly-row hover:bg-surface-container-high transition-colors" data-freshness="calculated" data-severity="critical">
+<td class="p-space-sm text-on-surface">YESTERDAY 23:05</td>
+<td class="p-space-sm text-primary">HP Z440</td>
+<td class="p-space-sm text-on-surface">NVME IOPS</td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps">+3.18σ</span></td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps">CALCULATED</span></td>
+<td class="p-space-sm text-on-surface-variant">Vector DB compaction &amp; checkpoint</td>
+</tr>
+<tr class="anomaly-row hover:bg-surface-container-high transition-colors" data-freshness="calculated" data-severity="warning">
+<td class="p-space-sm text-on-surface">2D AGO 16:40</td>
+<td class="p-space-sm text-primary">HP Z440</td>
+<td class="p-space-sm text-on-surface">CPU TEMP</td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps">+1.95σ</span></td>
+<td class="p-space-sm"><span class="px-space-sm py-space-xs rounded-full bg-tertiary-container text-on-tertiary-container font-badge-caps text-badge-caps">CALCULATED</span></td>
+<td class="p-space-sm text-on-surface-variant">Sustained 12-thread compile burst</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function () {
+    const metrics = {
+      cpu: {
+        title: 'MULTI-METRIC TIME-SERIES // CPU LOAD VS 7-DAY BASELINE',
+        mean: '48.2%',
+        p95: '72.6%',
+        peak: '+1.42σ',
+        live: 'M0,145 L60,138 L120,142 L180,128 L240,118 L300,124 L360,108 L420,96 L480,102 L540,84 L600,68 L660,74 L720,58 L800,52'
+      },
+      gpu: {
+        title: 'MULTI-METRIC TIME-SERIES // GPU VRAM VS 7-DAY BASELINE',
+        mean: '14.1 GB',
+        p95: '19.8 GB',
+        peak: '+2.84σ',
+        live: 'M0,160 L60,155 L120,148 L180,150 L240,135 L300,115 L360,92 L420,88 L480,72 L540,56 L600,38 L660,42 L720,30 L800,26'
+      },
+      ram: {
+        title: 'MULTI-METRIC TIME-SERIES // ECC RAM BANDWIDTH VS 7-DAY BASELINE',
+        mean: '44.6 GB/s',
+        p95: '58.0 GB/s',
+        peak: '-0.38σ',
+        live: 'M0,110 L60,115 L120,108 L180,118 L240,122 L300,116 L360,124 L420,120 L480,126 L540,118 L600,122 L660,115 L720,119 L800,114'
+      },
+      nvme: {
+        title: 'MULTI-METRIC TIME-SERIES // NVME IOPS VS 7-DAY BASELINE',
+        mean: '17.9k',
+        p95: '26.4k',
+        peak: '+0.15σ',
+        live: 'M0,130 L60,125 L120,132 L180,120 L240,128 L300,115 L360,122 L420,118 L480,112 L540,120 L600,114 L660,118 L720,110 L800,112'
+      }
+    };
+
+    const metricBtns = document.querySelectorAll('.metric-btn');
+    const chartTitle = document.getElementById('chart-title');
+    const statMean = document.getElementById('stat-mean');
+    const statP95 = document.getElementById('stat-p95');
+    const statPeak = document.getElementById('stat-peak');
+    const liveLine = document.getElementById('live-line');
+    const liveArea = document.getElementById('live-area');
+
+    metricBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        metricBtns.forEach(b => {
+          b.classList.remove('bg-primary-container', 'text-on-primary-container');
+          b.classList.add('text-on-surface-variant');
+        });
+        btn.classList.add('bg-primary-container', 'text-on-primary-container');
+        btn.classList.remove('text-on-surface-variant');
+
+        const key = btn.getAttribute('data-metric');
+        const data = metrics[key];
+        if (data) {
+          chartTitle.textContent = data.title;
+          statMean.textContent = data.mean;
+          statP95.textContent = data.p95;
+          statPeak.textContent = data.peak;
+          liveLine.setAttribute('d', data.live);
+          liveArea.setAttribute('d', data.live + ' L800,200 L0,200 Z');
+        }
+      });
+    });
+
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const rows = document.querySelectorAll('.anomaly-row');
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach(b => {
+          b.classList.remove('bg-secondary-container', 'text-on-secondary-container');
+          b.classList.add('text-on-surface-variant');
+        });
+        btn.classList.add('bg-secondary-container', 'text-on-secondary-container');
+        btn.classList.remove('text-on-surface-variant');
+
+        const filter = btn.getAttribute('data-filter');
+        rows.forEach(row => {
+          const sev = row.getAttribute('data-severity');
+          const fresh = row.getAttribute('data-freshness');
+          if (filter === 'all') {
+            row.style.display = '';
+          } else if (filter === 'critical') {
+            row.style.display = sev === 'critical' ? '' : 'none';
+          } else if (filter === 'live') {
+            row.style.display = fresh === 'live' ? '' : 'none';
+          }
+        });
+      });
+    });
+  })();
+</script></main></div></body></html>

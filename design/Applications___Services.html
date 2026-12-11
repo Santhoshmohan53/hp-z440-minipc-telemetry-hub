@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><title>Z440 Unified Telemetry Command Centre</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-primary-container":"#00626e","error-container":"#93000a","surface-container-low":"#151b2b","on-tertiary-container":"#7e22cc","outline":"#849396","on-secondary-fixed":"#001a42","secondary-container":"#0566d9","on-secondary-container":"#e6ecff","on-primary-fixed-variant":"#004f58","on-surface":"#dce2f8","primary-fixed":"#9cf0ff","on-surface-variant":"#bac9cc","surface-container-high":"#232a3a","on-primary-fixed":"#001f24","surface-bright":"#32394a","surface-dim":"#0c1322","surface-tint":"#00daf3","secondary":"#adc6ff","secondary-fixed-dim":"#adc6ff","on-error-container":"#ffdad6","tertiary-fixed-dim":"#ddb7ff","on-tertiary":"#490080","on-secondary-fixed-variant":"#004395","error":"#ffb4ab","inverse-on-surface":"#293041","on-background":"#dce2f8","tertiary":"#f7e7ff","primary":"#c3f5ff","surface-container-lowest":"#070e1d","secondary-fixed":"#d8e2ff","on-secondary":"#002e6a","outline-variant":"#3b494c","primary-fixed-dim":"#00daf3","inverse-primary":"#006875","background":"#0c1322","surface-variant":"#2e3545","surface-container":"#191f2f","surface":"#0c1322","on-tertiary-fixed-variant":"#6900b3","tertiary-container":"#e4c4ff","on-primary":"#00363d","inverse-surface":"#dce2f8","primary-container":"#00e5ff","on-error":"#690005","on-tertiary-fixed":"#2c0051","surface-container-highest":"#2e3545","tertiary-fixed":"#f0dbff"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-lg":"1rem","gutter":"0.875rem","space-xs":"0.25rem","space-md":"0.75rem","space-xl":"1.25rem","margin":"1.25rem","space-sm":"0.5rem"},"fontFamily":{"panel-heading":["Inter"],"body-base":["Inter"],"kpi-label":["Inter"],"badge-caps":["JetBrains Mono"],"button-label":["Inter"],"mono-data":["JetBrains Mono"],"kpi-value-hero":["Inter"],"topbar-brand":["Inter"],"kpi-value":["JetBrains Mono"]},"fontSize":{"panel-heading":["13.5px",{"lineHeight":"18px","letterSpacing":"0.04em","fontWeight":"700"}],"body-base":["13.5px",{"lineHeight":"19.5px","letterSpacing":"0","fontWeight":"400"}],"kpi-label":["10.5px",{"lineHeight":"14px","letterSpacing":"0.06em","fontWeight":"700"}],"badge-caps":["11px",{"lineHeight":"14px","letterSpacing":"0.04em","fontWeight":"700"}],"button-label":["11.5px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"600"}],"mono-data":["12px",{"lineHeight":"16px","letterSpacing":"0","fontWeight":"600"}],"kpi-value-hero":["24px",{"lineHeight":"26px","letterSpacing":"-0.02em","fontWeight":"800"}],"topbar-brand":["14.5px",{"lineHeight":"20px","letterSpacing":"0.04em","fontWeight":"700"}],"kpi-value":["20px",{"lineHeight":"24px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script></head><body class="bg-surface font-body-base text-body-base text-on-surface"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col pt-space-lg pb-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="px-space-xl mb-space-lg flex items-center gap-space-sm"><span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span><span class="font-topbar-brand text-topbar-brand uppercase text-primary tracking-wider">NOC // Z440</span></div><div class="px-space-xl mb-space-sm"><span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Command &amp; Diagnostics</span></div><nav class="flex-1 px-space-md space-y-space-xs overflow-y-auto" data-active-classes="bg-primary-container text-on-primary-container font-bold rounded-lg"><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="master-command-centre" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">dashboard</span>Master Command Centre</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="hardware-&amp;-thermal" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">thermostat</span>Hardware &amp; Thermal</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="cpu-&amp;-gpu" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">memory</span>CPU &amp; GPU</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="storage-&amp;-disk" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hard_drive</span>Storage &amp; Disk</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="ai-inference" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">neurology</span>AI Inference</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="runtime-&amp;-api" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">api</span>Runtime &amp; API</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="agents-&amp;-workflows" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">account_tree</span>Agents &amp; Workflows</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="memory-b0-b5" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">developer_board</span>Memory B0-B5</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="network-&amp;-os" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">lan</span>Network &amp; OS</a><a aria-current="page" class="flex items-center px-space-md py-space-sm transition-all bg-primary-container text-on-primary-container font-bold rounded-lg" data-path="apps-&amp;-services" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">apps</span>Apps &amp; Services</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="baselines-&amp;-history" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">history</span>Baselines &amp; History</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="correlation-&amp;-rca" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hub</span>Correlation &amp; RCA</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="alerts-&amp;-incidents" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">warning</span>Alerts &amp; Incidents</a></nav></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40"><div class="w-full h-full px-margin flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md"><span class="font-topbar-brand text-topbar-brand uppercase text-on-surface">Z440 Unified Telemetry Command Centre</span><select aria-label="Machine Selector" class="bg-surface-container-high text-on-surface font-mono-data text-mono-data px-space-sm py-space-xs rounded-lg focus:outline-none"><option value="z440">HP Z440 Workstation</option><option value="minipc">MiniPC Hub</option></select></div><div class="flex items-center gap-space-md"><span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">HEALTH 98/100</span><span class="font-mono-data text-mono-data text-on-surface-variant">UP 14d 06h 22m</span><span class="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">LIVE</span><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">2 ALERTS</span><div class="flex items-center bg-surface-container-low rounded-lg p-space-xs gap-space-xs"><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">15m</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data bg-secondary-container text-on-secondary-container" type="button">1h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">6h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">24h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">7d</button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 w-full px-margin bg-surface"><div class="flex flex-col w-full gap-space-lg pb-space-xl">
+<!-- Top Sector Header & Quick Filter Bar -->
+<div class="flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low rounded-xl px-space-lg py-space-md shadow-sm">
+<div class="flex items-center gap-space-md">
+<div class="w-2 h-8 rounded-full bg-primary-container"></div>
+<div>
+<div class="flex items-center gap-space-sm">
+<span class="font-panel-heading text-panel-heading uppercase text-on-surface">Sector 09 // Applications &amp; Services</span>
+<span class="px-space-sm py-0.5 rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">LIVE</span>
+</div>
+<p class="font-mono-data text-mono-data text-on-surface-variant mt-0.5">HOST: HP-Z440-WS • KERNEL: 10.0.22631 / WSL2 5.15.153 • POLL: 2000ms</p>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-space-sm">
+<div class="relative">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2">search</span>
+<input class="bg-surface-container-lowest text-on-surface font-mono-data text-mono-data pl-8 pr-3 py-1.5 rounded-lg w-60 focus:outline-none focus:bg-surface-container-high transition-colors" id="svc-search" placeholder="Filter services, ports, PIDs..." type="text"/>
+</div>
+<div class="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs">
+<button class="svc-filter-btn px-space-sm py-1 rounded font-button-label text-button-label bg-primary-container text-on-primary-container" data-filter="all" type="button">ALL (24)</button>
+<button class="svc-filter-btn px-space-sm py-1 rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" data-filter="win" type="button">WIN SVC (12)</button>
+<button class="svc-filter-btn px-space-sm py-1 rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" data-filter="docker" type="button">DOCKER/WSL2 (7)</button>
+<button class="svc-filter-btn px-space-sm py-1 rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" data-filter="degraded" type="button">ALERTS (2)</button>
+</div>
+</div>
+</div>
+<!-- KPI Summary Strip (4-Column Bento) -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<!-- KPI 1: Running Services -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-sm flex items-center justify-between">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div>
+<div class="flex items-center gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Windows Services</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1">142 <span class="font-mono-data text-mono-data text-on-surface-variant">/ 144</span></div>
+<div class="font-mono-data text-mono-data text-primary mt-1">98.6% HEALTHY • 2 STOPPED</div>
+</div>
+<svg class="w-16 h-16 -rotate-90" viewbox="0 0 64 64">
+<circle class="text-surface-container-highest" cx="32" cy="32" fill="none" r="26" stroke="currentColor" stroke-width="6"></circle>
+<circle class="text-primary-container" cx="32" cy="32" fill="none" r="26" stroke="currentColor" stroke-dasharray="163.36" stroke-dashoffset="4.2" stroke-linecap="round" stroke-width="6"></circle>
+</svg>
+</div>
+<!-- KPI 2: Docker & WSL2 -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-sm flex items-center justify-between">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div>
+<div class="flex items-center gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Docker &amp; WSL2</span>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1">7 <span class="font-mono-data text-mono-data text-on-surface-variant">ACTIVE</span></div>
+<div class="font-mono-data text-mono-data text-secondary mt-1">18.4 GB RAM • 14.2% CPU</div>
+</div>
+<div class="flex items-end gap-1 h-12">
+<span class="w-2 h-5 rounded-sm bg-secondary-container/50"></span>
+<span class="w-2 h-8 rounded-sm bg-secondary-container/70"></span>
+<span class="w-2 h-11 rounded-sm bg-primary-container"></span>
+<span class="w-2 h-7 rounded-sm bg-secondary-container/80"></span>
+<span class="w-2 h-10 rounded-sm bg-primary-container"></span>
+</div>
+</div>
+<!-- KPI 3: Active Listening Ports -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-sm flex items-center justify-between">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container via-secondary-container to-transparent"></div>
+<div>
+<div class="flex items-center gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Listening Ports</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/30 text-secondary font-badge-caps text-badge-caps">CALCULATED</span>
+</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1">38 <span class="font-mono-data text-mono-data text-on-surface-variant">SOCKETS</span></div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-1">24 TCP • 14 UDP • 0 CONFLICTS</div>
+</div>
+<span class="material-symbols-outlined text-[36px] text-tertiary-fixed-dim">lan</span>
+</div>
+<!-- KPI 4: Scheduled Jobs / Cron -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-sm flex items-center justify-between">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-error via-tertiary-container to-transparent"></div>
+<div>
+<div class="flex items-center gap-space-sm">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Scheduled Jobs</span>
+<span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">1 STALE</span>
+</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-on-surface mt-1">11 <span class="font-mono-data text-mono-data text-on-surface-variant">/ 12 OK</span></div>
+<div class="font-mono-data text-mono-data text-error mt-1">SYNC-WEIGHTS OVERDUE (+14m)</div>
+</div>
+<span class="material-symbols-outlined text-[36px] text-error">schedule</span>
+</div>
+</div>
+<!-- Main Asymmetric Grid: Left 8 Cols (Services & Containers), Right 4 Cols (Ports, Cron & Footprint) -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter">
+<!-- Left Column (8 Cols) -->
+<div class="xl:col-span-8 flex flex-col gap-gutter">
+<!-- Panel 1: Running Windows Services -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="flex flex-wrap items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-primary">dns</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Running Windows Services &amp; Daemons</h2>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="px-space-sm py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">SCM_HANDLE: 0x004A</span>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-high text-on-surface-variant font-kpi-label text-kpi-label uppercase">
+<th class="py-2 px-3 rounded-l-lg">Service Name</th>
+<th class="py-2 px-3">PID</th>
+<th class="py-2 px-3">State</th>
+<th class="py-2 px-3">CPU %</th>
+<th class="py-2 px-3">RAM</th>
+<th class="py-2 px-3">Freshness</th>
+<th class="py-2 px-3 rounded-r-lg text-right">Controls</th>
+</tr>
+</thead>
+<tbody class="font-mono-data text-mono-data" id="win-services-tbody">
+<tr class="svc-row hover:bg-surface-container-high/60 transition-colors" data-status="ok" data-type="win">
+<td class="py-2.5 px-3">
+<div class="text-on-surface font-bold">vLLM-Inference-Svc</div>
+<div class="text-on-surface-variant text-[11px]">Local LLM TensorRT-LLM Engine</div>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant">4812</td>
+<td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">RUNNING</span></td>
+<td class="py-2.5 px-3 text-primary">18.4%</td>
+<td class="py-2.5 px-3 text-on-surface">11.2 GB</td>
+<td class="py-2.5 px-3"><span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span></td>
+<td class="py-2.5 px-3 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-lowest hover:bg-surface-container-high text-primary font-button-label text-button-label inline-flex items-center gap-1 transition-colors" onclick="restartService(this, 'vLLM-Inference-Svc')" type="button">
+<span class="material-symbols-outlined text-[14px]">refresh</span>Restart
+                  </button>
+</td>
+</tr>
+<tr class="svc-row bg-surface-container-low/50 hover:bg-surface-container-high/60 transition-colors" data-status="ok" data-type="win">
+<td class="py-2.5 px-3">
+<div class="text-on-surface font-bold">Docker-Desktop-Backend</div>
+<div class="text-on-surface-variant text-[11px]">WSL2 Hyper-V Virtualization</div>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant">2196</td>
+<td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">RUNNING</span></td>
+<td class="py-2.5 px-3 text-on-surface">6.1%</td>
+<td class="py-2.5 px-3 text-on-surface">4.8 GB</td>
+<td class="py-2.5 px-3"><span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span></td>
+<td class="py-2.5 px-3 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-lowest hover:bg-surface-container-high text-primary font-button-label text-button-label inline-flex items-center gap-1 transition-colors" onclick="restartService(this, 'Docker-Desktop-Backend')" type="button">
+<span class="material-symbols-outlined text-[14px]">refresh</span>Restart
+                  </button>
+</td>
+</tr>
+<tr class="svc-row hover:bg-surface-container-high/60 transition-colors" data-status="ok" data-type="win">
+<td class="py-2.5 px-3">
+<div class="text-on-surface font-bold">PostgreSQL-16-Telemetry</div>
+<div class="text-on-surface-variant text-[11px]">Time-Series Metrics Store</div>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant">6044</td>
+<td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps">RUNNING</span></td>
+<td class="py-2.5 px-3 text-on-surface">2.3%</td>
+<td class="py-2.5 px-3 text-on-surface">1.4 GB</td>
+<td class="py-2.5 px-3"><span class="px-1.5 py-0.5 rounded bg-secondary-container/30 text-secondary font-badge-caps text-badge-caps">CALCULATED</span></td>
+<td class="py-2.5 px-3 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-lowest hover:bg-surface-container-high text-primary font-button-label text-button-label inline-flex items-center gap-1 transition-colors" onclick="restartService(this, 'PostgreSQL-16-Telemetry')" type="button">
+<span class="material-symbols-outlined text-[14px]">refresh</span>Restart
+                  </button>
+</td>
+</tr>
+<tr class="svc-row bg-surface-container-low/50 hover:bg-surface-container-high/60 transition-colors" data-status="degraded" data-type="win">
+<td class="py-2.5 px-3">
+<div class="text-error font-bold">NVDisplay.ContainerLocal</div>
+<div class="text-on-surface-variant text-[11px]">RTX 3090 Telemetry Hook</div>
+</td>
+<td class="py-2.5 px-3 text-on-surface-variant">1120</td>
+<td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps">DEGRADED</span></td>
+<td class="py-2.5 px-3 text-error">0.4%</td>
+<td class="py-2.5 px-3 text-on-surface">142 MB</td>
+<td class="py-2.5 px-3"><span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">STALE</span></td>
+<td class="py-2.5 px-3 text-right">
+<button class="px-2 py-1 rounded bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-button-label text-button-label inline-flex items-center gap-1 transition-colors" onclick="restartService(this, 'NVDisplay.ContainerLocal')" type="button">
+<span class="material-symbols-outlined text-[14px]">restart_alt</span>Recover
+                  </button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- Panel 2: Docker & WSL2 Containers -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div class="flex flex-wrap items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-secondary">deployed_code</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Docker &amp; WSL2 Containers</h2>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="px-space-sm py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">ENGINE: 26.1.4 • WSL2</span>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- Container Card 1 -->
+<div class="svc-row bg-surface-container-low rounded-lg p-space-md flex flex-col justify-between gap-space-sm" data-status="ok" data-type="docker">
+<div class="flex items-start justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface font-bold">ollama-gpu-worker</div>
+<div class="font-mono-data text-[11px] text-on-surface-variant">ollama/ollama:0.3.12-cuda</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data mt-1">
+<span class="text-on-surface-variant">CPU <span class="text-primary">8.2%</span></span>
+<span class="text-on-surface-variant">RAM <span class="text-on-surface">6.4 GB</span></span>
+<span class="text-on-surface-variant">UP <span class="text-on-surface">14d 06h</span></span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 64%"></div>
+</div>
+</div>
+<!-- Container Card 2 -->
+<div class="svc-row bg-surface-container-low rounded-lg p-space-md flex flex-col justify-between gap-space-sm" data-status="ok" data-type="docker">
+<div class="flex items-start justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface font-bold">z440-prometheus</div>
+<div class="font-mono-data text-[11px] text-on-surface-variant">prom/prometheus:v2.53.0</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data mt-1">
+<span class="text-on-surface-variant">CPU <span class="text-primary">2.1%</span></span>
+<span class="text-on-surface-variant">RAM <span class="text-on-surface">1.8 GB</span></span>
+<span class="text-on-surface-variant">UP <span class="text-on-surface">14d 06h</span></span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-secondary-container rounded-full" style="width: 28%"></div>
+</div>
+</div>
+<!-- Container Card 3 -->
+<div class="svc-row bg-surface-container-low rounded-lg p-space-md flex flex-col justify-between gap-space-sm" data-status="ok" data-type="docker">
+<div class="flex items-start justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface font-bold">redis-telemetry-bus</div>
+<div class="font-mono-data text-[11px] text-on-surface-variant">redis:7.2-alpine</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/30 text-secondary font-badge-caps text-badge-caps">CALCULATED</span>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data mt-1">
+<span class="text-on-surface-variant">CPU <span class="text-primary">0.9%</span></span>
+<span class="text-on-surface-variant">RAM <span class="text-on-surface">312 MB</span></span>
+<span class="text-on-surface-variant">UP <span class="text-on-surface">14d 06h</span></span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-tertiary-container rounded-full" style="width: 14%"></div>
+</div>
+</div>
+<!-- Container Card 4 -->
+<div class="svc-row bg-surface-container-low rounded-lg p-space-md flex flex-col justify-between gap-space-sm" data-status="ok" data-type="docker">
+<div class="flex items-start justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface font-bold">wsl2-ubuntu-24.04</div>
+<div class="font-mono-data text-[11px] text-on-surface-variant">WSL2 Distro • Build 24.04 LTS</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+</div>
+<div class="flex items-center justify-between font-mono-data text-mono-data mt-1">
+<span class="text-on-surface-variant">CPU <span class="text-primary">3.0%</span></span>
+<span class="text-on-surface-variant">RAM <span class="text-on-surface">4.2 GB</span></span>
+<span class="text-on-surface-variant">UP <span class="text-on-surface">14d 06h</span></span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-primary-container rounded-full" style="width: 42%"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Column (4 Cols): Active Ports, Scheduled Jobs, Per-Process Footprint -->
+<div class="xl:col-span-4 flex flex-col gap-gutter">
+<!-- Panel 3: Active Listening Ports -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-tertiary-container via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-tertiary-fixed-dim">hub</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Active Listening Ports</h2>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/30 text-secondary font-badge-caps text-badge-caps">CALCULATED</span>
+</div>
+<div class="space-y-space-xs font-mono-data text-mono-data">
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg">
+<div>
+<span class="text-primary font-bold">0.0.0.0:11434</span>
+<span class="text-on-surface-variant ml-2">TCP</span>
+</div>
+<span class="text-on-surface">ollama.exe</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg">
+<div>
+<span class="text-primary font-bold">127.0.0.1:5432</span>
+<span class="text-on-surface-variant ml-2">TCP</span>
+</div>
+<span class="text-on-surface">postgres.exe</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg">
+<div>
+<span class="text-primary font-bold">0.0.0.0:9090</span>
+<span class="text-on-surface-variant ml-2">TCP</span>
+</div>
+<span class="text-on-surface">prometheus</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg">
+<div>
+<span class="text-primary font-bold">0.0.0.0:3000</span>
+<span class="text-on-surface-variant ml-2">TCP</span>
+</div>
+<span class="text-on-surface">grafana-noc</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-low px-space-md py-2 rounded-lg">
+<div>
+<span class="text-primary font-bold">127.0.0.1:6379</span>
+<span class="text-on-surface-variant ml-2">TCP</span>
+</div>
+<span class="text-on-surface">redis-server</span>
+</div>
+</div>
+</div>
+<!-- Panel 4: Scheduled Jobs & Cron Status -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-error via-primary-container to-transparent"></div>
+<div class="flex items-center justify-between mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-primary">event_repeat</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Scheduled Jobs / Cron</h2>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-badge-caps text-badge-caps">1 STALE</span>
+</div>
+<div class="space-y-space-sm">
+<div class="bg-surface-container-low rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface font-bold">Telemetry-Snapshot-15m</div>
+<div class="font-mono-data text-[11px] text-on-surface-variant">LAST: 04m ago • EXIT 0</div>
+</div>
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary font-button-label text-button-label transition-colors" onclick="triggerCron(this)" type="button">Run</button>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-on-surface font-bold">ECC-Memory-Scrub</div>
+<div class="font-mono-data text-[11px] text-on-surface-variant">LAST: 02h ago • EXIT 0</div>
+</div>
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary font-button-label text-button-label transition-colors" onclick="triggerCron(this)" type="button">Run</button>
+</div>
+<div class="bg-error-container/20 rounded-lg p-space-md flex items-center justify-between">
+<div>
+<div class="font-mono-data text-mono-data text-error font-bold">Model-Weights-Sync</div>
+<div class="font-mono-data text-[11px] text-on-error-container">OVERDUE +14m • STALE</div>
+</div>
+<button class="px-2 py-1 rounded bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-button-label text-button-label transition-colors" onclick="triggerCron(this)" type="button">Force</button>
+</div>
+</div>
+</div>
+<!-- Panel 5: Per-Process RAM Footprint -->
+<div class="relative overflow-hidden bg-surface-container rounded-xl p-space-lg shadow-md">
+<div class="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary-container via-secondary-container to-transparent"></div>
+<div class="flex items-center justify-between mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-primary">memory</span>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Top RAM Footprint (64 GB ECC)</h2>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-primary-container/20 text-primary font-badge-caps text-badge-caps">LIVE</span>
+</div>
+<div class="space-y-space-sm font-mono-data text-mono-data">
+<div>
+<div class="flex justify-between text-on-surface mb-1"><span>vLLM-Inference-Svc</span><span>11.2 GB (17.5%)</span></div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden"><div class="h-full bg-primary-container rounded-full" style="width: 58%"></div></div>
+</div>
+<div>
+<div class="flex justify-between text-on-surface mb-1"><span>ollama-gpu-worker</span><span>6.4 GB (10.0%)</span></div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden"><div class="h-full bg-secondary-container rounded-full" style="width: 34%"></div></div>
+</div>
+<div>
+<div class="flex justify-between text-on-surface mb-1"><span>Docker-Desktop-Backend</span><span>4.8 GB (7.5%)</span></div>
+<div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden"><div class="h-full bg-tertiary-container rounded-full" style="width: 26%"></div></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function () {
+    const searchInput = document.getElementById('svc-search');
+    const filterBtns = document.querySelectorAll('.svc-filter-btn');
+    const rows = document.querySelectorAll('.svc-row');
+
+    function applyFilters() {
+      const query = (searchInput.value || '').toLowerCase();
+      const activeBtn = document.querySelector('.svc-filter-btn.bg-primary-container');
+      const filterType = activeBtn ? activeBtn.getAttribute('data-filter') : 'all';
+
+      rows.forEach((row) => {
+        const text = row.textContent.toLowerCase();
+        const type = row.getAttribute('data-type');
+        const status = row.getAttribute('data-status');
+        const matchesQuery = text.includes(query);
+        const matchesType =
+          filterType === 'all' ||
+          (filterType === 'win' && type === 'win') ||
+          (filterType === 'docker' && type === 'docker') ||
+          (filterType === 'degraded' && status === 'degraded');
+        row.style.display = matchesQuery && matchesType ? '' : 'none';
+      });
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', applyFilters);
+    }
+
+    filterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach((b) => {
+          b.classList.remove('bg-primary-container', 'text-on-primary-container');
+          b.classList.add('text-on-surface-variant');
+        });
+        btn.classList.add('bg-primary-container', 'text-on-primary-container');
+        btn.classList.remove('text-on-surface-variant');
+        applyFilters();
+      });
+    });
+  })();
+
+  function restartService(btn, name) {
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="material-symbols-outlined text-[14px] animate-spin">sync</span>Restarting';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span>Online';
+      setTimeout(() => {
+        btn.innerHTML = original;
+      }, 1500);
+    }, 900);
+  }
+
+  function triggerCron(btn) {
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Running...';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = 'Done';
+      setTimeout(() => {
+        btn.textContent = original;
+      }, 1500);
+    }, 800);
+  }
+</script></main></div></body></html>

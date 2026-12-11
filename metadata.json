@@ -1,0 +1,6 @@
+{
+  "name": "Z440 Unified Telemetry Command Centre",
+  "description": "Unified workstation and edge cluster telemetry command centre for hardware diagnostics, AI inference benchmarking, vector retrieval, and root-cause incident analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

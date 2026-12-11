@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><title>Z440 Unified Telemetry Command Centre</title><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-primary-container":"#00626e","error-container":"#93000a","surface-container-low":"#151b2b","on-tertiary-container":"#7e22cc","outline":"#849396","on-secondary-fixed":"#001a42","secondary-container":"#0566d9","on-secondary-container":"#e6ecff","on-primary-fixed-variant":"#004f58","on-surface":"#dce2f8","primary-fixed":"#9cf0ff","on-surface-variant":"#bac9cc","surface-container-high":"#232a3a","on-primary-fixed":"#001f24","surface-bright":"#32394a","surface-dim":"#0c1322","surface-tint":"#00daf3","secondary":"#adc6ff","secondary-fixed-dim":"#adc6ff","on-error-container":"#ffdad6","tertiary-fixed-dim":"#ddb7ff","on-tertiary":"#490080","on-secondary-fixed-variant":"#004395","error":"#ffb4ab","inverse-on-surface":"#293041","on-background":"#dce2f8","tertiary":"#f7e7ff","primary":"#c3f5ff","surface-container-lowest":"#070e1d","secondary-fixed":"#d8e2ff","on-secondary":"#002e6a","outline-variant":"#3b494c","primary-fixed-dim":"#00daf3","inverse-primary":"#006875","background":"#0c1322","surface-variant":"#2e3545","surface-container":"#191f2f","surface":"#0c1322","on-tertiary-fixed-variant":"#6900b3","tertiary-container":"#e4c4ff","on-primary":"#00363d","inverse-surface":"#dce2f8","primary-container":"#00e5ff","on-error":"#690005","on-tertiary-fixed":"#2c0051","surface-container-highest":"#2e3545","tertiary-fixed":"#f0dbff"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-lg":"1rem","gutter":"0.875rem","space-xs":"0.25rem","space-md":"0.75rem","space-xl":"1.25rem","margin":"1.25rem","space-sm":"0.5rem"},"fontFamily":{"panel-heading":["Inter"],"body-base":["Inter"],"kpi-label":["Inter"],"badge-caps":["JetBrains Mono"],"button-label":["Inter"],"mono-data":["JetBrains Mono"],"kpi-value-hero":["Inter"],"topbar-brand":["Inter"],"kpi-value":["JetBrains Mono"]},"fontSize":{"panel-heading":["13.5px",{"lineHeight":"18px","letterSpacing":"0.04em","fontWeight":"700"}],"body-base":["13.5px",{"lineHeight":"19.5px","letterSpacing":"0","fontWeight":"400"}],"kpi-label":["10.5px",{"lineHeight":"14px","letterSpacing":"0.06em","fontWeight":"700"}],"badge-caps":["11px",{"lineHeight":"14px","letterSpacing":"0.04em","fontWeight":"700"}],"button-label":["11.5px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"600"}],"mono-data":["12px",{"lineHeight":"16px","letterSpacing":"0","fontWeight":"600"}],"kpi-value-hero":["24px",{"lineHeight":"26px","letterSpacing":"-0.02em","fontWeight":"800"}],"topbar-brand":["14.5px",{"lineHeight":"20px","letterSpacing":"0.04em","fontWeight":"700"}],"kpi-value":["20px",{"lineHeight":"24px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script></head><body class="bg-surface font-body-base text-body-base text-on-surface"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col pt-space-lg pb-space-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="px-space-xl mb-space-lg flex items-center gap-space-sm"><span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span><span class="font-topbar-brand text-topbar-brand uppercase text-primary tracking-wider">NOC // Z440</span></div><div class="px-space-xl mb-space-sm"><span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Command &amp; Diagnostics</span></div><nav class="flex-1 px-space-md space-y-space-xs overflow-y-auto" data-active-classes="bg-primary-container text-on-primary-container font-bold rounded-lg"><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="master-command-centre" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">dashboard</span>Master Command Centre</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="hardware-&amp;-thermal" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">thermostat</span>Hardware &amp; Thermal</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="cpu-&amp;-gpu" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">memory</span>CPU &amp; GPU</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="storage-&amp;-disk" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hard_drive</span>Storage &amp; Disk</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="ai-inference" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">neurology</span>AI Inference</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="runtime-&amp;-api" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">api</span>Runtime &amp; API</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="agents-&amp;-workflows" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">account_tree</span>Agents &amp; Workflows</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="memory-b0-b5" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">developer_board</span>Memory B0-B5</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="network-&amp;-os" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">lan</span>Network &amp; OS</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="apps-&amp;-services" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">apps</span>Apps &amp; Services</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="baselines-&amp;-history" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">history</span>Baselines &amp; History</a><a aria-current="page" class="flex items-center px-space-md py-space-sm transition-all bg-primary-container text-on-primary-container font-bold rounded-lg" data-path="correlation-&amp;-rca" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">hub</span>Correlation &amp; RCA</a><a class="flex items-center px-space-md py-space-sm rounded-lg font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="alerts-&amp;-incidents" href="#"><span class="material-symbols-outlined text-[18px] mr-space-sm">warning</span>Alerts &amp; Incidents</a></nav></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40"><div class="w-full h-full px-margin flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md"><span class="font-topbar-brand text-topbar-brand uppercase text-on-surface">Z440 Unified Telemetry Command Centre</span><select aria-label="Machine Selector" class="bg-surface-container-high text-on-surface font-mono-data text-mono-data px-space-sm py-space-xs rounded-lg focus:outline-none"><option value="z440">HP Z440 Workstation</option><option value="minipc">MiniPC Hub</option></select></div><div class="flex items-center gap-space-md"><span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">HEALTH 98/100</span><span class="font-mono-data text-mono-data text-on-surface-variant">UP 14d 06h 22m</span><span class="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">LIVE</span><span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">2 ALERTS</span><div class="flex items-center bg-surface-container-low rounded-lg p-space-xs gap-space-xs"><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">15m</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data bg-secondary-container text-on-secondary-container" type="button">1h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">6h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">24h</button><button class="px-space-xs py-space-xs rounded font-mono-data text-mono-data text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface" type="button">7d</button></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 w-full px-margin bg-surface"><div class="flex flex-col w-full gap-gutter pb-space-xl">
+<!-- Top Tactical Control & Freshness Bar -->
+<section class="bg-surface-container-low rounded-xl p-space-md shadow-md flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex flex-wrap items-center gap-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span>
+<span class="font-panel-heading text-panel-heading uppercase text-on-surface">Correlation &amp; Root-Cause Engine</span>
+</div>
+<span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">CALCULATED · 1.2s AGO</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant">N = 3,600 SAMPLES · 1H WINDOW</span>
+</div>
+<div class="flex flex-wrap items-center gap-space-sm">
+<div class="flex items-center bg-surface-container-lowest rounded-lg p-space-xs gap-space-xs">
+<button class="px-space-md py-space-xs rounded font-button-label text-button-label bg-primary-container text-on-primary-container transition-all" id="btn-pearson" onclick="setMethod('pearson')" type="button">Pearson (r)</button>
+<button class="px-space-md py-space-xs rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" id="btn-spearman" onclick="setMethod('spearman')" type="button">Spearman (ρ)</button>
+</div>
+<button class="flex items-center gap-space-xs px-space-md py-space-xs rounded-lg bg-secondary-container text-on-secondary-container font-button-label text-button-label hover:opacity-90 transition-all" id="btn-sweep" onclick="runRcaSweep()" type="button">
+<span class="material-symbols-outlined text-[16px]">refresh</span>
+<span id="sweep-label">Run RCA Sweep</span>
+</button>
+</div>
+</section>
+<!-- 4-Column KPI Summary Strip -->
+<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<div class="bg-surface-container rounded-xl overflow-hidden shadow-md">
+<div class="h-0.5 w-full bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="p-space-md flex items-center justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">Strongest Positive</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-primary mt-space-xs" id="kpi-pos">+0.94</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">VRAM_PRESSURE ↔ TTFT_MS</div>
+</div>
+<div class="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-[24px]">trending_up</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container rounded-xl overflow-hidden shadow-md">
+<div class="h-0.5 w-full bg-gradient-to-r from-error via-tertiary-container to-transparent"></div>
+<div class="p-space-md flex items-center justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">Strongest Negative</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-error mt-space-xs" id="kpi-neg">-0.87</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">CPU_TEMP_C ↔ BOOST_CLK</div>
+</div>
+<div class="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-error shrink-0">
+<span class="material-symbols-outlined text-[24px]">trending_down</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container rounded-xl overflow-hidden shadow-md">
+<div class="h-0.5 w-full bg-gradient-to-r from-error-container via-primary-container to-transparent"></div>
+<div class="p-space-md flex items-center justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">Active Bottlenecks</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-error mt-space-xs">2 <span class="font-badge-caps text-badge-caps bg-error-container text-on-error-container px-space-sm py-space-xs rounded-full align-middle">CRITICAL</span></div>
+<div class="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">VRAM SATURATION • PROCHOT#</div>
+</div>
+<div class="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-error shrink-0">
+<span class="material-symbols-outlined text-[24px]">warning</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container rounded-xl overflow-hidden shadow-md">
+<div class="h-0.5 w-full bg-gradient-to-r from-secondary-container via-primary-container to-transparent"></div>
+<div class="p-space-md flex items-center justify-between gap-space-sm">
+<div class="min-w-0">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant truncate">Causal Confidence</div>
+<div class="font-kpi-value-hero text-kpi-value-hero text-secondary mt-space-xs">96.4%</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant truncate mt-space-xs">GRANGER LAG +2.4S · P&lt;0.001</div>
+</div>
+<div class="w-12 h-12 rounded-lg bg-surface-container-lowest flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[24px]">hub</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Main Asymmetric Bento Grid: Correlation Matrix (7 cols) + Automated Bottleneck Detection (5 cols) -->
+<section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter">
+<!-- Left: Correlation Matrix Heatmap + Pairwise Inspector -->
+<div class="xl:col-span-7 bg-surface-container rounded-xl overflow-hidden shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-primary-container via-tertiary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md flex-1">
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Telemetry Correlation Matrix</h2>
+<p class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">Click any cell to inspect pairwise regression &amp; lag profile</p>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase" id="matrix-method-badge">PEARSON R</span>
+<span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">CALCULATED</span>
+</div>
+</div>
+<!-- 6x6 Matrix Grid -->
+<div class="overflow-x-auto">
+<div class="min-w-[540px] grid grid-cols-7 gap-space-xs font-mono-data text-mono-data" id="correlation-matrix">
+<!-- Populated by JS -->
+</div>
+</div>
+<!-- Pairwise Scatter & Regression Inspector -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md grid grid-cols-1 md:grid-cols-12 gap-space-md items-center mt-auto">
+<div class="md:col-span-5 flex flex-col gap-space-xs min-w-0">
+<span class="font-kpi-label text-kpi-label uppercase text-primary">Selected Pairwise Inspector</span>
+<div class="font-panel-heading text-panel-heading text-on-surface truncate" id="insp-pair">VRAM_PRESSURE ↔ TTFT_MS</div>
+<div class="flex items-baseline gap-space-md mt-space-xs">
+<span class="font-kpi-value text-kpi-value text-primary" id="insp-r">+0.94</span>
+<span class="font-mono-data text-mono-data text-on-surface-variant" id="insp-r2">R² = 0.884</span>
+<span class="font-mono-data text-mono-data text-secondary" id="insp-p">p &lt; 0.0001</span>
+</div>
+<p class="font-body-base text-body-base text-on-surface-variant mt-space-xs" id="insp-desc">Strong positive linear coupling: VRAM pressure above 88% triggers KV-cache eviction, spiking Time-To-First-Token.</p>
+</div>
+<div class="md:col-span-7 bg-surface-container-low rounded-lg p-space-sm">
+<svg aria-label="Pairwise Scatter Plot" class="w-full h-28 text-primary" id="scatter-svg" viewbox="0 0 320 110">
+<line stroke="currentColor" stroke-opacity="0.2" stroke-width="1" x1="24" x2="308" y1="95" y2="95"></line>
+<line stroke="currentColor" stroke-opacity="0.2" stroke-width="1" x1="24" x2="24" y1="10" y2="95"></line>
+<line id="reg-line" stroke="currentColor" stroke-dasharray="4 2" stroke-width="2" x1="30" x2="298" y1="88" y2="18"></line>
+<g fill="currentColor" fill-opacity="0.75" id="scatter-dots"></g>
+</svg>
+</div>
+</div>
+</div>
+</div>
+<!-- Right: Automated Bottleneck Detection -->
+<div class="xl:col-span-5 bg-surface-container rounded-xl overflow-hidden shadow-md flex flex-col">
+<div class="h-0.5 w-full bg-gradient-to-r from-error via-tertiary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md flex-1">
+<div class="flex items-center justify-between gap-space-sm">
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Automated Bottleneck Detection</h2>
+<span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">CALCULATED</span>
+</div>
+<div class="flex flex-col gap-space-sm">
+<!-- Bottleneck #1 -->
+<button class="text-left w-full bg-surface-container-low hover:bg-surface-container-high rounded-xl p-space-md transition-all flex flex-col gap-space-xs" onclick="highlightChain('vram')" type="button">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">CRITICAL</span>
+<span class="font-panel-heading text-panel-heading text-on-surface truncate">#1 VRAM Bandwidth Saturation</span>
+</div>
+<span class="font-mono-data text-mono-data text-error shrink-0">IMPACT 94/100</span>
+</div>
+<p class="font-body-base text-body-base text-on-surface-variant">RTX 3090 VRAM at 22.6 / 24.0 GB (94.2%). Causing KV-cache thrashing and +340ms TTFT latency spikes.</p>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
+<span>ROOT: vLLM max_model_len=8192</span>
+<span>r = +0.94 → TTFT</span>
+</div>
+</button>
+<!-- Bottleneck #2 -->
+<button class="text-left w-full bg-surface-container-low hover:bg-surface-container-high rounded-xl p-space-md transition-all flex flex-col gap-space-xs" onclick="highlightChain('thermal')" type="button">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="px-space-sm py-space-xs rounded-full bg-error-container text-on-error-container font-badge-caps text-badge-caps uppercase">CRITICAL</span>
+<span class="font-panel-heading text-panel-heading text-on-surface truncate">#2 CPU Package Thermal Throttling</span>
+</div>
+<span class="font-mono-data text-mono-data text-error shrink-0">IMPACT 81/100</span>
+</div>
+<p class="font-body-base text-body-base text-on-surface-variant">Xeon E5-2690 v4 package reached 89°C, asserting PROCHOT# and dropping all-core boost by -650 MHz.</p>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-primary mt-space-xs">
+<span>ROOT: Chassis Intake Fan 42%</span>
+<span>r = -0.87 → CLOCK</span>
+</div>
+</button>
+<!-- Bottleneck #3 -->
+<button class="text-left w-full bg-surface-container-low hover:bg-surface-container-high rounded-xl p-space-md transition-all flex flex-col gap-space-xs" onclick="highlightChain('pcie')" type="button">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="px-space-sm py-space-xs rounded-full bg-secondary-container text-on-secondary-container font-badge-caps text-badge-caps uppercase">WARNING</span>
+<span class="font-panel-heading text-panel-heading text-on-surface truncate">#3 PCIe Gen3 x16 Lane Contention</span>
+</div>
+<span class="font-mono-data text-mono-data text-secondary shrink-0">IMPACT 58/100</span>
+</div>
+<p class="font-body-base text-body-base text-on-surface-variant">Concurrent NVMe checkpointing + tensor offload saturating 12.4 GB/s of 15.75 GB/s theoretical bus.</p>
+<div class="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
+<span>ROOT: DMA Burst Overlap</span>
+<span>r = +0.72 → QUEUE</span>
+</div>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Bottom Section: Causal Dependency Graph (7 cols) + Lagged Cross-Correlation & Remediation (5 cols) -->
+<section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter">
+<!-- Causal Dependency Graph -->
+<div class="xl:col-span-7 bg-surface-container rounded-xl overflow-hidden shadow-md">
+<div class="h-0.5 w-full bg-gradient-to-r from-tertiary-container via-primary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md">
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div>
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Causal Dependency Graph (DAG)</h2>
+<p class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">Directed root-cause propagation with Granger causality weights</p>
+</div>
+<span class="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">CALCULATED · DAG</span>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md overflow-x-auto">
+<div class="min-w-[560px] grid grid-cols-3 gap-space-lg items-center relative">
+<!-- Column 1: Root Causes -->
+<div class="flex flex-col gap-space-md">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">1. Root Triggers</div>
+<div class="bg-surface-container-high rounded-xl p-space-md shadow-sm transition-all" id="node-vram">
+<div class="flex items-center justify-between">
+<span class="font-badge-caps text-badge-caps text-error uppercase">ROOT</span>
+<span class="font-mono-data text-mono-data text-primary">94.2%</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface mt-space-xs">VRAM Pressure</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">22.6 / 24.0 GB</div>
+</div>
+<div class="bg-surface-container-high rounded-xl p-space-md shadow-sm transition-all" id="node-thermal">
+<div class="flex items-center justify-between">
+<span class="font-badge-caps text-badge-caps text-error uppercase">ROOT</span>
+<span class="font-mono-data text-mono-data text-error">89°C</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface mt-space-xs">CPU Package Temp</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">Fan PWM 42%</div>
+</div>
+</div>
+<!-- Column 2: Intermediate Mechanisms -->
+<div class="flex flex-col gap-space-md">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">2. Mechanisms</div>
+<div class="bg-surface-container rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<span class="font-badge-caps text-badge-caps text-secondary uppercase">w = 0.94</span>
+<span class="font-mono-data text-mono-data text-primary">+2.4s lag</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface mt-space-xs">KV-Cache Eviction</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">142 blocks/s swapped</div>
+</div>
+<div class="bg-surface-container rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<span class="font-badge-caps text-badge-caps text-secondary uppercase">w = -0.87</span>
+<span class="font-mono-data text-mono-data text-error">+0.8s lag</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface mt-space-xs">PROCHOT# Assert</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">Voltage/Freq Clamp</div>
+</div>
+</div>
+<!-- Column 3: Observed Symptoms -->
+<div class="flex flex-col gap-space-md">
+<div class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">3. Observed Impact</div>
+<div class="bg-error-container/30 rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<span class="font-badge-caps text-badge-caps text-error uppercase">SYMPTOM</span>
+<span class="font-mono-data text-mono-data text-error">482 ms</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface mt-space-xs">TTFT Latency Spike</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">Baseline: 142 ms</div>
+</div>
+<div class="bg-error-container/30 rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<span class="font-badge-caps text-badge-caps text-error uppercase">SYMPTOM</span>
+<span class="font-mono-data text-mono-data text-error">3.10 GHz</span>
+</div>
+<div class="font-panel-heading text-panel-heading text-on-surface mt-space-xs">All-Core Clock Drop</div>
+<div class="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">Baseline: 3.75 GHz</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right: Lagged Cross-Correlation & Remediation -->
+<div class="xl:col-span-5 bg-surface-container rounded-xl overflow-hidden shadow-md">
+<div class="h-0.5 w-full bg-gradient-to-r from-primary-container via-secondary-container to-transparent"></div>
+<div class="p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-sm">
+<h2 class="font-panel-heading text-panel-heading uppercase text-on-surface">Lagged Cross-Correlation</h2>
+<span class="font-mono-data text-mono-data text-primary">PEAK AT +2.4S</span>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md">
+<svg aria-label="Lagged Cross-Correlation Chart" class="w-full h-24 text-primary" viewbox="0 0 300 90">
+<line stroke="currentColor" stroke-opacity="0.2" stroke-width="1" x1="10" x2="290" y1="75" y2="75"></line>
+<line stroke="currentColor" stroke-dasharray="3 3" stroke-opacity="0.3" stroke-width="1" x1="150" x2="150" y1="10" y2="75"></line>
+<path d="M 15 70 Q 60 66 100 54 T 150 32 T 185 12 T 230 58 T 285 72" fill="none" stroke="currentColor" stroke-width="2.5"></path>
+<circle cx="185" cy="12" fill="currentColor" r="4"></circle>
+</svg>
+<div class="flex justify-between font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
+<span>-30s</span>
+<span>0s (Sync)</span>
+<span class="text-primary">+2.4s (Causal Peak)</span>
+<span>+30s</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<span class="font-kpi-label text-kpi-label uppercase text-on-surface-variant">Recommended Remediations</span>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between gap-space-sm">
+<code class="font-mono-data text-mono-data text-primary truncate">vllm --gpu-memory-utilization 0.85</code>
+<button class="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface font-button-label text-button-label hover:bg-primary-container hover:text-on-primary-container transition-all shrink-0" onclick="copyCmd(this, 'vllm --gpu-memory-utilization 0.85')" type="button">Copy</button>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between gap-space-sm">
+<code class="font-mono-data text-mono-data text-secondary truncate">ipmitool raw 0x30 0x30 0x02 0xff 0x4b</code>
+<button class="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface font-button-label text-button-label hover:bg-primary-container hover:text-on-primary-container transition-all shrink-0" onclick="copyCmd(this, 'ipmitool raw 0x30 0x30 0x02 0xff 0x4b')" type="button">Copy</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<script>
+  const metrics = ['VRAM', 'TTFT', 'TEMP', 'CLK', 'PCIE', 'ECC'];
+  const fullNames = {
+    VRAM: 'VRAM_PRESSURE',
+    TTFT: 'TTFT_MS',
+    TEMP: 'CPU_TEMP_C',
+    CLK: 'BOOST_CLK_GHZ',
+    PCIE: 'PCIE_BW_GBS',
+    ECC: 'ECC_CORR_ERR'
+  };
+
+  const data = {
+    pearson: [
+      [1.00, 0.94, 0.42, -0.38, 0.72, 0.18],
+      [0.94, 1.00, 0.39, -0.35, 0.68, 0.15],
+      [0.42, 0.39, 1.00, -0.87, 0.29, 0.44],
+      [-0.38, -0.35, -0.87, 1.00, -0.24, -0.31],
+      [0.72, 0.68, 0.29, -0.24, 1.00, 0.11],
+      [0.18, 0.15, 0.44, -0.31, 0.11, 1.00]
+    ],
+    spearman: [
+      [1.00, 0.91, 0.45, -0.41, 0.69, 0.21],
+      [0.91, 1.00, 0.41, -0.37, 0.65, 0.19],
+      [0.45, 0.41, 1.00, -0.89, 0.33, 0.48],
+      [-0.41, -0.37, -0.89, 1.00, -0.28, -0.34],
+      [0.69, 0.65, 0.33, -0.28, 1.00, 0.14],
+      [0.21, 0.19, 0.48, -0.34, 0.14, 1.00]
+    ]
+  };
+
+  let currentMethod = 'pearson';
+  let selectedCell = [0, 1];
+
+  function getCellStyle(val) {
+    if (val === 1) return 'bg-surface-container-highest text-on-surface';
+    if (val >= 0.7) return 'bg-primary-container text-on-primary-container font-bold';
+    if (val >= 0.3) return 'bg-secondary-container/60 text-on-secondary-container';
+    if (val <= -0.7) return 'bg-error-container text-on-error-container font-bold';
+    if (val <= -0.3) return 'bg-error-container/40 text-error';
+    return 'bg-surface-container-low text-on-surface-variant';
+  }
+
+  function renderMatrix() {
+    const grid = document.getElementById('correlation-matrix');
+    const matrix = data[currentMethod];
+    let html = '<div></div>';
+    metrics.forEach(m => {
+      html += `<div class="text-center py-space-xs text-on-surface-variant font-kpi-label text-kpi-label">${m}</div>`;
+    });
+
+    matrix.forEach((row, i) => {
+      html += `<div class="flex items-center justify-end pr-space-xs text-on-surface-variant font-kpi-label text-kpi-label">${metrics[i]}</div>`;
+      row.forEach((val, j) => {
+        const isSelected = selectedCell[0] === i && selectedCell[1] === j;
+        const ringClass = isSelected ? 'shadow-xl scale-105' : 'opacity-90 hover:opacity-100';
+        const sign = val > 0 && val < 1 ? '+' : '';
+        html += `<button type="button" onclick="selectPair(${i}, ${j})" class="${getCellStyle(val)} ${ringClass} rounded-lg py-space-sm text-center transition-all">${sign}${val.toFixed(2)}</button>`;
+      });
+    });
+    grid.innerHTML = html;
+  }
+
+  function selectPair(i, j) {
+    selectedCell = [i, j];
+    const val = data[currentMethod][i][j];
+    const r2 = (val * val).toFixed(3);
+    const sign = val > 0 ? '+' : '';
+    document.getElementById('insp-pair').textContent = `${fullNames[metrics[i]]} \u2194 ${fullNames[metrics[j]]}`;
+    document.getElementById('insp-r').textContent = `${sign}${val.toFixed(2)}`;
+    document.getElementById('insp-r2').textContent = `R\u00B2 = ${r2}`;
+    document.getElementById('insp-p').textContent = Math.abs(val) > 0.5 ? 'p < 0.0001' : 'p = 0.014';
+
+    const line = document.getElementById('reg-line');
+    if (val >= 0) {
+      line.setAttribute('y1', '88');
+      line.setAttribute('y2', '18');
+    } else {
+      line.setAttribute('y1', '18');
+      line.setAttribute('y2', '88');
+    }
+    renderScatterDots(val);
+    renderMatrix();
+  }
+
+  function renderScatterDots(val) {
+    const g = document.getElementById('scatter-dots');
+    let dots = '';
+    for (let k = 0; k < 22; k++) {
+      const x = 32 + k * 12;
+      const trend = val >= 0 ? (86 - k * 3.1) : (20 + k * 3.1);
+      const jitter = ((k * 17) % 15) - 7;
+      const y = Math.max(12, Math.min(90, trend + jitter * (1.2 - Math.abs(val))));
+      dots += `<circle cx="${x}" cy="${y.toFixed(1)}" r="2.5"/>`;
+    }
+    g.innerHTML = dots;
+  }
+
+  function setMethod(method) {
+    currentMethod = method;
+    const btnP = document.getElementById('btn-pearson');
+    const btnS = document.getElementById('btn-spearman');
+    const badge = document.getElementById('matrix-method-badge');
+    if (method === 'pearson') {
+      btnP.className = 'px-space-md py-space-xs rounded font-button-label text-button-label bg-primary-container text-on-primary-container transition-all';
+      btnS.className = 'px-space-md py-space-xs rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all';
+      badge.textContent = 'PEARSON R';
+    } else {
+      btnS.className = 'px-space-md py-space-xs rounded font-button-label text-button-label bg-primary-container text-on-primary-container transition-all';
+      btnP.className = 'px-space-md py-space-xs rounded font-button-label text-button-label text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all';
+      badge.textContent = 'SPEARMAN \u03C1';
+    }
+    selectPair(selectedCell[0], selectedCell[1]);
+  }
+
+  function runRcaSweep() {
+    const lbl = document.getElementById('sweep-label');
+    lbl.textContent = 'Sweeping...';
+    setTimeout(() => {
+      lbl.textContent = 'Run RCA Sweep';
+      selectPair(0, 1);
+    }, 600);
+  }
+
+  function highlightChain(type) {
+    const vram = document.getElementById('node-vram');
+    const thermal = document.getElementById('node-thermal');
+    vram.classList.remove('bg-primary-container/20');
+    thermal.classList.remove('bg-error-container/40');
+    if (type === 'vram') vram.classList.add('bg-primary-container/20');
+    if (type === 'thermal') thermal.classList.add('bg-error-container/40');
+  }
+
+  function copyCmd(btn, text) {
+    navigator.clipboard?.writeText(text);
+    const orig = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  }
+
+  selectPair(0, 1);
+</script></main></div></body></html>
