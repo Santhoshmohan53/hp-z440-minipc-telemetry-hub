@@ -187,6 +187,13 @@ function sumNetwork(netObj: Record<string, any> | undefined): { rx: number | nul
 }
 
 function transformCollectorStatus(status: any) {
+  if (status?.profiles?.z440 && status?.profiles?.minipc) {
+    return {
+      ...status,
+      connected: true,
+      collectorUrl: TELEMETRY_COLLECTOR_URL,
+    };
+  }
   const ws = status?.workstation ?? {};
   const mini = status?.minipc ?? {};
   const nowIso = new Date().toISOString();
@@ -438,6 +445,25 @@ async function startServer() {
     }
   });
 
+  app.get('/api/contracts', async (_req: Request, res: Response) => {
+    try {
+      const data = await fetchCollectorJson('/api/contracts');
+      res.json(data);
+    } catch (err: unknown) {
+      res.status(503).json({ error: err instanceof Error ? err.message : 'Contracts unavailable' });
+    }
+  });
+
+  app.get('/api/inference/requests', async (req: Request, res: Response) => {
+    try {
+      const qs = buildAllowedQuery(req.query, ['limit', 'model', 'engine', 'status']);
+      const data = await fetchCollectorJson(`/api/inference/requests${qs ? `?${qs}` : ''}`);
+      res.json(data);
+    } catch (err: unknown) {
+      res.status(503).json({ error: err instanceof Error ? err.message : 'Inference requests unavailable' });
+    }
+  });
+
   app.patch('/api/incidents/:id', async (req: Request, res: Response) => {
     const id = String(req.params.id || '').trim();
     if (!id || id.length > 128) {
@@ -629,6 +655,10 @@ async function startServer() {
             : 'Unable to generate AI forecast right now. Please retry.',
       });
     }
+  });
+
+  app.get('/favicon.ico', (_req: Request, res: Response) => {
+    res.status(204).end();
   });
 
   app.use('/api', (_req: Request, res: Response) => {

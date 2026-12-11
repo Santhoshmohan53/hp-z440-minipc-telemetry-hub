@@ -14,6 +14,7 @@ from ctypes import wintypes
 import datetime
 import http.client
 import json
+import math
 import os
 import shutil
 import signal
@@ -324,12 +325,18 @@ class HwinfoReader:
         h_map = kernel32.OpenFileMappingW(self.FILE_MAP_READ, False, self.SM_NAME)
         if not h_map:
             err = ctypes.get_last_error()
+            vsb = self._read_vsb_registry()
+            if vsb:
+                return vsb
             self.last_error = f"OpenFileMappingW failed (WinError {err})"
             return {}
         p_buf = kernel32.MapViewOfFile(h_map, self.FILE_MAP_READ, 0, 0, 0)
         if not p_buf:
             err = ctypes.get_last_error()
             kernel32.CloseHandle(h_map)
+            vsb = self._read_vsb_registry()
+            if vsb:
+                return vsb
             self.last_error = f"MapViewOfFile failed (WinError {err})"
             return {}
         try:
@@ -440,6 +447,124 @@ class HwinfoReader:
         finally:
             kernel32.UnmapViewOfFile(p_buf)
             kernel32.CloseHandle(h_map)
+
+    def _read_vsb_registry(self):
+        """Fallback reader for HWiNFO64 Gadget registry keys (HKCU\\Software\\HWiNFO64\\VSB)."""
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\HWiNFO64\VSB")
+        except OSError:
+            return {}
+        try:
+            values = {}
+            idx = 0
+            while True:
+                try:
+                    name, val, _ = winreg.EnumValue(key, idx)
+                    values[name] = val
+                    idx += 1
+                except OSError:
+                    break
+        finally:
+            winreg.CloseKey(key)
+
+        indices = sorted(
+            {int(k[5:]) for k in values if k.startswith("Label") and k[5:].isdigit()}
+        )
+        if not indices:
+            return {}
+
+        cpu_temp = None
+        vcore_v = None
+        pkg_w = None
+        vrm_temp = None
+        pch_temp = None
+        psu_w = None
+        cpu_fan_rpm = None
+        sys_fan_rpm = None
+        fan_rpms = []
+        discovered = []
+
+        for i in indices:
+            raw_label = str(values.get(f"Label{i}", "")).strip()
+            sensor_name = str(values.get(f"Sensor{i}", "HWiNFO-VSB")).strip()
+            val_str = str(values.get(f"Value{i}", "")).strip()
+            raw_val = values.get(f"ValueRaw{i}")
+            try:
+                val = float(str(raw_val).replace(",", ""))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(val):
+                continue
+
+            label = raw_label.lower()
+            parts = val_str.rsplit(" ", 1)
+            unit = parts[1] if len(parts) == 2 else ""
+
+            if len(discovered) < 64:
+                discovered.append({
+                    "sensor": sensor_name,
+                    "label": raw_label,
+                    "value": round(val, 3),
+                    "unit": unit,
+                    "type": 0,
+                    "source": "HWiNFO_VSB",
+                })
+
+            if "°c" in unit.lower() or "c" == unit.lower():
+                if cpu_temp is None and ("cpu" in label or "core max" in label) and "distance" not in label:
+                    cpu_temp = round(val, 1)
+                elif vrm_temp is None and ("vrm" in label or "vr mos" in label or "mosfet" in label):
+                    vrm_temp = round(val, 1)
+                elif pch_temp is None and ("pch" in label or "chipset" in label):
+                    pch_temp = round(val, 1)
+            elif unit == "V" and vcore_v is None and ("vcore" in label or "core vid" in label):
+                vcore_v = round(val, 3)
+            elif unit.upper() == "RPM":
+                rpm = round(val)
+                fan_rpms.append(rpm)
+                if cpu_fan_rpm is None and "cpu" in label:
+                    cpu_fan_rpm = rpm
+                elif sys_fan_rpm is None and ("sys" in label or "chassis" in label or "rear" in label or "front" in label):
+                    sys_fan_rpm = rpm
+            elif unit == "W":
+                if pkg_w is None and ("cpu package power" in label or "package power" in label):
+                    pkg_w = round(val, 1)
+                elif psu_w is None and ("psu" in label or "power supply" in label):
+                    psu_w = round(val, 1)
+
+        if cpu_fan_rpm is None and fan_rpms:
+            cpu_fan_rpm = fan_rpms[0]
+        if sys_fan_rpm is None and len(fan_rpms) > 1:
+            sys_fan_rpm = fan_rpms[1]
+
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        self.last_error = None
+        self.last_ok_iso = now_iso
+
+        result = {
+            "source": "HWiNFO_VSB",
+            "source_timestamp": now_iso,
+            "discovered_sensors": discovered,
+        }
+        if cpu_temp is not None:
+            result["cpu_temp_c"] = cpu_temp
+        if vcore_v is not None:
+            result["vcore_v"] = vcore_v
+        if pkg_w is not None:
+            result["package_power_w"] = pkg_w
+        if vrm_temp is not None:
+            result["vrm_temp_c"] = vrm_temp
+        if pch_temp is not None:
+            result["pch_temp_c"] = pch_temp
+        if psu_w is not None:
+            result["psu_power_w"] = psu_w
+        if cpu_fan_rpm is not None:
+            result["cpu_fan_rpm"] = cpu_fan_rpm
+        if sys_fan_rpm is not None:
+            result["system_fan_rpm"] = sys_fan_rpm
+        if fan_rpms:
+            result["fan_rpms"] = fan_rpms[:4]
+        return result
 
 
 # ============================================================================

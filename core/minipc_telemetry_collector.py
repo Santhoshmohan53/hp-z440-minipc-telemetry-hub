@@ -923,7 +923,7 @@ class AlertEngine:
                     "acknowledged": inc["acknowledged"],
                     "silenced": is_silenced,
                     "silencedUntil": sil_until,
-                    "metrics": [{"label": "Trigger / Threshold", "value": f"{inc['trigger_value']} / {inc['threshold']}"}],
+                    "metrics": [{"label": "Trigger / Threshold", "value": f"{inc['trigger_value'] if inc['trigger_value'] is not None else 'OFFLINE'} / {inc['threshold']}"}],
                     "rca": inc["supporting_evidence"],
                     "recoveryEvidence": inc["recovery_evidence"],
                     "notes": list(inc["notes"]),

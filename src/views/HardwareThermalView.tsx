@@ -28,11 +28,11 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
   > = {
     cpu: {
       title: `CPU PACKAGE (${profile.cpuModel.toUpperCase()})`,
-      badge: liveConnected && profile.cpuTemp !== null ? 'LIVE' : 'UNSUPPORTED',
+      badge: liveConnected && profile.cpuTemp !== null ? 'LIVE' : (profile.sensorSources?.hwinfo_available === false ? 'NOT RUNNING' : 'UNSUPPORTED'),
       desc: `${profile.cpuTopology} · HWiNFO: ${profile.sensorSources?.hwinfo_available ? 'ACTIVE' : (profile.hwinfoError || 'NOT RUNNING')}`,
-      temp: profile.cpuTemp !== null ? formatMetricValue(profile.cpuTemp, '°C', 1) : 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      power: profile.cpuPower !== null ? formatMetricValue(profile.cpuPower, 'W', 1) : 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      headroom: profile.cpuTemp !== null ? `+${(84 - profile.cpuTemp).toFixed(1)} °C` : 'UNSUPPORTED',
+      temp: profile.cpuTemp !== null ? formatMetricValue(profile.cpuTemp, '°C', 1) : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE · HWINFO SHARED MEMORY CLOSED' : 'UNSUPPORTED · SENSOR NOT EXPOSED'),
+      power: profile.cpuPower !== null ? formatMetricValue(profile.cpuPower, 'W', 1) : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE · HWINFO SHARED MEMORY CLOSED' : 'UNSUPPORTED · SENSOR NOT EXPOSED'),
+      headroom: profile.cpuTemp !== null ? `+${(84 - profile.cpuTemp).toFixed(1)} °C` : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE' : 'UNSUPPORTED'),
     },
     vrm: {
       title: 'VRM TEMPERATURE',
