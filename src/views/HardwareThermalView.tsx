@@ -10,7 +10,7 @@ interface HardwareThermalViewProps {
   isLiveStream: boolean;
 }
 
-type NodeKey = 'cpu' | 'vrm' | 'gpu' | 'ecc' | 'chipset' | 'psu';
+type NodeKey = 'cpu' | 'gpu' | 'ecc';
 
 export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
   machine,
@@ -34,14 +34,6 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
       power: profile.cpuPower !== null ? formatMetricValue(profile.cpuPower, 'W', 1) : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE · HWINFO SHARED MEMORY CLOSED' : 'UNSUPPORTED · SENSOR NOT EXPOSED'),
       headroom: profile.cpuTemp !== null ? `+${(84 - profile.cpuTemp).toFixed(1)} °C` : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE' : 'UNSUPPORTED'),
     },
-    vrm: {
-      title: 'VRM TEMPERATURE',
-      badge: liveConnected && profile.vrmTemp != null ? 'LIVE' : 'UNSUPPORTED',
-      desc: profile.vrmTemp != null ? 'Measured from HWiNFO VRM sensor.' : 'Motherboard VRM thermal probe not exposed.',
-      temp: profile.vrmTemp != null ? `${profile.vrmTemp.toFixed(1)} °C` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      power: 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      headroom: profile.vrmTemp != null ? `+${(105 - profile.vrmTemp).toFixed(1)} °C` : 'UNSUPPORTED',
-    },
     gpu: {
       title: `${profile.gpuModel.toUpperCase()}`,
       badge: liveConnected && profile.gpuTemp !== null ? 'LIVE' : 'UNSUPPORTED',
@@ -56,22 +48,6 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
       desc: `${profile.ramTotalGb ?? '—'} GB installed. DIMM temperature sensors not exposed.`,
       temp: 'UNSUPPORTED · SENSOR NOT EXPOSED',
       power: 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      headroom: 'UNSUPPORTED',
-    },
-    chipset: {
-      title: 'PCH TEMPERATURE',
-      badge: liveConnected && profile.pchTemp != null ? 'LIVE' : 'UNSUPPORTED',
-      desc: profile.pchTemp != null ? 'Measured from HWiNFO PCH sensor.' : 'Chipset thermal sensor not exposed.',
-      temp: profile.pchTemp != null ? `${profile.pchTemp.toFixed(1)} °C` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      power: 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      headroom: profile.pchTemp != null ? `+${(95 - profile.pchTemp).toFixed(1)} °C` : 'UNSUPPORTED',
-    },
-    psu: {
-      title: 'PSU TELEMETRY',
-      badge: liveConnected && profile.psuPower != null ? 'LIVE' : 'UNSUPPORTED',
-      desc: profile.psuPower != null ? 'Measured from HWiNFO PSU sensor.' : 'PSU PMBus telemetry not exposed.',
-      temp: 'UNSUPPORTED · SENSOR NOT EXPOSED',
-      power: profile.psuPower != null ? `${profile.psuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
       headroom: 'UNSUPPORTED',
     },
   };
@@ -179,11 +155,8 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
 
             {[
               { key: 'cpu' as NodeKey, label: `CPU ${liveNodeData.cpu.temp}`, pos: 'top-[28%] left-[38%]', dot: liveNodeData.cpu.badge === 'LIVE' ? 'bg-primary-container' : 'bg-outline' },
-              { key: 'vrm' as NodeKey, label: 'VRM UNAVAIL', pos: 'top-[18%] left-[26%]', dot: 'bg-outline' },
               { key: 'gpu' as NodeKey, label: `GPU ${liveNodeData.gpu.temp}`, pos: 'top-[58%] left-[44%]', dot: liveNodeData.gpu.badge === 'LIVE' ? 'bg-primary-container' : 'bg-outline' },
               { key: 'ecc' as NodeKey, label: `RAM ${profile.ramUsedGb !== null ? `${profile.ramUsedGb.toFixed(1)}G` : 'UNAVAIL'}`, pos: 'top-[32%] left-[58%]', dot: 'bg-outline' },
-              { key: 'chipset' as NodeKey, label: 'PCH UNAVAIL', pos: 'top-[68%] left-[62%]', dot: 'bg-outline' },
-              { key: 'psu' as NodeKey, label: 'PSU UNAVAIL', pos: 'top-[82%] left-[24%]', dot: 'bg-outline' },
             ].map((node) => {
               const active = selectedNode === node.key;
               return (
@@ -407,24 +380,6 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 rightTop: 'NVML',
                 rightBot: liveNodeData.gpu.headroom,
                 rightColor: liveNodeData.gpu.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
-              },
-              {
-                name: 'VRM TEMPERATURE',
-                badge: liveNodeData.vrm.badge,
-                badgeClass: liveNodeData.vrm.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
-                temp: liveNodeData.vrm.temp,
-                rightTop: 'HWiNFO',
-                rightBot: liveNodeData.vrm.headroom,
-                rightColor: liveNodeData.vrm.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
-              },
-              {
-                name: 'PCH TEMPERATURE',
-                badge: liveNodeData.chipset.badge,
-                badgeClass: liveNodeData.chipset.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
-                temp: liveNodeData.chipset.temp,
-                rightTop: 'HWiNFO',
-                rightBot: liveNodeData.chipset.headroom,
-                rightColor: liveNodeData.chipset.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
               },
             ].map((s) => (
               <div key={s.name} className="bg-surface-container-low rounded-xl p-space-md flex items-center justify-between">

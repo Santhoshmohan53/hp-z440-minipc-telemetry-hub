@@ -15,7 +15,7 @@ interface TopologyThermalHeroProps {
   colSpanClass?: string;
 }
 
-type HotspotKey = 'cpu' | 'vrm' | 'gpu' | 'ecc' | 'nvme' | 'chipset' | 'psu';
+type HotspotKey = 'cpu' | 'gpu' | 'ecc' | 'nvme';
 
 interface HotspotInfo {
   key: HotspotKey;
@@ -77,21 +77,6 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
       statusColor: liveConnected && isVerified ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
     {
-      key: 'vrm',
-      label: vrmTemp !== null ? `VRM ${Math.round(vrmTemp)}°C` : 'VRM UNSUPPORTED',
-      pos: 'top-[17%] left-[23%]',
-      heatPos: 'top-[17%] left-[23%]',
-      heatColor: 'rgba(228, 196, 255, 0.20)',
-      title: vrmTemp !== null ? 'VRM · HWiNFO' : 'VRM · UNSUPPORTED',
-      badge: vrmTemp !== null ? 'LIVE' : 'UNSUPPORTED',
-      desc: vrmTemp !== null ? 'Measured from HWiNFO VRM sensor.' : 'VRM sensor not exposed by hardware.',
-      temp: vrmTemp !== null ? `${vrmTemp}°C` : 'UNSUPPORTED',
-      power: 'UNSUPPORTED',
-      headroom: vrmTemp !== null ? `+${(105 - vrmTemp).toFixed(0)}°C` : 'UNSUPPORTED',
-      targetTab: 'hardware-&-thermal',
-      statusColor: vrmTemp !== null ? 'bg-secondary' : 'bg-on-surface-variant',
-    },
-    {
       key: 'gpu',
       label: gpuTemp !== null ? `GPU ${Math.round(gpuTemp)}°C` : 'GPU UNSUPPORTED',
       pos: 'top-[58%] left-[41%]',
@@ -140,36 +125,6 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
       headroom: 'UNSUPPORTED',
       targetTab: 'storage-&-disk',
       statusColor: liveConnected && profile.storagePct !== null ? 'bg-primary-container' : 'bg-on-surface-variant',
-    },
-    {
-      key: 'chipset',
-      label: pchTemp !== null ? `PCH ${Math.round(pchTemp)}°C` : 'PCH UNSUPPORTED',
-      pos: 'top-[69%] left-[59%]',
-      heatPos: 'top-[69%] left-[59%]',
-      heatColor: 'rgba(5, 102, 217, 0.20)',
-      title: pchTemp !== null ? 'CHIPSET · HWiNFO' : 'CHIPSET · UNSUPPORTED',
-      badge: pchTemp !== null ? 'LIVE' : 'UNSUPPORTED',
-      desc: pchTemp !== null ? 'Measured from HWiNFO PCH sensor.' : 'Chipset sensor not exposed by hardware.',
-      temp: pchTemp !== null ? `${pchTemp}°C` : 'UNSUPPORTED',
-      power: 'UNSUPPORTED',
-      headroom: pchTemp !== null ? `+${(95 - pchTemp).toFixed(0)}°C` : 'UNSUPPORTED',
-      targetTab: 'hardware-&-thermal',
-      statusColor: 'bg-on-surface-variant',
-    },
-    {
-      key: 'psu',
-      label: psuWattage !== null ? `PSU ${Math.round(psuWattage)}W` : 'PSU UNSUPPORTED',
-      pos: 'top-[83%] left-[21%]',
-      heatPos: 'top-[83%] left-[21%]',
-      heatColor: 'rgba(0, 229, 255, 0.20)',
-      title: psuWattage !== null ? 'PSU · HWiNFO' : 'PSU · UNSUPPORTED',
-      badge: psuWattage !== null ? 'LIVE' : 'UNSUPPORTED',
-      desc: psuWattage !== null ? 'Measured PSU power draw.' : 'PSU telemetry not exposed by hardware.',
-      temp: 'UNSUPPORTED',
-      power: psuWattage !== null ? `${psuWattage}W` : 'UNSUPPORTED',
-      headroom: 'UNSUPPORTED',
-      targetTab: 'hardware-&-thermal',
-      statusColor: psuWattage !== null ? 'bg-primary-container' : 'bg-on-surface-variant',
     },
   ];
 
@@ -367,45 +322,24 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
           </div>
         </div>
 
-        {/* Category 02: Integrated Thermal, Power Rails & Cooling Micro-Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-          <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between gap-1">
-            <SegmentedStatusBar
-              percent={psuPct ?? 0}
-              segments={10}
-              label="PSU"
-              rightText={psuWattage !== null ? `${Math.round(psuWattage)}W` : 'UNSUPPORTED'}
-              tone="auto"
-            />
+        {/* Category 02: Cooling Micro-Strip */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
+            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CPU FAN</span>
+            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+              {liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNAVAILABLE'}
+            </span>
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {psuPct !== null ? `LIVE · ${psuPct}%` : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
+              {liveConnected && profile.cpuFanRpm != null ? 'LIVE · HWiNFO' : 'HWiNFO · OFFLINE'}
             </span>
           </div>
           <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
-            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">RAILS / VCORE</span>
+            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CHASSIS FAN</span>
             <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
-              {liveConnected && profile.cpuVcore != null ? `${profile.cpuVcore.toFixed(3)} V` : 'UNSUPPORTED'}
+              {liveConnected && profile.sysFanRpm != null ? `${profile.sysFanRpm} RPM` : 'UNAVAILABLE'}
             </span>
             <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {liveConnected && profile.cpuVcore != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
-            </span>
-          </div>
-          <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
-            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">COOLING FANS</span>
-            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
-              {liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNSUPPORTED'}
-            </span>
-            <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {liveConnected && profile.cpuFanRpm != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
-            </span>
-          </div>
-          <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
-            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CPU PKG PWR</span>
-            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
-              {liveConnected && profile.cpuPower != null ? `${profile.cpuPower.toFixed(1)} W` : 'UNSUPPORTED'}
-            </span>
-            <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {liveConnected && profile.cpuPower != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
+              {liveConnected && profile.sysFanRpm != null ? 'LIVE · HWiNFO' : 'HWiNFO · OFFLINE'}
             </span>
           </div>
         </div>
