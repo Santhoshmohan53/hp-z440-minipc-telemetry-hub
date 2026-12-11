@@ -16,6 +16,7 @@ import http.client
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import socket
@@ -622,11 +623,14 @@ class LibreHardwareMonitorReader:
                     elif "/fan/" in sid and "rpm" in val_str.lower():
                         rpm = int(round(num))
                         if rpm > 0:
-                            fan_rpms.append(rpm)
-                            if "cpu" in text:
-                                result.setdefault("cpu_fan_rpm", rpm)
-                            elif "chassis" in text or "rear" in text or "front" in text or "sys" in text:
-                                result.setdefault("system_fan_rpm", rpm)
+                            if "/gpu-" in sid:
+                                result.setdefault("gpu_fan_rpm", rpm)
+                            else:
+                                fan_rpms.append(rpm)
+                                if "cpu" in text:
+                                    result.setdefault("cpu_fan_rpm", rpm)
+                                elif "chassis" in text or "rear" in text or "front" in text or "sys" in text:
+                                    result.setdefault("system_fan_rpm", rpm)
             for child in node.get("Children") or []:
                 if isinstance(child, dict):
                     walk(child)
