@@ -297,15 +297,17 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
             <p className="font-body-base text-[10px] leading-[13px] text-on-surface-variant mb-1.5 line-clamp-2">
               {activeInfo.desc}
             </p>
-            <div className="grid grid-cols-3 gap-1 mb-1.5 text-center">
+            <div className={`grid ${activeInfo.power !== 'UNSUPPORTED' ? 'grid-cols-3' : 'grid-cols-2'} gap-1 mb-1.5 text-center`}>
               <div className="bg-surface-container-high/80 rounded px-1 py-0.5">
                 <div className="font-kpi-label text-[8px] text-on-surface-variant">TEMP</div>
                 <div className="font-mono-data text-[10px] text-on-surface tabular-nums">{activeInfo.temp}</div>
               </div>
-              <div className="bg-surface-container-high/80 rounded px-1 py-0.5">
-                <div className="font-kpi-label text-[8px] text-on-surface-variant">PWR</div>
-                <div className="font-mono-data text-[10px] text-on-surface tabular-nums">{activeInfo.power}</div>
-              </div>
+              {activeInfo.power !== 'UNSUPPORTED' && (
+                <div className="bg-surface-container-high/80 rounded px-1 py-0.5">
+                  <div className="font-kpi-label text-[8px] text-on-surface-variant">PWR</div>
+                  <div className="font-mono-data text-[10px] text-on-surface tabular-nums">{activeInfo.power}</div>
+                </div>
+              )}
               <div className="bg-surface-container-high/80 rounded px-1 py-0.5">
                 <div className="font-kpi-label text-[8px] text-on-surface-variant">MARGIN</div>
                 <div className="font-mono-data text-[10px] text-primary tabular-nums">{activeInfo.headroom}</div>

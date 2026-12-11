@@ -242,18 +242,10 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
         {
           name: 'LLAMA.CPP',
           model: profile.activeModel || 'UNAVAILABLE',
-          tps: profile.tokensPerSec !== null ? `${tokensPerSec} t/s` : 'UNAVAIL',
-          queue: profile.concurrentReq !== null ? `${profile.concurrentReq} req` : '—',
+          tps: tokensPerSec !== null ? `${tokensPerSec} t/s` : (profile.lifetimeGenTps != null ? `${profile.lifetimeGenTps} avg t/s` : 'IDLE'),
+          queue: profile.concurrentReq !== null ? `${profile.concurrentReq}/${profile.slotsTotal ?? 1} slots` : '—',
           quant: profile.inferenceState ?? '—',
           state: profile.inferenceState === 'INFERRING' ? ('ACTIVE' as const) : ('IDLE' as const),
-        },
-        {
-          name: 'OLLAMA',
-          model: profile.ollama?.online && profile.ollama.models.length > 0 ? profile.ollama.models[0].name : 'NOT RUNNING',
-          tps: 'UNAVAIL',
-          queue: '—',
-          quant: profile.ollama?.state ?? 'STOPPED',
-          state: 'IDLE' as const,
         },
       ]
     : [{ name: 'OFFLINE', model: 'COLLECTOR DISCONNECTED', tps: 'UNAVAIL', queue: '—', quant: '—', state: 'IDLE' as const }];
@@ -281,15 +273,27 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     { id: 'dag-emit', label: 'EMIT', metric: 'UNAVAIL', state: 'ok', detailRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' }] },
   ];
 
-  // Category 10: Memory Retrieval Tiers B0..B5 (NOT IMPLEMENTED — no synthetic figures)
-  const memoryTierCells: HeatmapCellItem[] = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5'].map((t) => ({
-    id: `mem-${t.toLowerCase()}`,
-    label: t,
-    valueText: 'UNAVAIL',
-    intensity: 0,
-    status: 'ok' as const,
-    tooltipRows: [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' as const }],
-  }));
+  // Category 10: Memory Retrieval Tiers B0..B5 (live vault_cortex.db telemetry)
+  const memoryTierCells: HeatmapCellItem[] = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5'].map((t) => {
+    const layer = profile.memoryLayers?.layers?.find((l) => l.id === t);
+    const live = Boolean(isVerified && liveConnected && profile.memoryLayers?.available && layer?.implemented);
+    return {
+      id: `mem-${t.toLowerCase()}`,
+      label: t,
+      valueText: live ? (layer?.query_latency_ms != null ? `${layer.query_latency_ms}ms` : 'LIVE') : 'UNAVAIL',
+      intensity: live ? 100 : 0,
+      status: 'ok' as const,
+      tooltipRows: live && layer
+        ? [
+            { label: 'Tier', value: layer.name, tone: 'primary' as const },
+            { label: 'Indexed', value: layer.indexed_count.toLocaleString(), tone: 'primary' as const },
+            ...(layer.vector_count != null ? [{ label: 'Vectors', value: layer.vector_count.toLocaleString(), tone: 'muted' as const }] : []),
+            ...(layer.query_latency_ms != null ? [{ label: 'Latency', value: `${layer.query_latency_ms} ms`, tone: 'primary' as const }] : []),
+            { label: 'Status', value: 'LIVE', tone: 'primary' as const },
+          ]
+        : [{ label: 'Status', value: 'NOT IMPLEMENTED', tone: 'muted' as const }],
+    };
+  });
 
   // Category 13: Services & Containers (reflects live collector state)
   const servicesList = liveConnected && isVerified
@@ -435,7 +439,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             onDrillDown={() => onNavigate('cpu-&-gpu')}
             drillLabel="CPU"
           >
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className={`grid ${cpuPower !== null ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5`}>
               <MicroKpiCard
                 label="UTIL"
                 value={cpuUtil ?? 'UNSUPP'}
@@ -488,33 +492,30 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   ],
                 }}
               />
-              <MicroKpiCard
-                label="PWR"
-                value={cpuPower !== null ? cpuPower : 'N/A'}
-                unit={cpuPower !== null ? 'W' : ''}
-                sparkData={cpuPowerTrend.series}
-                sparkBaseline={cpuPowerTrend.prevWindowAvg}
-                sparkColor={getTrendPalette(cpuPowerTrend.direction, 'lower-good').strokeColor}
-                trend={
-                  cpuPower !== null
-                    ? {
-                        direction: cpuPowerTrend.direction,
-                        polarity: 'lower-good',
-                        deltaText: formatSignedDelta(cpuPowerTrend.deltaAbs, 'W', 0),
-                        timeWindow,
-                        metricName: 'CPU Package Power',
-                      }
-                    : undefined
-                }
-                hoverDetail={{
-                  title: 'CPU Power Envelope',
-                  rows: [
-                    { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
-                    { label: 'VCORE Rail', value: 'UNAVAILABLE', tone: 'muted' },
-                    { label: 'Power Share', value: profile.cpuTdp && cpuPower !== null ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'N/A', tone: 'tertiary' },
-                  ],
-                }}
-              />
+              {cpuPower !== null && (
+                <MicroKpiCard
+                  label="PWR"
+                  value={cpuPower}
+                  unit="W"
+                  sparkData={cpuPowerTrend.series}
+                  sparkBaseline={cpuPowerTrend.prevWindowAvg}
+                  sparkColor={getTrendPalette(cpuPowerTrend.direction, 'lower-good').strokeColor}
+                  trend={{
+                    direction: cpuPowerTrend.direction,
+                    polarity: 'lower-good',
+                    deltaText: formatSignedDelta(cpuPowerTrend.deltaAbs, 'W', 0),
+                    timeWindow,
+                    metricName: 'CPU Package Power',
+                  }}
+                  hoverDetail={{
+                    title: 'CPU Power Envelope',
+                    rows: [
+                      { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
+                      { label: 'Power Share', value: profile.cpuTdp ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'N/A', tone: 'tertiary' },
+                    ],
+                  }}
+                />
+              )}
               <MicroKpiCard
                 label="CLK"
                 value={cpuClock ?? 'UNSUPP'}
@@ -811,23 +812,18 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               />
               <MicroKpiCard
                 label="PROMPT"
-                value={promptEval ?? 'UNSUPP'}
+                value={promptEval ?? (profile.lifetimePromptTps != null ? `${profile.lifetimePromptTps}` : 'IDLE')}
                 sparkData={promptEvalTrend.series}
                 sparkColor={getTrendPalette(promptEvalTrend.direction, 'higher-good').strokeColor}
               />
               <MicroKpiCard
-                label="TTFT"
-                value={ttftMs ?? 'UNSUPP'}
-                unit={ttftMs !== null ? 'ms' : ''}
-                sparkData={ttftTrend.series}
-                sparkColor={getTrendPalette(ttftTrend.direction, 'lower-good').strokeColor}
+                label="CTX"
+                value={profile.contextSize != null ? profile.contextSize : 'UNAVAIL'}
               />
               <MicroKpiCard
-                label="E2E"
-                value={e2eLatencyS ?? 'UNSUPP'}
+                label={e2eLatencyS !== null ? 'E2E' : 'SLOTS'}
+                value={e2eLatencyS !== null ? e2eLatencyS : (profile.slotsTotal != null ? `${profile.concurrentReq ?? 0}/${profile.slotsTotal}` : 'UNAVAIL')}
                 unit={e2eLatencyS !== null ? 's' : ''}
-                sparkData={e2eTrend.series}
-                sparkColor={getTrendPalette(e2eTrend.direction, 'lower-good').strokeColor}
               />
             </div>
 
@@ -835,17 +831,17 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               title="KV Cache Allocation"
               align="right"
               rows={[
-                { label: 'Active Fill', value: 'UNAVAILABLE', tone: 'muted' },
-                { label: 'Context Win', value: 'UNAVAILABLE', tone: 'muted' },
-                { label: 'Evictions', value: 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Active Fill', value: kvCacheTokens !== null ? `${kvCacheTokens} tok` : '0 tok', tone: 'primary' },
+                { label: 'Context Win', value: profile.contextSize != null ? `${profile.contextSize} tok` : 'UNAVAILABLE', tone: 'muted' },
+                { label: 'Batch Size', value: profile.batchSize != null ? `${profile.batchSize}` : '—', tone: 'muted' },
               ]}
             >
               <CircularGauge
-                value={0}
+                value={profile.contextSize && kvCacheTokens !== null ? Math.min(100, Math.round((kvCacheTokens / profile.contextSize) * 100)) : 0}
                 label="KV"
                 size={48}
                 strokeColor="#e4c4ff"
-                valueText="UNAVAIL"
+                valueText={profile.contextSize ? `${kvCacheTokens !== null ? Math.min(100, Math.round((kvCacheTokens / profile.contextSize) * 100)) : 0}%` : 'UNAVAIL'}
               />
             </HoverDetailPanel>
           </div>
@@ -973,48 +969,58 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           title="Agents & Workflow DAG"
           icon="account_tree"
           accent="blue"
-          inactive
+          inactive={!profile.agents?.configured}
           colSpanClass="col-span-1 xl:col-span-3"
           onDrillDown={() => onNavigate('agents-&-workflows')}
           drillLabel="DAG"
         >
           <div className="grid grid-cols-2 gap-1.5">
             <MicroKpiCard
-              label="ACTIVE CHAINS"
+              label="ACTIVE PROCS"
               value={activeWorkloads !== null ? activeWorkloads : 'NOT CONFIGURED'}
-              valueColor="text-on-surface-variant"
+              valueColor={profile.agents?.configured ? 'text-primary' : 'text-on-surface-variant'}
               sublabel={profile.agents?.configured ? 'LIVE' : 'NO ORCHESTRATOR'}
               hoverDetail={{
                 title: 'Active Agent Fleet',
-                rows: [{ label: 'Status', value: profile.agents?.status ?? 'NOT_CONFIGURED', tone: 'muted' }],
+                rows: [
+                  { label: 'Status', value: profile.agents?.status ?? 'NOT_CONFIGURED', tone: 'primary' },
+                  { label: 'Orchestrator', value: profile.agents?.orchestrator ?? 'NONE', tone: 'muted' },
+                ],
               }}
             />
             <MicroKpiCard
-              label="QUEUE DEPTH"
-              value={queueDepth !== null ? queueDepth : 'NOT CONFIGURED'}
-              valueColor="text-on-surface-variant"
-              sublabel={profile.agents?.discovered_processes?.length ? `${profile.agents.discovered_processes.length} proc` : 'NO QUEUE'}
+              label="ORCHESTRATOR"
+              value={profile.agents?.configured ? 'LANGGRAPH' : 'NONE'}
+              valueColor={profile.agents?.configured ? 'text-on-surface' : 'text-on-surface-variant'}
+              sublabel={profile.agents?.orchestrator ? profile.agents.orchestrator.replace('LangGraph Dev ', '') : 'OFFLINE'}
               hoverDetail={{
-                title: 'Scheduler Queue',
-                rows: [{ label: 'Status', value: 'NOT CONFIGURED', tone: 'muted' }],
+                title: 'Agent Orchestrator',
+                rows: [{ label: 'Endpoint', value: profile.agents?.orchestrator ?? 'NOT CONFIGURED', tone: 'primary' }],
               }}
             />
           </div>
 
-          <SegmentedStatusBar
-            percent={completionPct ?? 0}
-            segments={14}
-            label="DAG COMPLETION"
-            rightText={completionPct !== null ? `${completionPct}%` : 'NOT CONFIGURED'}
-            tone="cyan"
-          />
-
-          <div className="bg-surface-container-lowest/85 rounded-lg p-1.5 border border-outline-variant/15 flex flex-col gap-1">
-            <div className="flex items-center justify-between font-mono-data text-[8.5px] text-on-surface-variant">
-              <span className="uppercase">5-STAGE PIPELINE LATENCY</span>
-              <span className="text-primary">HOVER STAGE</span>
-            </div>
-            <CompactTimeline nodes={dagNodes} />
+          <div className="flex flex-col gap-1">
+            {(profile.agents?.discovered_processes ?? []).slice(0, 3).map((proc) => (
+              <div
+                key={proc.pid}
+                className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-2 font-mono-data text-[10px]"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary-container shrink-0" />
+                  <span className="text-on-surface font-bold truncate">{proc.name}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 text-on-surface-variant">
+                  <span>PID {proc.pid}</span>
+                  <span className="text-primary">{Math.round(proc.ram_mb)} MB</span>
+                </div>
+              </div>
+            ))}
+            {(!profile.agents?.discovered_processes || profile.agents.discovered_processes.length === 0) && (
+              <div className="bg-surface-container-lowest/85 rounded px-2 py-1.5 border border-outline-variant/15 font-mono-data text-[10px] text-on-surface-variant text-center">
+                {profile.agents?.configured ? 'NO AGENT PROCESSES DETECTED' : 'ORCHESTRATOR NOT CONFIGURED'}
+              </div>
+            )}
           </div>
         </CockpitPanel>
 
@@ -1042,11 +1048,10 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
               sparkColor={getTrendPalette(queryLatTrend.direction, 'lower-good').strokeColor}
             />
             <MicroKpiCard
-              label="RECALL@10"
-              value={recallAt10 !== null ? recallAt10.toFixed(2) : 'UNSUPP'}
+              label={recallAt10 !== null ? 'RECALL@10' : 'INDEX SIZE'}
+              value={recallAt10 !== null ? recallAt10.toFixed(2) : (profile.memoryLayers?.index_size_mb != null ? profile.memoryLayers.index_size_mb : 'UNSUPP')}
+              unit={recallAt10 === null && profile.memoryLayers?.index_size_mb != null ? 'MB' : ''}
               valueColor="text-tertiary-container"
-              sparkData={recallTrend.series}
-              sparkColor={getTrendPalette(recallTrend.direction, 'higher-good').strokeColor}
             />
           </div>
 
