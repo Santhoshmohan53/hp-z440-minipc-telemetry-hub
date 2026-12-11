@@ -39,7 +39,14 @@ LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8089")
 SERVICE_PORTS = {
     "llama_cpp": {"port": 8089, "health_path": "/health", "critical": True},
     "z440_inference": {"port": 8099, "health_path": "/health", "critical": True},
-    "z440_monitor": {"port": 8110, "health_path": "/health", "critical": False},
+    "agent_hub": {"port": 8096, "health_path": None, "critical": False},
+    "open_webui": {"port": 8097, "health_path": None, "critical": False},
+    "whisper_stt": {"port": 8095, "health_path": None, "critical": False},
+    "mcp_memory": {"port": 8001, "health_path": "/health", "critical": True},
+    "mcp_system": {"host": "127.0.0.2", "port": 8002, "health_path": "/health", "critical": True},
+    "chatgpt_gateway": {"port": 8101, "health_path": None, "critical": False},
+    "langgraph_2024": {"port": 2024, "health_path": None, "critical": False},
+    "langgraph_2025": {"port": 2025, "health_path": None, "critical": False},
     "media_harvester": {"port": 8120, "health_path": "/health", "critical": False},
 }
 
@@ -1258,20 +1265,21 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
 
         services = {}
         for name, cfg in SERVICE_PORTS.items():
+            host = cfg.get("host", "127.0.0.1")
             port = cfg["port"]
             health_path = cfg["health_path"]
             listening = False
             http_status = None
             online = False
             try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                with socket.create_connection((host, port), timeout=0.25):
                     listening = True
             except OSError:
                 listening = False
 
             if listening and health_path:
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{health_path}", timeout=0.4) as r:
+                    with urllib.request.urlopen(f"http://{host}:{port}{health_path}", timeout=0.4) as r:
                         http_status = r.status
                         online = 200 <= r.status < 400
                 except Exception:
@@ -1512,12 +1520,13 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             stor_data["source_timestamp"] = now_iso
             stor_data["quality"] = "LIVE"
 
-        agent_procs = [p for p in processes if any(k in str(p.get("name", "")).lower() for k in ("hermes", "agy", "antigravity"))]
+        agent_procs = [p for p in processes if any(k in str(p.get("name", "")).lower() for k in ("hermes", "agy", "antigravity", "langgraph"))]
+        lg_ports = [p for k, p in (("langgraph_2024", 2024), ("langgraph_2025", 2025)) if services.get(k, {}).get("online")]
         agents_payload = {
-            "configured": False,
-            "orchestrator": None,
-            "status": "NOT_CONFIGURED",
-            "reason": "No agent orchestrator endpoint configured",
+            "configured": bool(lg_ports),
+            "orchestrator": f"LangGraph Dev ({', '.join(f':{p}' for p in lg_ports)})" if lg_ports else None,
+            "status": "LIVE" if lg_ports else "NOT_CONFIGURED",
+            "reason": None if lg_ports else "No agent orchestrator endpoint configured",
             "discovered_processes": agent_procs,
             "source_timestamp": now_iso,
         }
