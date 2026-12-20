@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import type { LiveCorrelationPair } from '../App';
+import React, { useState } from 'react';
+import type { LiveCorrelationMeta, LiveCorrelationPair } from '../App';
 import { MachineId, MachineProfile, TimeWindow } from '../types/telemetry';
 
 interface CorrelationRcaViewProps {
@@ -7,106 +7,43 @@ interface CorrelationRcaViewProps {
   profile?: MachineProfile;
   liveConnected?: boolean;
   liveCorrelations?: LiveCorrelationPair[];
+  liveCorrMeta?: LiveCorrelationMeta | null;
+  onRefreshCorrelations?: () => Promise<void> | void;
   timeWindow: TimeWindow;
   liveTick: number;
   isLiveStream: boolean;
 }
 
 type CorrMethod = 'pearson' | 'spearman';
-type ChainKey = 'vram' | 'thermal' | 'pcie' | null;
-
-const METRICS = ['VRAM', 'TTFT', 'TEMP', 'CLK', 'PCIE', 'ECC'] as const;
-
-const FULL_NAMES: Record<(typeof METRICS)[number], string> = {
-  VRAM: 'VRAM_PRESSURE',
-  TTFT: 'TTFT_MS',
-  TEMP: 'CPU_TEMP_C',
-  CLK: 'BOOST_CLK_GHZ',
-  PCIE: 'PCIE_BW_GBS',
-  ECC: 'ECC_CORR_ERR',
-};
-
-const MATRIX_DATA: Record<CorrMethod, number[][]> = {
-  pearson: [
-    [1.0, 0.94, 0.42, -0.38, 0.72, 0.18],
-    [0.94, 1.0, 0.39, -0.35, 0.68, 0.15],
-    [0.42, 0.39, 1.0, -0.87, 0.29, 0.44],
-    [-0.38, -0.35, -0.87, 1.0, -0.24, -0.31],
-    [0.72, 0.68, 0.29, -0.24, 1.0, 0.11],
-    [0.18, 0.15, 0.44, -0.31, 0.11, 1.0],
-  ],
-  spearman: [
-    [1.0, 0.91, 0.45, -0.41, 0.69, 0.21],
-    [0.91, 1.0, 0.41, -0.37, 0.65, 0.19],
-    [0.45, 0.41, 1.0, -0.89, 0.33, 0.48],
-    [-0.41, -0.37, -0.89, 1.0, -0.28, -0.34],
-    [0.69, 0.65, 0.33, -0.28, 1.0, 0.14],
-    [0.21, 0.19, 0.48, -0.34, 0.14, 1.0],
-  ],
-};
-
-function getCellStyle(val: number): string {
-  if (val === 1) return 'bg-surface-container-highest text-on-surface';
-  if (val >= 0.7) return 'bg-primary-container text-on-primary-container font-bold';
-  if (val >= 0.3) return 'bg-secondary-container/60 text-on-secondary-container';
-  if (val <= -0.7) return 'bg-error-container text-on-error-container font-bold';
-  if (val <= -0.3) return 'bg-error-container/40 text-error';
-  return 'bg-surface-container-low text-on-surface-variant';
-}
 
 export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
   liveConnected = false,
   liveCorrelations = [],
+  liveCorrMeta = null,
+  onRefreshCorrelations,
   timeWindow,
 }) => {
   const [method, setMethod] = useState<CorrMethod>('pearson');
-  const [selectedCell, setSelectedCell] = useState<[number, number]>([0, 1]);
   const [sweeping, setSweeping] = useState(false);
-  const [highlightedChain, setHighlightedChain] = useState<ChainKey>(null);
-  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
-
-  const matrix = MATRIX_DATA[method];
-  const strongestPos = liveCorrelations.filter((p) => p.r > 0).sort((a, b) => b.r - a.r)[0];
-  const strongestNeg = liveCorrelations.filter((p) => p.r < 0).sort((a, b) => a.r - b.r)[0];
-  const strongPairs = liveCorrelations.filter((p) => Math.abs(p.r) >= 0.7);
   const [selectedPairIdx, setSelectedPairIdx] = useState<number>(0);
+
+  const getCoeff = (p: LiveCorrelationPair): number =>
+    method === 'spearman' && typeof p.spearman_rho === 'number' ? p.spearman_rho : p.r;
+
+  const strongestPos = [...liveCorrelations].filter((p) => getCoeff(p) > 0).sort((a, b) => getCoeff(b) - getCoeff(a))[0];
+  const strongestNeg = [...liveCorrelations].filter((p) => getCoeff(p) < 0).sort((a, b) => getCoeff(a) - getCoeff(b))[0];
+  const strongPairs = liveCorrelations.filter((p) => Math.abs(getCoeff(p)) >= 0.7);
   const activePair = liveCorrelations[selectedPairIdx] ?? liveCorrelations[0] ?? null;
-  const [rowIdx, colIdx] = selectedCell;
-  const val = matrix[rowIdx][colIdx];
-  const r2 = (val * val).toFixed(3);
-  const sign = val > 0 ? '+' : '';
-  const pairTitle = activePair
-    ? `${activePair.x_label} ↔ ${activePair.y_label}`
-    : `${FULL_NAMES[METRICS[rowIdx]]} ↔ ${FULL_NAMES[METRICS[colIdx]]}`;
+  const activeVal = activePair ? getCoeff(activePair) : 0;
+  const coeffLabel = method === 'spearman' ? 'ρ' : 'r';
 
-  const scatterDots = useMemo(() => {
-    const dots: { cx: number; cy: number }[] = [];
-    for (let k = 0; k < 22; k++) {
-      const x = 32 + k * 12;
-      const trend = val >= 0 ? 86 - k * 3.1 : 20 + k * 3.1;
-      const jitter = ((k * 17) % 15) - 7;
-      const y = Math.max(12, Math.min(90, trend + jitter * (1.2 - Math.abs(val))));
-      dots.push({ cx: x, cy: +y.toFixed(1) });
-    }
-    return dots;
-  }, [val]);
-
-  const handleRunSweep = () => {
+  const handleRunSweep = async () => {
     setSweeping(true);
-    window.setTimeout(() => {
+    try {
+      await onRefreshCorrelations?.();
+    } finally {
       setSweeping(false);
-      setSelectedCell([0, 1]);
-    }, 600);
-  };
-
-  const handleCopyCmd = (cmd: string) => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(cmd).catch(() => undefined);
     }
-    setCopiedCmd(cmd);
-    window.setTimeout(() => {
-      setCopiedCmd((prev) => (prev === cmd ? null : prev));
-    }, 1200);
   };
 
   return (
@@ -121,10 +58,12 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
             </span>
           </div>
           <span className="px-space-sm py-space-xs rounded-full bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-            CALCULATED · 1.2s AGO
+            {liveConnected ? 'CALCULATED · 15s CADENCE' : 'OFFLINE'}
           </span>
           <span className="font-mono-data text-mono-data text-on-surface-variant">
-            N = 3,600 SAMPLES · {timeWindow.toUpperCase()} WINDOW
+            {liveCorrMeta?.total_rows !== undefined
+              ? `N = ${liveCorrMeta.total_rows} / ${liveCorrMeta.expected_samples ?? '—'} SAMPLES · ${(liveCorrMeta.window ?? timeWindow).toUpperCase()} WINDOW`
+              : `N = ${activePair?.n ?? 0} SAMPLES · ${timeWindow.toUpperCase()} WINDOW`}
           </span>
         </div>
 
@@ -288,7 +227,8 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-xs font-mono-data text-mono-data">
                 {liveCorrelations.map((pair, idx) => {
                   const isSelected = idx === selectedPairIdx;
-                  const pSign = pair.r > 0 ? '+' : '';
+                  const cVal = getCoeff(pair);
+                  const pSign = cVal > 0 ? '+' : '';
                   return (
                     <button
                       key={`${pair.x_label}-${pair.y_label}`}
@@ -304,13 +244,13 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                         <span className="text-on-surface truncate">
                           {pair.x_label} ↔ {pair.y_label}
                         </span>
-                        <span className={`font-bold tabular-nums ${pair.r >= 0 ? 'text-primary' : 'text-error'}`}>
-                          {pSign}
-                          {pair.r.toFixed(3)}
+                        <span className={`font-bold tabular-nums ${cVal >= 0 ? 'text-primary' : 'text-error'}`}>
+                          {coeffLabel}={pSign}
+                          {cVal.toFixed(3)}
                         </span>
                       </div>
                       <div className="text-[11px] text-on-surface-variant mt-1">
-                        n={pair.n} · p={pair.p_value !== undefined ? pair.p_value.toFixed(4) : '—'} · CI95 [{pair.ci_low !== undefined ? pair.ci_low.toFixed(2) : '—'}, {pair.ci_high !== undefined ? pair.ci_high.toFixed(2) : '—'}]
+                        n={pair.n}{pair.n_eff !== undefined ? ` (eff=${pair.n_eff})` : ''} · p={pair.p_value !== undefined ? pair.p_value.toFixed(4) : '—'} · CI95 [{pair.ci_low !== undefined ? pair.ci_low.toFixed(2) : '—'}, {pair.ci_high !== undefined ? pair.ci_high.toFixed(2) : '—'}]
                       </div>
                     </button>
                   );
@@ -330,14 +270,14 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                 {activePair ? (
                   <div className="flex flex-wrap items-baseline gap-space-md mt-space-xs font-mono-data text-mono-data">
                     <span className="font-kpi-value text-kpi-value text-primary tabular-nums">
-                      {activePair.r >= 0 ? '+' : ''}
-                      {activePair.r.toFixed(3)}
+                      {coeffLabel}={activeVal >= 0 ? '+' : ''}
+                      {activeVal.toFixed(3)}
                     </span>
                     <span className="text-on-surface-variant tabular-nums">
-                      R² = {(activePair.r * activePair.r).toFixed(3)}
+                      R² = {(activeVal * activeVal).toFixed(3)}
                     </span>
                     <span className="text-secondary tabular-nums">
-                      p = {activePair.p_value !== undefined ? activePair.p_value.toFixed(4) : '—'} (n={activePair.n})
+                      p = {activePair.p_value !== undefined ? activePair.p_value.toFixed(4) : '—'} (n={activePair.n}{activePair.n_eff !== undefined ? `, eff=${activePair.n_eff}` : ''})
                     </span>
                     <span className="text-on-surface-variant tabular-nums">
                       95% CI [{activePair.ci_low !== undefined ? activePair.ci_low.toFixed(3) : '—'}, {activePair.ci_high !== undefined ? activePair.ci_high.toFixed(3) : '—'}]
@@ -345,7 +285,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                   </div>
                 ) : (
                   <div className="font-mono-data text-mono-data text-on-surface-variant">
-                    Awaiting real correlation pairs from /api/correlations.
+                    Awaiting real correlation pairs from /api/telemetry/correlations.
                   </div>
                 )}
               </div>
@@ -413,7 +353,8 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
             </div>
 
             <div className="bg-surface-container-lowest rounded-xl p-space-md font-mono-data text-mono-data text-on-surface-variant">
-              NOT IMPLEMENTED — Granger causality DAG is not computed by the collector. Only non-causal Pearson r with Fisher-z 95% CI is provided.
+              {liveCorrMeta?.granger_reason ||
+                'NOT IMPLEMENTED — Granger causality DAG requires stationary, evenly spaced series; only non-causal Pearson r / Spearman ρ with Bartlett-adjusted CI are reported.'}
             </div>
           </div>
         </div>
@@ -425,11 +366,28 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
                 Lagged Cross-Correlation
               </h2>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">NOT IMPLEMENTED</span>
+              <span className="font-mono-data text-mono-data text-primary">
+                {activePair && activePair.best_lag_sec !== undefined ? 'CALCULATED (±60s)' : 'PENDING'}
+              </span>
             </div>
-            <div className="bg-surface-container-lowest rounded-xl p-space-md font-mono-data text-mono-data text-on-surface-variant">
-              UNAVAILABLE — Lagged cross-correlation sweep is not implemented in the backend collector.
-            </div>
+            {activePair && activePair.best_lag_sec !== undefined ? (
+              <div className="bg-surface-container-lowest rounded-xl p-space-md flex flex-col gap-2 font-mono-data text-mono-data">
+                <div className="text-on-surface font-semibold">
+                  {activePair.x_label} ↔ {activePair.y_label}
+                </div>
+                <div className="flex flex-wrap gap-4 text-on-surface-variant">
+                  <span>Best lag: <strong className="text-primary">{activePair.best_lag_sec >= 0 ? `+${activePair.best_lag_sec}` : activePair.best_lag_sec}s</strong></span>
+                  <span>Peak r: <strong className="text-primary">{activePair.best_lag_r !== undefined ? activePair.best_lag_r.toFixed(3) : '—'}</strong></span>
+                </div>
+                <div className="text-[11px] text-on-surface-variant">
+                  Positive lag indicates X leads Y in observation time (non-causal).
+                </div>
+              </div>
+            ) : (
+              <div className="bg-surface-container-lowest rounded-xl p-space-md font-mono-data text-mono-data text-on-surface-variant">
+                Awaiting backend lagged cross-correlation metrics (requires upgraded collector).
+              </div>
+            )}
           </div>
         </div>
       </section>

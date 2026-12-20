@@ -60,16 +60,31 @@ export interface LiveCorrelationPair {
   x_label: string;
   y_label: string;
   r: number;
+  spearman_rho?: number | null;
   strength: string;
   direction: string;
   n: number;
+  n_eff?: number;
   p_value?: number;
   ci_low?: number;
   ci_high?: number;
+  best_lag_steps?: number;
+  best_lag_sec?: number;
+  best_lag_r?: number;
   causal_claim?: boolean;
   evidence_tier?: string;
   summary?: string;
   cross_host?: boolean;
+}
+
+export interface LiveCorrelationMeta {
+  window?: string;
+  cadence_sec?: number;
+  total_rows?: number;
+  expected_samples?: number;
+  granger_status?: string;
+  granger_reason?: string;
+  autocorrelation_note?: string;
 }
 
 export interface LiveBaselineMetric {
@@ -165,6 +180,7 @@ export default function App() {
     minipc: { ...MACHINE_PROFILES.minipc },
   }));
   const [liveCorrelations, setLiveCorrelations] = useState<LiveCorrelationPair[]>([]);
+  const [liveCorrMeta, setLiveCorrMeta] = useState<LiveCorrelationMeta | null>(null);
   const [liveBaselines, setLiveBaselines] = useState<LiveBaselinesPayload | null>(null);
   const [liveHistory, setLiveHistory] = useState<LiveHistoryPayload | null>(null);
   const [connectivity, setConnectivity] = useState<MachineConnectivityState | null>(null);
@@ -257,16 +273,63 @@ export default function App() {
       startFallbackPolling();
     }
 
+    return () => {
+      cancelled = true;
+      if (es) es.close();
+      stopFallbackPolling();
+    };
+  }, []);
+
+  const fetchCorrelations = async (forceRefresh = false) => {
+    try {
+      const url = `/api/telemetry/correlations?window=${encodeURIComponent(timeWindow)}${forceRefresh ? '&refresh=1' : ''}`;
+      const corrRes = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (corrRes.ok) {
+        const corrData = await corrRes.json();
+        if (Array.isArray(corrData?.pairs)) {
+          setLiveCorrelations(corrData.pairs);
+          setLiveCorrMeta({
+            window: corrData.window,
+            cadence_sec: corrData.cadence_sec,
+            total_rows: corrData.total_rows,
+            expected_samples: corrData.expected_samples,
+            granger_status: corrData.granger_status,
+            granger_reason: corrData.granger_reason,
+            autocorrelation_note: corrData.autocorrelation_note,
+          });
+        }
+      }
+    } catch {
+      // Offline — keep last known state
+    }
+  };
+
+  useEffect(() => {
+    const needsAnalytics =
+      activeNav === 'master-command-centre' ||
+      activeNav === 'correlation-&-rca' ||
+      activeNav === 'baselines-&-history';
+    if (!needsAnalytics) return;
+    let cancelled = false;
     const pollAnalytics = async () => {
       try {
         const [corrRes, baseRes] = await Promise.all([
-          fetch('/api/telemetry/correlations', { headers: { Accept: 'application/json' } }),
+          fetch(`/api/telemetry/correlations?window=${encodeURIComponent(timeWindow)}`, { headers: { Accept: 'application/json' } }),
           fetch('/api/baselines', { headers: { Accept: 'application/json' } }),
         ]);
         if (!cancelled && corrRes.ok) {
           const corrData = await corrRes.json();
           if (Array.isArray(corrData?.pairs)) {
             setLiveCorrelations(corrData.pairs);
+            setLiveCorrMeta({
+              window: corrData.window,
+              cadence_sec: corrData.cadence_sec,
+              total_rows: corrData.total_rows,
+              expected_samples: corrData.expected_samples,
+              granger_status: corrData.granger_status,
+              granger_reason: corrData.granger_reason,
+              autocorrelation_note: corrData.autocorrelation_note,
+            });
           }
         }
         if (!cancelled && baseRes.ok) {
@@ -276,21 +339,23 @@ export default function App() {
           }
         }
       } catch {
-        // Ignore analytics fetch errors when offline
+        // Offline — keep last known state
       }
     };
     pollAnalytics();
     const analyticsTimer = window.setInterval(pollAnalytics, 15000);
-
     return () => {
       cancelled = true;
-      if (es) es.close();
-      stopFallbackPolling();
       window.clearInterval(analyticsTimer);
     };
-  }, []);
+  }, [activeNav, timeWindow]);
 
   useEffect(() => {
+    const needsHistory =
+      activeNav === 'master-command-centre' ||
+      activeNav === 'baselines-&-history' ||
+      activeNav === 'cpu-&-gpu';
+    if (!needsHistory) return;
     let cancelled = false;
     const pollHistory = async () => {
       try {
@@ -304,7 +369,7 @@ export default function App() {
           }
         }
       } catch {
-        // Ignore when offline
+        // Offline — keep last known state
       }
     };
     pollHistory();
@@ -313,7 +378,7 @@ export default function App() {
       cancelled = true;
       window.clearInterval(t);
     };
-  }, [timeWindow]);
+  }, [activeNav, timeWindow]);
 
   const activeCriticalCount = incidents.filter(
     (inc) => inc.status === 'active' && inc.severity === 'critical',
@@ -555,6 +620,8 @@ export default function App() {
             profile={activeProfile}
             liveConnected={liveConnected}
             liveCorrelations={liveCorrelations}
+            liveCorrMeta={liveCorrMeta}
+            onRefreshCorrelations={() => fetchCorrelations(true)}
             timeWindow={timeWindow}
             liveTick={demoTick}
             isLiveStream={isDemoPlayback}

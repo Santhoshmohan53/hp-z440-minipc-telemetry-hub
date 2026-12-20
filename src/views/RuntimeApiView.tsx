@@ -390,8 +390,12 @@ export const RuntimeApiView: React.FC<RuntimeApiViewProps> = ({
                 <span className="font-kpi-label text-kpi-label text-on-surface-variant truncate">
                   SSE CHANNELS
                 </span>
-                <span className="font-kpi-value text-kpi-value text-on-surface-variant tabular-nums">UNAVAIL</span>
-                <span className="font-mono-data text-mono-data text-on-surface-variant">No gauge probe</span>
+                <span className="font-kpi-value text-kpi-value text-primary tabular-nums">
+                  {apiMetrics?.active_sse_connections ?? 'UNAVAIL'}
+                </span>
+                <span className="font-mono-data text-mono-data text-on-surface-variant">
+                  {apiMetrics?.active_sse_connections !== undefined ? 'Active 1 Hz streams' : 'No gauge probe'}
+                </span>
               </div>
             </div>
           </div>

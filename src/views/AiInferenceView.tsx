@@ -51,69 +51,6 @@ interface RuntimeCardData {
   footerRightColor: string;
 }
 
-const BENCHMARK_ROWS = [
-  {
-    model: 'llama3.1:8b-instruct',
-    modelColor: 'text-primary',
-    runtime: 'Ollama 0.4.7',
-    quant: 'Q8_0',
-    gen: '118.2',
-    genColor: 'text-primary',
-    evalTps: '2,340',
-    ttft: '68',
-    p95: '142',
-    vram: '5.1',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-primary-container text-on-primary-container',
-    striped: false,
-  },
-  {
-    model: 'deepseek-r1:14b-distill',
-    modelColor: 'text-tertiary',
-    runtime: 'Ollama 0.4.7',
-    quant: 'Q4_K_M',
-    gen: '64.0',
-    genColor: 'text-tertiary',
-    evalTps: '1,490',
-    ttft: '195',
-    p95: '310',
-    vram: '9.4',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-tertiary-container text-on-tertiary-container',
-    striped: true,
-  },
-  {
-    model: 'minicpm-v4.6.gguf',
-    modelColor: 'text-primary',
-    runtime: 'llama.cpp :8089',
-    quant: 'AVX2 4T',
-    gen: '18.4',
-    genColor: 'text-primary',
-    evalTps: '92',
-    ttft: '280',
-    p95: '420',
-    vram: '0.0',
-    freshness: 'LIVE',
-    freshnessClass: 'bg-secondary-container text-on-secondary-container',
-    striped: false,
-  },
-  {
-    model: 'mistral-nemo:12b-instruct',
-    modelColor: 'text-secondary',
-    runtime: 'llama.cpp',
-    quant: 'Q6_K',
-    gen: '71.8',
-    genColor: 'text-secondary',
-    evalTps: '1,620',
-    ttft: '112',
-    p95: '228',
-    vram: '10.6',
-    freshness: 'CALCULATED',
-    freshnessClass: 'bg-secondary-container text-on-secondary-container',
-    striped: true,
-  },
-];
-
 export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
   machine,
   profile: profileProp,
@@ -216,10 +153,9 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
       : liveRuntimeCards.filter((c) => c.runtimeKey === runtimeFilter);
 
   const filterButtons: { key: RuntimeFilter; label: string }[] = [
-    { key: 'all', label: 'ALL (4)' },
-    { key: 'ollama', label: 'OLLAMA' },
-    { key: 'vllm', label: 'vLLM' },
+    { key: 'all', label: `ALL (${liveRuntimeCards.length})` },
     { key: 'llamacpp', label: 'LLAMA.CPP' },
+    { key: 'ollama', label: 'OLLAMA' },
   ];
 
   return (
@@ -343,21 +279,27 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
           <div className="flex items-baseline justify-between gap-space-sm">
             <div className="flex items-baseline gap-space-xs">
               <span className="font-kpi-value-hero text-kpi-value-hero text-secondary tabular-nums">
-                {machine === 'z440' ? 7 : profile.concurrentReq}
+                {profile.concurrentReq ?? '—'}
               </span>
-              <span className="font-mono-data text-mono-data text-on-surface-variant">/ 16 slots</span>
+              <span className="font-mono-data text-mono-data text-on-surface-variant">
+                {profile.slotsTotal != null ? `/ ${profile.slotsTotal} slots` : 'slots N/A'}
+              </span>
             </div>
-            <span className="font-mono-data text-mono-data text-on-surface-variant">QUEUE: 0</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">
+              {profile.concurrentReq != null ? 'LIVE' : 'UNAVAIL'}
+            </span>
           </div>
-          <div className="grid grid-cols-8 gap-1 pt-space-xs">
-            <span className="h-2 rounded bg-primary-container" />
-            <span className="h-2 rounded bg-primary-container" />
-            <span className="h-2 rounded bg-primary-container" />
-            <span className="h-2 rounded bg-primary-container" />
-            <span className="h-2 rounded bg-secondary-container" />
-            <span className="h-2 rounded bg-secondary-container" />
-            <span className="h-2 rounded bg-secondary-container" />
-            <span className="h-2 rounded bg-surface-container-highest" />
+          <div className="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden">
+            <div
+              className="h-full bg-secondary-container"
+              style={{
+                width: `${
+                  profile.concurrentReq != null && profile.slotsTotal
+                    ? Math.min(100, Math.round((profile.concurrentReq / profile.slotsTotal) * 100))
+                    : 0
+                }%`,
+              }}
+            />
           </div>
         </div>
 
@@ -386,8 +328,16 @@ export const AiInferenceView: React.FC<AiInferenceViewProps> = ({
             </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-surface-container-lowest overflow-hidden flex">
-            <div className="h-full bg-primary-container" style={{ width: '57%' }} />
-            <div className="h-full bg-tertiary-container" style={{ width: '17%' }} />
+            <div
+              className="h-full bg-primary-container"
+              style={{
+                width: `${
+                  profile.gpuVramUsed !== null && profile.gpuVramTotal
+                    ? Math.min(100, Math.round((profile.gpuVramUsed / profile.gpuVramTotal) * 100))
+                    : 0
+                }%`,
+              }}
+            />
           </div>
         </div>
       </div>

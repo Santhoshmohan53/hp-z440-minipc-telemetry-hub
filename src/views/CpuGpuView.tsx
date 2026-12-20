@@ -542,54 +542,19 @@ export const CpuGpuView: React.FC<CpuGpuViewProps> = ({
               </div>
               <div className="flex items-center gap-space-md">
                 <span className="flex items-center gap-space-xs font-mono-data text-mono-data text-primary">
-                  <span className="w-2.5 h-0.5 bg-primary-container inline-block" /> {profile.gpuPower}W PWR
+                  <span className="w-2.5 h-0.5 bg-primary-container inline-block" /> {profile.gpuPower !== null && profile.gpuPower !== undefined ? `${profile.gpuPower}W PWR` : 'PWR N/A'}
                 </span>
                 <span className="flex items-center gap-space-xs font-mono-data text-mono-data text-tertiary">
-                  <span className="w-2.5 h-0.5 bg-tertiary-container inline-block" /> {profile.gpuTemp}°C TEMP
+                  <span className="w-2.5 h-0.5 bg-tertiary-container inline-block" /> {profile.gpuTemp !== null && profile.gpuTemp !== undefined ? `${profile.gpuTemp}°C TEMP` : 'TEMP N/A'}
                 </span>
-                <span className="px-space-sm py-space-xs rounded bg-primary-container text-on-primary-container font-badge-caps text-badge-caps uppercase">
-                  LIVE
+                <span className="px-space-sm py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
+                  NO HISTORY SERIES
                 </span>
               </div>
             </div>
 
-            <div className="bg-surface-container-lowest rounded-xl p-space-md">
-              <svg className="w-full h-44 overflow-visible" viewBox="0 0 600 180">
-                <line className="text-error" stroke="currentColor" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="600" y1="25" y2="25" />
-                <text className="text-error font-mono-data text-mono-data" fill="currentColor" x="4" y="18">
-                  200W TDP
-                </text>
-                <path
-                  className="text-primary-container/15"
-                  d="M0,110 L50,95 L100,80 L150,88 L200,60 L250,48 L300,55 L350,40 L400,45 L450,38 L500,44 L550,36 L600,42 L600,170 L0,170 Z"
-                  fill="currentColor"
-                />
-                <polyline
-                  className="text-primary-container"
-                  fill="none"
-                  points="0,110 50,95 100,80 150,88 200,60 250,48 300,55 350,40 400,45 450,38 500,44 550,36 600,42"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2.5"
-                />
-                <polyline
-                  className="text-tertiary-container"
-                  fill="none"
-                  points="0,135 50,128 100,120 150,118 200,108 250,102 300,98 350,92 400,90 450,88 500,86 550,85 600,84"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                />
-              </svg>
-              <div className="flex items-center justify-between font-mono-data text-mono-data text-on-surface-variant pt-space-xs">
-                <span>-60m</span>
-                <span>-45m</span>
-                <span>-30m</span>
-                <span>-15m</span>
-                <span>NOW</span>
-              </div>
+            <div className="bg-surface-container-lowest rounded-xl p-space-md flex items-center justify-center h-44 font-mono-data text-mono-data text-on-surface-variant text-center">
+              UNAVAILABLE — GPU power history is not exposed by the Quadro P400 driver; live temperature is shown in the header above.
             </div>
           </div>
         </section>

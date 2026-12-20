@@ -13,6 +13,7 @@ import argparse
 from collections import deque
 from contextlib import contextmanager
 import datetime
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
@@ -536,8 +537,12 @@ def purge_old_data():
         with get_db_connection(timeout=20.0) as conn:
             cur = conn.cursor()
             cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=RETENTION_DAYS)).isoformat()
+            audit_cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=90)).isoformat()
             cur.execute("DELETE FROM snapshots WHERE timestamp < ?", (cutoff,))
             cur.execute("DELETE FROM events WHERE timestamp < ?", (cutoff,))
+            cur.execute("DELETE FROM inference_requests WHERE timestamp < ?", (cutoff,))
+            cur.execute("DELETE FROM collection_health WHERE timestamp < ?", (cutoff,))
+            cur.execute("DELETE FROM audit_log WHERE ts_utc < ?", (audit_cutoff,))
             conn.commit()
             cur.execute("PRAGMA wal_checkpoint(PASSIVE);")
     except Exception as exc:
@@ -883,20 +888,25 @@ class AlertEngine:
             else:
                 return 400, {"error": f"Unsupported action '{action}'"}
 
+            inc_snapshot = dict(inc)
             if changed:
-                self._upsert_incident_db(inc)
-                next_state = f"state={inc['state']},ack={inc['acknowledged']},silenced={inc['silenced_until_utc']}"
-                try:
-                    with get_db_connection(timeout=5.0) as conn:
-                        conn.execute(
-                            "INSERT INTO audit_log (ts_utc, actor, action, target, prev_state, next_state, details) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                            (now_iso, actor, action, incident_id, prev_state, next_state, note_text[:200] if note_text else None),
-                        )
-                        conn.commit()
-                except Exception as exc:
-                    logger.error(f"Audit log error: {exc}")
+                inc_snapshot["notes"] = list(inc.get("notes") or [])
+            next_state = f"state={inc['state']},ack={inc['acknowledged']},silenced={inc['silenced_until_utc']}"
 
-            return 200, {"ok": True, "changed": changed, "id": incident_id, "incident": dict(inc)}
+        # Perform SQLite writes outside self.lock so disk stalls never block evaluate() or SSE.
+        if changed:
+            self._upsert_incident_db(inc_snapshot)
+            try:
+                with get_db_connection(timeout=5.0) as conn:
+                    conn.execute(
+                        "INSERT INTO audit_log (ts_utc, actor, action, target, prev_state, next_state, details) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (now_iso, actor, action, incident_id, prev_state, next_state, note_text[:200] if note_text else None),
+                    )
+                    conn.commit()
+            except Exception as exc:
+                logger.error(f"Audit log error: {exc}")
+
+        return 200, {"ok": True, "changed": changed, "id": incident_id, "incident": inc_snapshot}
 
     def get_ui_incidents(self) -> list[dict]:
         now_utc = datetime.datetime.now(datetime.timezone.utc)
@@ -1221,22 +1231,66 @@ def build_ui_payload() -> dict:
             return "UNSUPPORTED"
         return "UNSUPPORTED"
 
+    field_sources = sensor_sources.get("field_sources") if isinstance(sensor_sources.get("field_sources"), dict) else {}
+    default_sensor_src = sensor_sources.get("sensor_provider") or ("LHM" if sensor_sources.get("lhm_available") else "HWiNFO")
+    if default_sensor_src == "LHM+HWiNFO":
+        default_sensor_src = "LHM"
+
+    def _sensor_src(key: str) -> str:
+        return str(field_sources.get(key) or default_sensor_src)
+
+    def _sensor_ts(key: str) -> str | None:
+        src = _sensor_src(key)
+        if src == "LHM":
+            return sensor_sources.get("lhm_last_ok_iso") or sensors.get("source_timestamp")
+        return sensor_sources.get("hwinfo_last_ok_iso") or sensors.get("source_timestamp")
+
+    def _sensor_err(key: str, val, fallback_msg: str) -> str | None:
+        if val is not None:
+            return None
+        src = _sensor_src(key)
+        err = sensor_sources.get("lhm_error") if src == "LHM" else sensor_sources.get("hwinfo_error")
+        return err or fallback_msg
+
     ws_source_iso = ws.get("source_timestamp") or ws.get("iso_timestamp")
     ws_source_dt = _parse_iso_utc(ws_source_iso) if isinstance(ws_source_iso, str) else None
-    hwinfo_ts = sensor_sources.get("hwinfo_last_ok_iso") or sensors.get("source_timestamp")
+    hwinfo_ts = sensor_sources.get("lhm_last_ok_iso") or sensor_sources.get("hwinfo_last_ok_iso") or sensors.get("source_timestamp")
     gpu_ts = gpu.get("source_timestamp") or ws_source_iso
     cpu_ts = cpu.get("source_timestamp") or ws_source_iso
     mem_ts = mem.get("source_timestamp") or ws_source_iso
 
+    # Enrich disk inventory with LHM SSD temperatures/life/power-on-hours when matched by model
+    lhm_drive_temps = sensors.get("drive_temps") if isinstance(sensors.get("drive_temps"), dict) else {}
+    if lhm_drive_temps and disks:
+        enriched_disks = []
+        for d in disks:
+            d_copy = dict(d)
+            d_model = str(d_copy.get("model") or "").strip().lower()
+            for entry in lhm_drive_temps.values():
+                if not isinstance(entry, dict):
+                    continue
+                e_model = str(entry.get("model") or "").strip().lower()
+                if d_model and e_model and (d_model in e_model or e_model in d_model):
+                    if d_copy.get("temp_c") is None and entry.get("temp_c") is not None:
+                        d_copy["temp_c"] = entry["temp_c"]
+                        d_copy["temp_source"] = "LHM"
+                    if d_copy.get("life_pct") is None and entry.get("life_pct") is not None:
+                        d_copy["life_pct"] = entry["life_pct"]
+                    if d_copy.get("power_on_hours") is None and entry.get("power_on_hours") is not None:
+                        d_copy["power_on_hours"] = entry["power_on_hours"]
+                    break
+            enriched_disks.append(d_copy)
+        disks = enriched_disks
+
     z440_contract = {
-        "cpu_temp": _contract_field(sensors.get("cpu_temp_c") if ws_online else None, "°C", "HWiNFO", _hwinfo_quality(sensors.get("cpu_temp_c") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("cpu_temp_c") is None else None)),
-        "cpu_package_power": _contract_field(sensors.get("package_power_w") if ws_online else None, "W", "HWiNFO", _hwinfo_quality(sensors.get("package_power_w") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("package_power_w") is None else None)),
-        "cpu_vcore": _contract_field(sensors.get("vcore_v") if ws_online else None, "V", "HWiNFO", _hwinfo_quality(sensors.get("vcore_v") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("vcore_v") is None else None)),
-        "cpu_fan_rpm": _contract_field(sensors.get("cpu_fan_rpm") if ws_online else None, "RPM", "HWiNFO", _hwinfo_quality(sensors.get("cpu_fan_rpm") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("cpu_fan_rpm") is None else None)),
-        "system_fan_rpm": _contract_field(sensors.get("system_fan_rpm") if ws_online else None, "RPM", "HWiNFO", _hwinfo_quality(sensors.get("system_fan_rpm") if ws_online else None), hwinfo_ts, sensor_sources.get("hwinfo_error") or ("Sensor not exposed" if sensors.get("system_fan_rpm") is None else None)),
-        "vrm_temp": _contract_field(sensors.get("vrm_temp_c") if ws_online else None, "°C", "HWiNFO", _hwinfo_quality(sensors.get("vrm_temp_c") if ws_online else None, "vrm_temp_supported"), hwinfo_ts, "Sensor not exposed by hardware" if sensors.get("vrm_temp_c") is None else None),
-        "pch_temp": _contract_field(sensors.get("pch_temp_c") if ws_online else None, "°C", "HWiNFO", _hwinfo_quality(sensors.get("pch_temp_c") if ws_online else None, "pch_temp_supported"), hwinfo_ts, "Sensor not exposed by hardware" if sensors.get("pch_temp_c") is None else None),
-        "psu_power": _contract_field(sensors.get("psu_power_w") if ws_online else None, "W", "HWiNFO", _hwinfo_quality(sensors.get("psu_power_w") if ws_online else None, "psu_telemetry_supported"), hwinfo_ts, "PSU telemetry not exposed" if sensors.get("psu_power_w") is None else None),
+        "cpu_temp": _contract_field(sensors.get("cpu_temp_c") if ws_online else None, "°C", _sensor_src("cpu_temp_c"), _hwinfo_quality(sensors.get("cpu_temp_c") if ws_online else None), _sensor_ts("cpu_temp_c"), _sensor_err("cpu_temp_c", sensors.get("cpu_temp_c"), "Sensor not exposed")),
+        "cpu_package_power": _contract_field(sensors.get("package_power_w") if ws_online else None, "W", _sensor_src("package_power_w"), _hwinfo_quality(sensors.get("package_power_w") if ws_online else None), _sensor_ts("package_power_w"), _sensor_err("package_power_w", sensors.get("package_power_w"), "Sensor not exposed")),
+        "cpu_vcore": _contract_field(sensors.get("vcore_v") if ws_online else None, "V", _sensor_src("vcore_v"), _hwinfo_quality(sensors.get("vcore_v") if ws_online else None), _sensor_ts("vcore_v"), _sensor_err("vcore_v", sensors.get("vcore_v"), "Sensor not exposed")),
+        "cpu_fan_rpm": _contract_field(sensors.get("cpu_fan_rpm") if ws_online else None, "RPM", _sensor_src("cpu_fan_rpm"), _hwinfo_quality(sensors.get("cpu_fan_rpm") if ws_online else None), _sensor_ts("cpu_fan_rpm"), _sensor_err("cpu_fan_rpm", sensors.get("cpu_fan_rpm"), "Sensor not exposed")),
+        "system_fan_rpm": _contract_field(sensors.get("system_fan_rpm") if ws_online else None, "RPM", _sensor_src("system_fan_rpm"), _hwinfo_quality(sensors.get("system_fan_rpm") if ws_online else None), _sensor_ts("system_fan_rpm"), _sensor_err("system_fan_rpm", sensors.get("system_fan_rpm"), "Sensor not exposed")),
+        "vrm_temp": _contract_field(sensors.get("vrm_temp_c") if ws_online else None, "°C", _sensor_src("vrm_temp_c"), _hwinfo_quality(sensors.get("vrm_temp_c") if ws_online else None, "vrm_temp_supported"), hwinfo_ts, "Sensor not exposed by hardware" if sensors.get("vrm_temp_c") is None else None),
+        "pch_temp": _contract_field(sensors.get("pch_temp_c") if ws_online else None, "°C", _sensor_src("pch_temp_c"), _hwinfo_quality(sensors.get("pch_temp_c") if ws_online else None, "pch_temp_supported"), hwinfo_ts, "Sensor not exposed by hardware" if sensors.get("pch_temp_c") is None else None),
+        "psu_power": _contract_field(sensors.get("psu_power_w") if ws_online else None, "W", _sensor_src("psu_power_w"), _hwinfo_quality(sensors.get("psu_power_w") if ws_online else None, "psu_telemetry_supported"), hwinfo_ts, "PSU telemetry not exposed" if sensors.get("psu_power_w") is None else None),
         "gpu_temp": _contract_field(gpu.get("temp_c") if ws_online else None, "°C", "NVML", "STALE" if ws_stale else ("LIVE" if (ws_online and gpu.get("temp_c") is not None) else "UNSUPPORTED"), gpu_ts, None if gpu.get("temp_c") is not None else "NVML unavailable"),
         "gpu_power": _contract_field(gpu.get("power_w") if (ws_online and gpu.get("power_supported")) else None, "W", "NVML", "STALE" if (ws_stale and gpu.get("power_w") is not None) else ("LIVE" if (ws_online and gpu.get("power_w") is not None) else "UNSUPPORTED"), gpu_ts, None if gpu.get("power_supported") else "Not supported by Quadro P400 driver"),
         "cpu_util": _contract_field(cpu.get("usage_pct") if ws_online else None, "%", "Win32_GetSystemTimes", "STALE" if ws_stale else ("LIVE" if (ws_online and cpu.get("usage_pct") is not None) else "ERROR"), cpu_ts),
@@ -1311,6 +1365,13 @@ def build_ui_payload() -> dict:
         "gpuComputeLoad": gpu.get("util_pct") if ws_online else None,
         "gpuMemCtrlLoad": gpu.get("mem_util_pct") if ws_online else None,
         "gpuTemp": gpu.get("temp_c") if ws_online else None,
+        "gpuHotSpot": sensors.get("gpu_hot_spot_c") if ws_online else None,
+        "gpuFanRpm": sensors.get("gpu_fan_rpm") if ws_online else None,
+        "sensorProvider": sensor_sources.get("sensor_provider") if ws_online else None,
+        "lhmAvailable": bool(sensor_sources.get("lhm_available")) if ws_online else False,
+        "lhmLastOkIso": sensor_sources.get("lhm_last_ok_iso"),
+        "lhmError": sensor_sources.get("lhm_error"),
+        "driveTemps": lhm_drive_temps if ws_online else {},
         "gpuVramUsed": round(gpu["vram_used_mb"] / 1024.0, 2) if (ws_online and isinstance(gpu.get("vram_used_mb"), (int, float))) else None,
         "gpuVramTotal": round(gpu["vram_total_mb"] / 1024.0, 2) if (ws_online and isinstance(gpu.get("vram_total_mb"), (int, float))) else None,
         "gpuPower": gpu.get("power_w") if (ws_online and gpu.get("power_supported")) else None,
@@ -1498,6 +1559,45 @@ def broadcast_sse(payload: dict):
 # ==========================================
 # MINI PC ANALYTICS: CORRELATIONS & 7D BASELINES
 # ==========================================
+def _rank_values(vals: list[float]) -> list[float]:
+    """Average-tie ranking for Spearman correlation."""
+    n = len(vals)
+    indexed = sorted(enumerate(vals), key=lambda p: p[1])
+    ranks = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and indexed[j + 1][1] == indexed[i][1]:
+            j += 1
+        avg_rank = 0.5 * (i + j) + 1.0
+        for k in range(i, j + 1):
+            ranks[indexed[k][0]] = avg_rank
+        i = j + 1
+    return ranks
+
+
+def _pearson_r_raw(xs: list[float], ys: list[float]) -> float | None:
+    n = len(xs)
+    if n < 3:
+        return None
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    dx = sum((x - mx) ** 2 for x in xs)
+    dy = sum((y - my) ** 2 for y in ys)
+    den = math.sqrt(dx * dy)
+    if den < 1e-12:
+        return None
+    return max(-1.0, min(1.0, num / den))
+
+
+def _lag1_autocorr(xs: list[float]) -> float:
+    if len(xs) < 6:
+        return 0.0
+    r = _pearson_r_raw(xs[:-1], xs[1:])
+    return 0.0 if r is None else max(-0.99, min(0.99, r))
+
+
 def _pearson_stats(r: float, n: int) -> tuple[float, float, float]:
     """Return (two_tailed_p_value, ci95_low, ci95_high) using Fisher z & normal/t approx."""
     if n <= 3 or abs(r) >= 1.0 - 1e-12:
@@ -1507,16 +1607,46 @@ def _pearson_stats(r: float, n: int) -> tuple[float, float, float]:
     ci_low = round(math.tanh(z - 1.96 * se), 3)
     ci_high = round(math.tanh(z + 1.96 * se), 3)
     t_stat = abs(r) * math.sqrt((n - 2) / max(1e-12, 1.0 - r * r))
-    # Two-tailed p-value approximation via normal CDF on transformed t for n >= 20
     p_val = round(min(1.0, max(0.0, math.erfc(t_stat / math.sqrt(2.0)))), 5)
     return p_val, ci_low, ci_high
 
 
-def compute_correlations() -> dict:
+def _best_lag_xcorr(xs: list[float], ys: list[float], max_lag: int = 4) -> tuple[int, float]:
+    """Return (best_lag_steps, best_r) over [-max_lag, +max_lag]. Positive lag means X leads Y."""
+    n = len(xs)
+    best_lag = 0
+    best_r = _pearson_r_raw(xs, ys) or 0.0
+    for lag in range(-max_lag, max_lag + 1):
+        if lag == 0:
+            continue
+        if lag > 0:
+            x_seg, y_seg = xs[:-lag], ys[lag:]
+        else:
+            k = -lag
+            x_seg, y_seg = xs[k:], ys[:-k]
+        if len(x_seg) < 16 or n - abs(lag) < 16:
+            continue
+        r = _pearson_r_raw(x_seg, y_seg)
+        if r is not None and abs(r) > abs(best_r):
+            best_r = r
+            best_lag = lag
+    return best_lag, round(best_r, 3)
+
+
+_cached_corr_by_window: dict[str, tuple[float, dict]] = {}
+
+
+def compute_correlations(window_key: str = "1h", force_refresh: bool = False) -> dict:
     global _cached_corr, _cached_corr_mono
+    wk = window_key if window_key in WINDOW_SECONDS_MAP else "1h"
+    window_sec = WINDOW_SECONDS_MAP[wk]
+    expected_samples = max(1, int(window_sec // SNAPSHOT_INTERVAL_SEC))
+    sql_limit = min(4000, max(240, expected_samples))
+
     now_mono = time.monotonic()
-    if _cached_corr is not None and (now_mono - _cached_corr_mono) < 15.0:
-        return _cached_corr
+    cached_entry = _cached_corr_by_window.get(wk)
+    if not force_refresh and cached_entry is not None and (now_mono - cached_entry[0]) < 15.0:
+        return cached_entry[1]
 
     cols = [
         ("cpu_pct", "CPU Load %"),
@@ -1526,14 +1656,18 @@ def compute_correlations() -> dict:
         ("io_total_mbs", "Disk I/O MB/s"),
     ]
     pairs = []
+    n_rows = 0
     try:
-        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).isoformat()
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=window_sec)).isoformat()
         with get_db_connection(timeout=3.0) as conn:
             rows = conn.execute(
-                "SELECT cpu_pct, ram_pct, gpu_util_pct, gpu_temp, io_total_mbs FROM snapshots WHERE timestamp >= ? AND (quality IS NULL OR quality = 'LIVE') ORDER BY id DESC LIMIT 240",
-                (cutoff,),
+                "SELECT cpu_pct, ram_pct, gpu_util_pct, gpu_temp, io_total_mbs FROM snapshots "
+                "WHERE timestamp >= ? AND (quality IS NULL OR quality = 'LIVE') "
+                "ORDER BY id DESC LIMIT ?",
+                (cutoff, sql_limit),
             ).fetchall()
-
+        # Reverse to chronological order for autocorrelation and lagged cross-correlation
+        rows.reverse()
         n_rows = len(rows)
         if n_rows >= 20:
             for i in range(len(cols)):
@@ -1546,30 +1680,45 @@ def compute_correlations() -> dict:
                     n = len(xs)
                     if n < 20:
                         continue
-                    mx, my = sum(xs) / n, sum(ys) / n
-                    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-                    den = math.sqrt(sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys))
-                    if den < 1e-9:
+                    r_raw = _pearson_r_raw(xs, ys)
+                    if r_raw is None:
                         continue
-                    r_val = round(max(-1.0, min(1.0, num / den)), 3)
+                    r_val = round(r_raw, 3)
+                    sp_raw = _pearson_r_raw(_rank_values(xs), _rank_values(ys))
+                    sp_val = round(sp_raw, 3) if sp_raw is not None else None
+                    # Bartlett / Quenouille effective sample size adjustment for AR(1) autocorrelation
+                    rx = _lag1_autocorr(xs)
+                    ry = _lag1_autocorr(ys)
+                    prod = rx * ry
+                    n_eff_raw = n * ((1.0 - prod) / max(1e-6, 1.0 + prod))
+                    n_eff = max(4, min(n, int(round(n_eff_raw))))
+                    p_val, ci_low, ci_high = _pearson_stats(r_raw, n_eff)
+                    best_lag_steps, best_lag_r = _best_lag_xcorr(xs, ys, max_lag=4)
                     abs_r = abs(r_val)
                     strength = "STRONG" if abs_r >= 0.7 else ("MODERATE" if abs_r >= 0.4 else "WEAK")
-                    p_val, ci_low, ci_high = _pearson_stats(r_val, n)
                     direction = "POSITIVE" if r_val >= 0 else "NEGATIVE"
                     pairs.append(
                         {
                             "x_label": cols[i][1],
                             "y_label": cols[j][1],
                             "r": r_val,
+                            "spearman_rho": sp_val,
                             "p_value": p_val,
                             "ci_low": ci_low,
                             "ci_high": ci_high,
                             "strength": strength,
                             "direction": direction,
                             "n": n,
+                            "n_eff": n_eff,
+                            "best_lag_steps": best_lag_steps,
+                            "best_lag_sec": int(best_lag_steps * SNAPSHOT_INTERVAL_SEC),
+                            "best_lag_r": best_lag_r,
                             "causal_claim": False,
                             "evidence_tier": "L2",
-                            "summary": f"{cols[i][1]} and {cols[j][1]} show {strength.lower()} {direction.lower()} correlation (r={r_val}, n={n}, p={p_val}). Correlation only, not causation.",
+                            "summary": (
+                                f"{cols[i][1]} and {cols[j][1]} show {strength.lower()} {direction.lower()} correlation "
+                                f"(r={r_val}, rho={sp_val}, n={n}, n_eff={n_eff}, p={p_val}). Correlation only, not causation."
+                            ),
                         }
                     )
         pairs.sort(key=lambda p: abs(p["r"]), reverse=True)
@@ -1577,12 +1726,20 @@ def compute_correlations() -> dict:
         logger.warning(f"Correlation compute error: {exc}")
 
     res = {
+        "window": wk,
+        "cadence_sec": SNAPSHOT_INTERVAL_SEC,
+        "total_rows": n_rows,
+        "expected_samples": expected_samples,
         "pairs": pairs[:8],
         "min_samples_required": 20,
-        "autocorrelation_note": "15s telemetry samples are serially autocorrelated; effective degrees of freedom may be lower than n.",
+        "granger_status": "NOT_COMPUTED",
+        "granger_reason": "Pairwise VAR Granger causality requires stationary, evenly spaced series; deferred to avoid spurious causal claims.",
+        "autocorrelation_note": "CI and p-values use Bartlett AR(1) effective sample size (n_eff <= n) to adjust for 15s serial autocorrelation.",
     }
-    _cached_corr = res
-    _cached_corr_mono = now_mono
+    _cached_corr_by_window[wk] = (now_mono, res)
+    if wk == "1h":
+        _cached_corr = res
+        _cached_corr_mono = now_mono
     return res
 
 
@@ -1772,7 +1929,8 @@ def watchdog_and_snapshot_loop():
                 and latest_state["workstation_online"]
                 and not latest_state["workstation_stale"]
             ):
-                latest_state["last_snapshot_mono"] = now_mono
+                next_snap = latest_state["last_snapshot_mono"] + SNAPSHOT_INTERVAL_SEC
+                latest_state["last_snapshot_mono"] = next_snap if (now_mono - next_snap) < (2 * SNAPSHOT_INTERVAL_SEC) else now_mono
                 ws_snap = dict(latest_state["workstation"])
                 snap_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
                 snapshot_row = _build_snapshot_tuple(
@@ -1821,6 +1979,9 @@ class HubAPIHandler(BaseHTTPRequestHandler):
 
     def _check_token(self, expected: str) -> bool:
         if not expected:
+            if os.environ.get("TELEMETRY_REQUIRE_AUTH", "").strip().lower() in ("1", "true", "yes"):
+                self._send_json(503, {"error": "Server authentication token is required but not configured"})
+                return False
             return True
         auth = (self.headers.get("Authorization") or "").strip()
         tok = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
@@ -1829,7 +1990,7 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         if not tok:
             self._send_json(401, {"error": "Missing authorization token"})
             return False
-        if tok != expected:
+        if not hmac.compare_digest(tok, expected):
             self._send_json(403, {"error": "Invalid authorization token"})
             return False
         return True
@@ -2076,7 +2237,14 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             return
 
         if path_clean in ("/api/correlations", "/api/telemetry/correlations"):
-            self._send_json(200, compute_correlations())
+            win = "1h"
+            force_refresh = False
+            for param in qs.split("&"):
+                if param.startswith("window="):
+                    win = param.split("=", 1)[-1].strip().lower()
+                elif param.startswith("refresh=") and param.split("=", 1)[-1].strip() in ("1", "true"):
+                    force_refresh = True
+            self._send_json(200, compute_correlations(win, force_refresh=force_refresh))
             return
 
         if path_clean in ("/api/baselines", "/api/telemetry/baselines"):
@@ -2095,6 +2263,19 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             with state_lock:
                 ml = dict((latest_state["workstation"] or {}).get("memory_layers") or {})
             self._send_json(200, ml if ml else {"available": False, "reason": "No memory layer telemetry received"})
+            return
+
+        if path_clean in ("/api/diagnostics", "/api/telemetry/diagnostics"):
+            try:
+                from ai_diagnostics import build_diagnostic_report
+            except ImportError:
+                from core.ai_diagnostics import build_diagnostic_report
+            report = build_diagnostic_report(
+                build_ui_payload(),
+                baselines=compute_baselines("7d"),
+                correlations=compute_correlations("1h"),
+            )
+            self._send_json(200, report)
             return
 
         if path_clean == "/api/contracts":

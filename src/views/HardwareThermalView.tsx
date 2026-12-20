@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { formatMetricValue, MACHINE_PROFILES } from '../data/telemetryData';
 import { MachineId, MachineProfile } from '../types/telemetry';
+import topologyCutawayImg from '../assets/images/z440_topology_cutaway_1796056049473.jpg';
 
 interface HardwareThermalViewProps {
   machine: MachineId;
@@ -75,8 +76,22 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
           <span className="font-mono-data text-mono-data text-on-surface-variant">
             {machine === 'z440' ? 'CHASSIS: HP Z440 TOWER (X99-C612)' : 'CHASSIS: MINIPC EDGE NODE (FP7)'}
           </span>
-          <span className="px-space-sm py-space-xs rounded-full bg-surface-container-high text-primary font-badge-caps text-badge-caps uppercase">
-            THERMAL NOMINAL
+          <span className={`px-space-sm py-space-xs rounded-full bg-surface-container-high font-badge-caps text-badge-caps uppercase ${
+            !liveConnected
+              ? 'text-on-surface-variant'
+              : (profile.cpuTemp !== null && profile.cpuTemp >= 80) || (profile.gpuTemp !== null && profile.gpuTemp >= 82)
+                ? 'text-error'
+                : (profile.cpuTemp !== null && profile.cpuTemp >= 72) || (profile.gpuTemp !== null && profile.gpuTemp >= 75)
+                  ? 'text-tertiary'
+                  : 'text-primary'
+          }`}>
+            {!liveConnected
+              ? 'OFFLINE'
+              : (profile.cpuTemp !== null && profile.cpuTemp >= 80) || (profile.gpuTemp !== null && profile.gpuTemp >= 82)
+                ? 'THERMAL HIGH'
+                : (profile.cpuTemp !== null && profile.cpuTemp >= 72) || (profile.gpuTemp !== null && profile.gpuTemp >= 75)
+                  ? 'THERMAL WARM'
+                  : 'THERMAL NOMINAL'}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-space-xs">
@@ -109,7 +124,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
             <div className="flex items-center gap-space-sm">
               <span className="material-symbols-outlined text-primary text-[20px]">view_in_ar</span>
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
-                HP Z440 3D Hardware Topology &amp; Thermal Map
+                {machine === 'z440' ? 'HP Z440' : 'Mini PC Hub'} Hardware Topology &amp; Thermal Map
               </h2>
             </div>
             <div className="flex items-center gap-space-sm">
@@ -133,7 +148,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
           <div className="relative w-full h-[360px] rounded-xl overflow-hidden bg-surface-container-lowest">
             {!imgError ? (
               <img
-                src="/src/assets/images/z440_topology_cutaway_1796056049473.jpg"
+                src={topologyCutawayImg}
                 alt="Isometric 3D technical cutaway render of HP Z440 workstation interior with thermal overlay"
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}

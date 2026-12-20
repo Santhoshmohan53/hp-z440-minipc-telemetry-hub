@@ -1124,7 +1124,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                 label="PAGE"
                 size={46}
                 strokeColor="#adc6ff"
-                valueText="UNAVAIL"
+                valueText={pagefilePct !== null ? `${pagefilePct.toFixed(0)}%` : 'UNAVAIL'}
               />
             </HoverDetailPanel>
           </div>
@@ -1136,7 +1136,9 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             </div>
             <div className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-1">
               <span className="text-on-surface-variant">TCP</span>
-              <span className="text-on-surface tabular-nums">184 ESTAB</span>
+              <span className="text-on-surface tabular-nums">
+                {profile.tcpSummary?.established !== undefined ? `${profile.tcpSummary.established} ESTAB` : 'UNAVAIL'}
+              </span>
             </div>
             <div className="bg-surface-container-lowest/90 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between gap-1">
               <span className="text-on-surface-variant">DNS</span>
@@ -1209,8 +1211,10 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           </div>
 
           <div className="bg-surface-container-lowest/85 rounded px-2 py-1 border border-outline-variant/15 flex items-center justify-between font-mono-data text-[9px] text-on-surface-variant">
-            <span>CRON · 12 SCHED · 0 MISS</span>
-            <span className="text-primary truncate ml-1">NEXT: 04m</span>
+            <span>SCHED TASKS</span>
+            <span className="text-primary truncate ml-1">
+              {Array.isArray(profile.scheduledTasks) ? `${profile.scheduledTasks.length} MONITORED` : 'UNAVAIL'}
+            </span>
           </div>
         </CockpitPanel>
 

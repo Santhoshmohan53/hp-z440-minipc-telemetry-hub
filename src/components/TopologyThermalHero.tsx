@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { MachineId, MachineProfile, NavSectionId, TimeWindow } from '../types/telemetry';
 import { TIME_WINDOW_MULTIPLIER } from '../data/telemetryData';
 import { SegmentedStatusBar } from './cockpit/CockpitPrimitives';
+import topologyCutawayImg from '../assets/images/z440_topology_cutaway_1796056049473.jpg';
 
 interface TopologyThermalHeroProps {
   machine: MachineId;
@@ -188,7 +189,7 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
         >
           {!imgError && isVerified ? (
             <img
-              src="/src/assets/images/z440_topology_cutaway_1796056049473.jpg"
+              src={topologyCutawayImg}
               alt="3D cutaway hardware digital twin of workstation chassis with thermal sensor overlay"
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}

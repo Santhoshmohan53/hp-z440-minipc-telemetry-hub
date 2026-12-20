@@ -41,7 +41,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   const dynamicHealth =
     !liveConnected || profile.healthScore === null
       ? null
-      : Math.max(72, Math.min(99, profile.healthScore - activeCriticalCount * 4));
+      : Math.max(0, Math.min(100, profile.healthScore - activeCriticalCount * 4));
 
   return (
     <div className="min-h-screen bg-surface font-body-base text-body-base text-on-surface">

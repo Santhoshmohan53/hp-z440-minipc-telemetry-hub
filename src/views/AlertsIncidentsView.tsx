@@ -137,13 +137,13 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-space-sm">
-            <span className="font-kpi-value-hero text-kpi-value-hero text-primary tabular-nums">
-              04m 18s
+            <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface-variant tabular-nums">
+              UNAVAIL
             </span>
-            <span className="font-mono-data text-mono-data text-primary-fixed-dim">-18% vs 7d</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">No ACK history</span>
           </div>
           <div className="font-mono-data text-mono-data text-on-surface-variant truncate">
-            SLA Target: &lt; 10m 00s
+            MTTA metric not instrumented
           </div>
         </div>
 
@@ -151,7 +151,7 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-secondary-container via-primary-container to-transparent" />
           <div className="flex items-center justify-between gap-space-sm">
             <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-              Resolved (24h)
+              Resolved
             </span>
             <DataQualityBadge quality={liveConnected ? 'LIVE' : 'UNAVAILABLE'} labelOverride={liveConnected ? 'LIVE' : 'OFFLINE'} />
           </div>
@@ -159,10 +159,10 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             <span className="font-kpi-value-hero text-kpi-value-hero text-on-surface tabular-nums">
               {resolvedTotal}
             </span>
-            <span className="font-mono-data text-mono-data text-secondary">92.4% Auto-RCA</span>
+            <span className="font-mono-data text-mono-data text-on-surface-variant">Total queue: {incidents.length}</span>
           </div>
           <div className="font-mono-data text-mono-data text-on-surface-variant truncate">
-            Last: 18m ago (ETH0 Flap)
+            Rule-engine hysteresis alerts
           </div>
         </div>
       </section>
@@ -176,69 +176,12 @@ export const AlertsIncidentsView: React.FC<AlertsIncidentsViewProps> = ({
             <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">
               24h Alert Timeline &amp; Burst Velocity
             </h2>
-            <DataQualityBadge quality={liveConnected ? 'LIVE' : 'UNAVAILABLE'} labelOverride={liveConnected ? 'LIVE' : 'OFFLINE'} />
-          </div>
-          <div className="flex items-center gap-space-lg font-mono-data text-mono-data text-on-surface-variant">
-            <span className="flex items-center gap-space-xs">
-              <span className="w-2 h-2 rounded-full bg-error" />
-              Critical
-            </span>
-            <span className="flex items-center gap-space-xs">
-              <span className="w-2 h-2 rounded-full bg-tertiary-container" />
-              Warning
-            </span>
-            <span className="flex items-center gap-space-xs">
-              <span className="w-2 h-2 rounded-full bg-primary-container" />
-              Info
-            </span>
+            <DataQualityBadge quality="UNAVAILABLE" labelOverride="NOT INSTRUMENTED" />
           </div>
         </div>
 
-        <div className="w-full bg-surface-container-lowest rounded-lg p-space-md">
-          <svg aria-label="24-hour alert timeline" className="w-full h-24 overflow-visible" role="img" viewBox="0 0 960 110">
-            <line className="text-surface-container-high" stroke="currentColor" strokeWidth="1" x1="0" x2="960" y1="88" y2="88" />
-            <g className="text-primary-container" fill="currentColor" opacity="0.55">
-              <rect height="16" rx="2" width="14" x="20" y="72" />
-              <rect height="24" rx="2" width="14" x="65" y="64" />
-              <rect height="12" rx="2" width="14" x="110" y="76" />
-              <rect height="20" rx="2" width="14" x="195" y="68" />
-              <rect height="30" rx="2" width="14" x="280" y="58" />
-              <rect height="14" rx="2" width="14" x="365" y="74" />
-              <rect height="28" rx="2" width="14" x="450" y="60" />
-              <rect height="18" rx="2" width="14" x="535" y="70" />
-              <rect height="22" rx="2" width="14" x="620" y="66" />
-              <rect height="36" rx="2" width="14" x="705" y="52" />
-              <rect height="26" rx="2" width="14" x="790" y="62" />
-              <rect height="32" rx="2" width="14" x="875" y="56" />
-            </g>
-            <g className="text-tertiary-container" fill="currentColor" opacity="0.85">
-              <rect height="14" rx="2" width="14" x="280" y="42" />
-              <rect height="18" rx="2" width="14" x="450" y="40" />
-              <rect height="16" rx="2" width="14" x="705" y="34" />
-              <rect height="16" rx="2" width="14" x="875" y="38" />
-            </g>
-            <g className="text-error" fill="currentColor">
-              <rect height="18" rx="2" width="14" x="705" y="14" />
-              <rect height="20" rx="2" width="14" x="875" y="16" />
-            </g>
-            <g className="text-on-surface-variant font-mono-data text-mono-data" fill="currentColor" fontSize="10">
-              <text x="20" y="104">
-                00:00
-              </text>
-              <text x="195" y="104">
-                06:00
-              </text>
-              <text x="450" y="104">
-                12:00
-              </text>
-              <text x="705" y="104">
-                18:00
-              </text>
-              <text x="875" y="104">
-                23:45
-              </text>
-            </g>
-          </svg>
+        <div className="w-full bg-surface-container-lowest rounded-lg p-space-md font-mono-data text-mono-data text-on-surface-variant">
+          UNAVAILABLE — Bucketed 24-hour alert burst histogram is not exposed by the collector API. Live incident queue is shown below ({incidents.length} total, {resolvedTotal} resolved).
         </div>
       </section>
 

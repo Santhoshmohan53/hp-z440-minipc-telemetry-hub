@@ -9,6 +9,7 @@ persistent HTTP keep-alive connection to the Mini PC collector.
 """
 
 import argparse
+import collections
 import ctypes
 from ctypes import wintypes
 import datetime
@@ -33,7 +34,7 @@ import winreg
 MINIPC_HOST = os.environ.get("MINIPC_HOST", "192.168.137.50")
 MINIPC_PORT = int(os.environ.get("MINIPC_PORT", "8085"))
 INGEST_PATH = "/api/ingest/workstation"
-INGEST_TOKEN = os.environ.get("TELEMETRY_INGEST_TOKEN", "")
+INGEST_TOKEN = os.environ.get("TELEMETRY_INGEST_TOKEN") or os.environ.get("INGEST_TOKEN", "")
 PUSH_INTERVAL_SEC = 1.0
 LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8089")
 
@@ -603,40 +604,86 @@ class LibreHardwareMonitorReader:
 
         result: dict = {}
         fan_rpms: list[int] = []
+        drive_temps: dict[str, dict] = {}
+        discovered_sensors: list[str] = []
 
-        def walk(node: dict):
+        def _drive_key_from_sid(sid_str: str) -> str | None:
+            m = re.match(r"^/(ssd|nvme|hdd)/(\d+)/", sid_str)
+            return f"{m.group(1)}/{m.group(2)}" if m else None
+
+        def walk(node: dict, parent_label: str = ""):
+            node_text = str(node.get("Text") or "").strip()
             sid = str(node.get("SensorId") or "").lower()
-            text = str(node.get("Text") or "").lower()
+            text = node_text.lower()
             val_str = str(node.get("Value") or "")
+            next_parent = parent_label
+            if not sid and node_text and node_text.lower() not in (
+                "sensor", "temperatures", "voltages", "powers", "clocks",
+                "load", "fans", "controls", "data", "throughput", "levels", "factors",
+            ):
+                next_parent = node_text
+
             if sid and val_str:
                 num = self._parse_num(val_str)
                 if num is not None:
-                    if "/power/" in sid and ("package" in text or sid.endswith("/power/0")):
+                    if "/power/" in sid and sid.startswith("/intelcpu/") and ("package" in text or sid.endswith("/power/0")):
                         result.setdefault("package_power_w", round(num, 1))
+                        discovered_sensors.append(sid)
+                    elif "/voltage/" in sid and sid.startswith("/intelcpu/") and (text == "cpu core" or sid.endswith("/voltage/0")):
+                        result.setdefault("vcore_v", round(num, 3))
+                        discovered_sensors.append(sid)
                     elif "/temperature/" in sid:
-                        if "core max" in text or "cpu package" in text or text == "package":
+                        if sid.startswith("/intelcpu/") and ("core max" in text or "cpu package" in text or text == "package"):
                             result.setdefault("cpu_temp_c", round(num, 1))
+                            discovered_sensors.append(sid)
+                        elif "/gpu-" in sid and "hot spot" in text:
+                            result.setdefault("gpu_hot_spot_c", round(num, 1))
+                            discovered_sensors.append(sid)
                         elif "ambient" in text or "system" in text:
                             result.setdefault("ambient_temp_c", round(num, 1))
-                        elif "nvme" in sid or "hdd" in sid or "ssd" in text or "drive" in text:
+                            discovered_sensors.append(sid)
+                        elif "nvme" in sid or "ssd" in sid or "hdd" in sid or "ssd" in text or "drive" in text:
+                            dkey = _drive_key_from_sid(sid)
+                            if dkey:
+                                entry = drive_temps.setdefault(dkey, {"id": dkey, "model": parent_label or dkey})
+                                if "temp_c" not in entry:
+                                    entry["temp_c"] = round(num, 1)
+                                    entry["sensor_id"] = sid
+                                    discovered_sensors.append(sid)
                             result.setdefault("drive_temp_c", round(num, 1))
+                    elif "/level/" in sid and ("ssd" in sid or "nvme" in sid or "hdd" in sid) and ("life" in text or "health" in text):
+                        dkey = _drive_key_from_sid(sid)
+                        if dkey:
+                            entry = drive_temps.setdefault(dkey, {"id": dkey, "model": parent_label or dkey})
+                            entry["life_pct"] = round(num, 1)
+                            discovered_sensors.append(sid)
+                    elif "/factor/" in sid and ("ssd" in sid or "nvme" in sid or "hdd" in sid) and "power on hours" in text:
+                        dkey = _drive_key_from_sid(sid)
+                        if dkey:
+                            entry = drive_temps.setdefault(dkey, {"id": dkey, "model": parent_label or dkey})
+                            entry["power_on_hours"] = int(round(num))
+                            discovered_sensors.append(sid)
                     elif "/fan/" in sid and "rpm" in val_str.lower():
                         rpm = int(round(num))
                         if rpm > 0:
                             if "/gpu-" in sid:
                                 result.setdefault("gpu_fan_rpm", rpm)
+                                discovered_sensors.append(sid)
                             else:
                                 fan_rpms.append(rpm)
+                                discovered_sensors.append(sid)
                                 if "cpu" in text:
                                     result.setdefault("cpu_fan_rpm", rpm)
                                 elif "chassis" in text or "rear" in text or "front" in text or "sys" in text:
                                     result.setdefault("system_fan_rpm", rpm)
             for child in node.get("Children") or []:
                 if isinstance(child, dict):
-                    walk(child)
+                    walk(child, next_parent)
 
         if isinstance(tree, dict):
             walk(tree)
+        if drive_temps:
+            result["drive_temps"] = drive_temps
         if fan_rpms:
             result["fan_rpms"] = fan_rpms[:4]
             result.setdefault("cpu_fan_rpm", fan_rpms[0])
@@ -644,8 +691,12 @@ class LibreHardwareMonitorReader:
                 result.setdefault("system_fan_rpm", fan_rpms[1])
 
         if result:
+            now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            result["source_timestamp"] = now_iso
+            result["source_provider"] = "LHM"
+            result["discovered_sensors"] = discovered_sensors
             self.last_error = None
-            self.last_ok_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            self.last_ok_iso = now_iso
         return result
 
 
@@ -1503,24 +1554,9 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             if completed_reqs:
                 llama["last_request"] = completed_reqs[-1]
 
-        # Probe Ollama (:11434) if active
+        # Ollama is retired from the active monitoring stack (replaced by llama.cpp :8089).
+        # Preserve static stopped contract payload for backward compatibility with collectors/UI.
         ollama = {"online": False, "state": "STOPPED", "models": [], "source_timestamp": ts_iso}
-        try:
-            with urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=0.3) as r:
-                ps_data = json.loads(r.read().decode("utf-8"))
-                models = ps_data.get("models") or []
-                ollama["online"] = True
-                ollama["models"] = [
-                    {
-                        "name": m.get("name"),
-                        "size_mb": round(m.get("size", 0) / (1024 * 1024), 1),
-                        "vram_mb": round(m.get("size_vram", 0) / (1024 * 1024), 1),
-                    }
-                    for m in models
-                ]
-                ollama["state"] = "LOADED" if models else "IDLE"
-        except Exception:
-            pass
 
         with self._cache_lock:
             self._cached_services = services
@@ -1533,10 +1569,16 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
 
     def collect(self, seq: int) -> dict:
         self._start_bg_probes()
-        hwinfo_data = self.hwinfo.read()
+        hwinfo_raw = self.hwinfo.read()
         lhm_data = self.lhm.read()
-        if lhm_data:
-            hwinfo_data = {**hwinfo_data, **lhm_data}
+        hwinfo_data = {**hwinfo_raw, **lhm_data} if lhm_data else hwinfo_raw
+        field_sources: dict[str, str] = {}
+        for k in hwinfo_raw:
+            if k not in ("source_timestamp", "source_provider", "discovered_sensors"):
+                field_sources[k] = "HWiNFO"
+        for k in lhm_data:
+            if k not in ("source_timestamp", "source_provider", "discovered_sensors"):
+                field_sources[k] = "LHM"
         cpu_data = self._sample_cpu()
         if "cpu_temp_c" in hwinfo_data:
             cpu_data["temp_c"] = hwinfo_data["cpu_temp_c"]
@@ -1614,6 +1656,14 @@ $wddm = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
             "hwinfo_available": bool(hwinfo_data),
             "hwinfo_error": self.hwinfo.last_error,
             "hwinfo_last_ok_iso": self.hwinfo.last_ok_iso,
+            "lhm_available": bool(lhm_data),
+            "lhm_error": self.lhm.last_error,
+            "lhm_last_ok_iso": self.lhm.last_ok_iso,
+            "sensor_provider": (
+                "LHM+HWiNFO" if (lhm_data and hwinfo_raw)
+                else ("LHM" if lhm_data else ("HWiNFO" if hwinfo_raw else "NONE"))
+            ),
+            "field_sources": field_sources,
             "nvml_available": bool(gpu_data.get("util_pct") is not None),
             "nvml_error": self.nvml.init_error,
             "gpu_power_supported": bool(gpu_data.get("power_supported")),
@@ -1732,6 +1782,7 @@ def main():
             return
 
     pusher = PersistentPusher(MINIPC_HOST, MINIPC_PORT, INGEST_PATH)
+    retry_buffer: collections.deque = collections.deque(maxlen=30)
     seq = 1
     next_tick = time.monotonic()
 
@@ -1745,9 +1796,20 @@ def main():
             else:
                 try:
                     pusher.push(frame)
+                    # Drain up to 2 still-fresh buffered frames (< 3.5s old) on recovery
+                    drained = 0
+                    while retry_buffer and drained < 2:
+                        buf_ts, buf_frame = retry_buffer[0]
+                        if (time.monotonic() - buf_ts) > 3.5:
+                            retry_buffer.popleft()
+                            continue
+                        pusher.push(buf_frame)
+                        retry_buffer.popleft()
+                        drained += 1
                 except Exception as exc:
+                    retry_buffer.append((time.monotonic(), frame))
                     if sys.stderr:
-                        sys.stderr.write(f"[push error] {exc}\n")
+                        sys.stderr.write(f"[push error] {exc} (buffered={len(retry_buffer)})\n")
 
             if args.once:
                 break

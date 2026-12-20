@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { LiveBaselinesPayload, LiveHistoryPayload } from '../App';
 import { MachineId, MachineProfile, TimeWindow } from '../types/telemetry';
+import minipcClusterImg from '../assets/images/z440_minipc_cluster_1796056050846.jpg';
 
 interface BaselinesHistoryViewProps {
   machine: MachineId;
@@ -143,6 +144,12 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
     ? profile.cpuUtil.toFixed(1)
     : (cpuBase?.current !== null && cpuBase?.current !== undefined ? cpuBase.current.toFixed(1) : 'UNAVAIL');
 
+  const selectedBase =
+    selectedMetric === 'gpu' ? gpuBase
+      : selectedMetric === 'ram' ? ramBase
+        : selectedMetric === 'nvme' ? diskBase
+          : cpuBase;
+  const selectedUnit = selectedMetric === 'nvme' ? '' : '%';
   const visibleAnomalies: typeof ANOMALY_EVENTS = [];
 
   return (
@@ -383,17 +390,17 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
 
             <div className="grid grid-cols-3 gap-space-sm">
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
-                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">7D MEAN</span>
+                <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">7D MEAN ({selectedMetric.toUpperCase()})</span>
                 <span className="font-kpi-value text-kpi-value text-on-surface tabular-nums">
-                  {baselineReady && cpuBase ? `${cpuBase.mean.toFixed(1)}%` : 'UNAVAILABLE'}
+                  {baselineReady && selectedBase ? `${selectedBase.mean.toFixed(1)}${selectedUnit}` : 'UNAVAILABLE'}
                 </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
                 <span className="font-kpi-label text-kpi-label uppercase text-on-surface-variant">
-                  7D STDDEV
+                  7D STDDEV ({selectedMetric.toUpperCase()})
                 </span>
                 <span className="font-kpi-value text-kpi-value text-tertiary-container tabular-nums">
-                  {baselineReady && cpuBase ? `${cpuBase.std.toFixed(2)}` : 'UNAVAILABLE'}
+                  {baselineReady && selectedBase ? `${selectedBase.std.toFixed(2)}` : 'UNAVAILABLE'}
                 </span>
               </div>
               <div className="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
@@ -424,7 +431,7 @@ export const BaselinesHistoryView: React.FC<BaselinesHistoryViewProps> = ({
             <div className="relative w-full h-32 rounded-lg overflow-hidden bg-surface-container-lowest">
               {!imgError ? (
                 <img
-                  src="/src/assets/images/z440_minipc_cluster_1796056050846.jpg"
+                  src={minipcClusterImg}
                   alt="HP Z440 workstation and MiniPC Hub compute node side by side"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
