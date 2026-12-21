@@ -23,17 +23,25 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
   const [imgError, setImgError] = useState(false);
 
   const profile = profileProp ?? MACHINE_PROFILES[machine];
+  const sensorProv = profile.sensorProvider || (profile.lhmAvailable ? 'LHM' : (profile.sensorSources?.hwinfo_available ? 'HWiNFO' : 'NONE'));
+  const cpuTempSource = profile.contract?.cpu_temp?.source || sensorProv;
+  const cpuPowerSource = profile.contract?.cpu_package_power?.source || sensorProv;
+  const cpuVcoreSource = profile.contract?.cpu_vcore?.source || sensorProv;
+  const cpuFanSource = profile.contract?.cpu_fan_rpm?.source || sensorProv;
+  const cpuFanReason = profile.contract?.cpu_fan_rpm?.reason || (profile.lhmAvailable ? 'Not exposed by HP Z440 NPCD379H via LHM' : (profile.hwinfoError || 'No active sensor provider'));
+  const sysFanReason = profile.contract?.system_fan_rpm?.reason || cpuFanReason;
+  const tjMaxC = profile.cpuTjMaxC ?? null;
   const liveNodeData: Record<
     NodeKey,
     { title: string; badge: string; desc: string; temp: string; power: string; headroom: string }
   > = {
     cpu: {
       title: `CPU PACKAGE (${profile.cpuModel.toUpperCase()})`,
-      badge: liveConnected && profile.cpuTemp !== null ? 'LIVE' : (profile.sensorSources?.hwinfo_available === false ? 'NOT RUNNING' : 'UNSUPPORTED'),
-      desc: `${profile.cpuTopology} · HWiNFO: ${profile.sensorSources?.hwinfo_available ? 'ACTIVE' : (profile.hwinfoError || 'NOT RUNNING')}`,
-      temp: profile.cpuTemp !== null ? formatMetricValue(profile.cpuTemp, '°C', 1) : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE · HWINFO SHARED MEMORY CLOSED' : 'UNSUPPORTED · SENSOR NOT EXPOSED'),
-      power: profile.cpuPower !== null ? formatMetricValue(profile.cpuPower, 'W', 1) : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE · HWINFO SHARED MEMORY CLOSED' : 'UNSUPPORTED · SENSOR NOT EXPOSED'),
-      headroom: profile.cpuTemp !== null ? `+${(84 - profile.cpuTemp).toFixed(1)} °C` : (profile.sensorSources?.hwinfo_available === false ? 'UNAVAILABLE' : 'UNSUPPORTED'),
+      badge: liveConnected && profile.cpuTemp !== null ? 'LIVE' : (sensorProv === 'NONE' ? 'NOT RUNNING' : 'UNSUPPORTED'),
+      desc: `${profile.cpuTopology} · Provider: ${sensorProv}${profile.lhmAvailable ? ' (HTTP :8086)' : ''}`,
+      temp: profile.cpuTemp !== null ? formatMetricValue(profile.cpuTemp, '°C', 1) : `UNAVAILABLE · ${cpuTempSource}`,
+      power: profile.cpuPower !== null ? formatMetricValue(profile.cpuPower, 'W', 1) : `UNAVAILABLE · ${cpuPowerSource}`,
+      headroom: profile.cpuTemp !== null && tjMaxC !== null ? `+${(tjMaxC - profile.cpuTemp).toFixed(1)} °C (TjMax ${tjMaxC}°C)` : 'UNAVAILABLE',
     },
     gpu: {
       title: `${profile.gpuModel.toUpperCase()}`,
@@ -231,7 +239,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               <h2 className="font-panel-heading text-panel-heading uppercase text-on-surface">PSU &amp; Power Rails</h2>
             </div>
             <span className="px-space-sm py-space-xs rounded-lg bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
-              {liveConnected && profile.psuPower != null ? 'LIVE · HWiNFO' : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
+              {liveConnected && profile.psuPower != null ? `LIVE · ${profile.contract?.psu_power?.source || sensorProv}` : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
             </span>
           </div>
 
@@ -253,7 +261,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 {liveConnected && profile.psuPower != null ? `${profile.psuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED'}
               </div>
               <div className="font-mono-data text-mono-data text-on-surface-variant mt-space-xs">
-                Last sensor update: {profile.hwinfoLastOkIso || profile.sampledAtIso || 'NONE'}
+                Last sensor update: {profile.lhmLastOkIso || profile.hwinfoLastOkIso || profile.sampledAtIso || 'NONE'}
               </div>
             </div>
           </div>
@@ -265,14 +273,14 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 badge: liveConnected && profile.cpuPower != null ? 'LIVE' : 'UNSUPPORTED',
                 badgeClass: liveConnected && profile.cpuPower != null ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
                 val: liveConnected && profile.cpuPower != null ? `${profile.cpuPower.toFixed(1)} W` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
-                sub: 'Source: HWiNFO',
+                sub: `Source: ${cpuPowerSource}`,
               },
               {
                 label: 'CPU VCORE',
                 badge: liveConnected && profile.cpuVcore != null ? 'LIVE' : 'UNSUPPORTED',
                 badgeClass: liveConnected && profile.cpuVcore != null ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
                 val: liveConnected && profile.cpuVcore != null ? `${profile.cpuVcore.toFixed(3)} V` : 'UNSUPPORTED · SENSOR NOT EXPOSED',
-                sub: 'Source: HWiNFO',
+                sub: `Source: ${cpuVcoreSource}`,
               },
               {
                 label: '+12V RAIL',
@@ -318,19 +326,21 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               </h2>
             </div>
             <span className="px-space-xs py-space-xs rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-badge-caps uppercase">
-              SOURCE: {profile.sensorSources?.hwinfo_available ? 'HWiNFO SHARED MEMORY' : 'HWiNFO NOT RUNNING'}
+              SOURCE: {sensorProv}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-space-sm">
             {[
-              { label: 'CPU FAN RPM', val: liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNSUPPORTED · SENSOR NOT EXPOSED' },
-              { label: 'SYSTEM FAN RPM', val: liveConnected && profile.sysFanRpm != null ? `${profile.sysFanRpm} RPM` : 'UNSUPPORTED · SENSOR NOT EXPOSED' },
+              { label: 'CPU FAN RPM', val: liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNAVAILABLE', reason: cpuFanReason },
+              { label: 'SYSTEM FAN RPM', val: liveConnected && profile.sysFanRpm != null ? `${profile.sysFanRpm} RPM` : 'UNAVAILABLE', reason: sysFanReason },
             ].map((fan) => (
               <div key={fan.label} className="bg-surface-container-low rounded-xl p-space-md">
                 <div className="font-kpi-label text-kpi-label text-on-surface-variant uppercase">{fan.label}</div>
                 <div className="font-kpi-value text-kpi-value text-on-surface mt-space-xs">{fan.val}</div>
-                <div className="font-mono-data text-mono-data text-on-surface-variant">Source: HWiNFO</div>
+                <div className="font-mono-data text-mono-data text-on-surface-variant">
+                  Source: {cpuFanSource}{fan.val === 'UNAVAILABLE' ? ` · ${fan.reason}` : ''}
+                </div>
               </div>
             ))}
           </div>
@@ -341,7 +351,11 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 SENSOR DISCOVERY ({profile.discoveredSensors?.length ?? 0} EXPOSED)
               </span>
               <span className="font-mono-data text-mono-data text-on-surface-variant">
-                {profile.hwinfoError || (profile.hwinfoLastOkIso ? `Updated ${profile.hwinfoLastOkIso}` : 'No active HWiNFO')}
+                {profile.lhmLastOkIso
+                  ? `LHM Updated ${profile.lhmLastOkIso}`
+                  : profile.hwinfoLastOkIso
+                  ? `HWiNFO Updated ${profile.hwinfoLastOkIso}`
+                  : profile.lhmError || profile.hwinfoError || 'No active sensor provider'}
               </span>
             </div>
             {profile.discoveredSensors && profile.discoveredSensors.length > 0 ? (
@@ -355,7 +369,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
               </div>
             ) : (
               <div className="font-mono-data text-mono-data text-on-surface-variant py-space-sm">
-                UNSUPPORTED · SENSOR NOT EXPOSED ({profile.hwinfoError || 'Start HWiNFO64 in Sensors mode with Shared Memory enabled'})
+                UNSUPPORTED · SENSOR NOT EXPOSED ({profile.lhmError || profile.hwinfoError || 'No exposed sensors from LHM or HWiNFO'})
               </div>
             )}
           </div>
@@ -383,7 +397,7 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
                 badge: liveNodeData.cpu.badge,
                 badgeClass: liveNodeData.cpu.badge === 'LIVE' ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container-high text-on-surface-variant',
                 temp: liveNodeData.cpu.temp,
-                rightTop: 'HWiNFO',
+                rightTop: cpuTempSource,
                 rightBot: liveNodeData.cpu.headroom,
                 rightColor: liveNodeData.cpu.badge === 'LIVE' ? 'text-primary' : 'text-on-surface-variant',
               },

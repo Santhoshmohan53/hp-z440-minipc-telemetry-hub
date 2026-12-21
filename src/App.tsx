@@ -185,6 +185,7 @@ export default function App() {
   const [liveHistory, setLiveHistory] = useState<LiveHistoryPayload | null>(null);
   const [connectivity, setConnectivity] = useState<MachineConnectivityState | null>(null);
   const [healthScores, setHealthScores] = useState<HealthScoreBreakdown | null>(null);
+  const [compositeHealthScore, setCompositeHealthScore] = useState<number | null>(null);
   const [apiMetrics, setApiMetrics] = useState<ApiMetricsSummary | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<IncidentItem[]>(INITIAL_INCIDENTS);
@@ -212,6 +213,9 @@ export default function App() {
       }
       if (data.healthScores) {
         setHealthScores(data.healthScores);
+      }
+      if (typeof data.healthScore === 'number' && Number.isFinite(data.healthScore)) {
+        setCompositeHealthScore(data.healthScore);
       }
       if (data.apiMetrics) {
         setApiMetrics(data.apiMetrics);
@@ -382,6 +386,9 @@ export default function App() {
 
   const activeCriticalCount = incidents.filter(
     (inc) => inc.status === 'active' && inc.severity === 'critical',
+  ).length;
+  const activeWarningCount = incidents.filter(
+    (inc) => inc.status === 'active' && inc.severity === 'warning',
   ).length;
 
   const toggleDemoPlayback = () => setIsDemoPlayback((s) => !s);
@@ -657,7 +664,9 @@ export default function App() {
       isDemoPlayback={isDemoPlayback}
       onToggleDemoPlayback={toggleDemoPlayback}
       liveConnected={liveConnected}
+      healthScore={compositeHealthScore}
       activeCriticalCount={activeCriticalCount}
+      activeWarningCount={activeWarningCount}
     >
       <Suspense
         fallback={

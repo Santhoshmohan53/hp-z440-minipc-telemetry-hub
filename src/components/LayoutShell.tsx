@@ -15,7 +15,9 @@ interface LayoutShellProps {
   isDemoPlayback: boolean;
   onToggleDemoPlayback: () => void;
   liveConnected?: boolean;
+  healthScore?: number | null;
   activeCriticalCount: number;
+  activeWarningCount?: number;
   children: React.ReactNode;
 }
 
@@ -32,16 +34,19 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   onTimeWindowChange,
   isDemoPlayback,
   liveConnected = false,
+  healthScore = null,
   activeCriticalCount,
+  activeWarningCount = 0,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
+  // Use the single authoritative backend composite health score without client-side subtraction.
   const dynamicHealth =
-    !liveConnected || profile.healthScore === null
+    !liveConnected
       ? null
-      : Math.max(0, Math.min(100, profile.healthScore - activeCriticalCount * 4));
+      : (typeof healthScore === 'number' ? healthScore : profile.healthScore);
 
   return (
     <div className="min-h-screen bg-surface font-body-base text-body-base text-on-surface">
@@ -156,6 +161,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 <SystemPulseWidget
                   healthScore={dynamicHealth}
                   activeCriticalCount={activeCriticalCount}
+                  activeWarningCount={activeWarningCount}
                   isDemoPlayback={isDemoPlayback}
                   isVerifiedHost={profile.verifiedInventory}
                   liveConnected={liveConnected}

@@ -286,8 +286,10 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
       tooltipRows: live && layer
         ? [
             { label: 'Tier', value: layer.name, tone: 'primary' as const },
-            { label: 'Indexed', value: layer.indexed_count.toLocaleString(), tone: 'primary' as const },
-            ...(layer.vector_count != null ? [{ label: 'Vectors', value: layer.vector_count.toLocaleString(), tone: 'muted' as const }] : []),
+            { label: layer.indexed_label || 'Records', value: layer.indexed_count.toLocaleString(), tone: 'primary' as const },
+            ...(layer.vector_count != null && layer.indexed_unit !== 'float32_vectors' && layer.indexed_unit !== '1bit_chunks'
+              ? [{ label: '1-Bit Chunks', value: layer.vector_count.toLocaleString(), tone: 'muted' as const }]
+              : []),
             ...(layer.query_latency_ms != null ? [{ label: 'Latency', value: `${layer.query_latency_ms} ms`, tone: 'primary' as const }] : []),
             { label: 'Status', value: 'LIVE', tone: 'primary' as const },
           ]
@@ -295,15 +297,22 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
     };
   });
 
-  // Category 13: Services & Containers (reflects live collector state)
+  // Category 13: Services & Containers (distinguishes critical vs optional offline services)
+  const offlineCrit = profile.offlineCriticalServices ?? [];
+  const offlineOpt = profile.offlineOptionalServices ?? [];
   const servicesList = liveConnected && isVerified
     ? [
         {
-          name: 'collector-services',
-          kind: 'SVC',
-          cpu: '—',
-          mem: '—',
-          state: profile.servicesUp !== null && profile.servicesTotal !== null && profile.servicesUp === profile.servicesTotal ? ('UP' as const) : ('DEG' as const),
+          name:
+            offlineCrit.length > 0
+              ? `crit-offline: ${offlineCrit.join(', ')}`
+              : offlineOpt.length > 0
+              ? `opt-offline: ${offlineOpt.join(', ')}`
+              : 'all-services',
+          kind: offlineCrit.length > 0 ? 'CRIT' : offlineOpt.length > 0 ? 'OPT' : 'SVC',
+          cpu: profile.servicesUp !== null && profile.servicesTotal !== null ? `${profile.servicesUp}/${profile.servicesTotal}` : '—',
+          mem: profile.servicesCriticalUp !== null && profile.servicesCriticalTotal !== null ? `CRIT ${profile.servicesCriticalUp}/${profile.servicesCriticalTotal}` : '—',
+          state: offlineCrit.length > 0 ? ('DEG' as const) : ('UP' as const),
         },
       ]
     : [{ name: 'UNAVAILABLE', kind: '—', cpu: '—', mem: '—', state: 'DEG' as const }];
@@ -341,7 +350,11 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             status: absR >= 0.7 ? 'warn' : 'ok',
             tooltipRows: [
               { label: 'Pearson r', value: `${pair.r >= 0 ? '+' : ''}${pair.r.toFixed(3)} (${pair.strength})`, tone: absR >= 0.7 ? 'tertiary' : 'primary' },
-              { label: 'Samples', value: `n=${pair.n}${pair.p_value !== undefined ? ` · p=${pair.p_value}` : ''}`, tone: 'muted' },
+              {
+                label: 'Samples',
+                value: `n=${pair.n}${pair.n_eff !== undefined ? ` (eff=${pair.n_eff})` : ''}${pair.p_value !== undefined ? ` · ${pair.p_value < 0.001 ? 'p<0.001' : `p=${pair.p_value.toFixed(3)}`}` : ''}`,
+                tone: 'muted',
+              },
               { label: 'Scope', value: pair.cross_host ? 'Cross-host live' : 'Single-host live', tone: 'primary' },
             ],
           };
@@ -460,7 +473,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   rows: [
                     { label: 'Topology', value: profile.cpuTopology, tone: 'primary' },
                     { label: 'Prev Window', value: `${cpuUtilTrend.prevWindowAvg.toFixed(1)}%`, tone: 'muted' },
-                    { label: 'Sched Queue', value: '4 runnable', tone: 'muted' },
+                    { label: 'Sched Queue', value: profile.cpuQueueLen != null ? `${profile.cpuQueueLen} runnable` : 'UNAVAILABLE', tone: 'muted' },
                   ],
                 }}
               />
@@ -486,9 +499,10 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                 hoverDetail={{
                   title: 'CPU Thermal Headroom',
                   rows: [
-                    { label: 'TjMax Ceiling', value: '84°C', tone: 'error' },
-                    { label: 'Margin', value: cpuTemp !== null ? `+${84 - cpuTemp}°C` : 'N/A', tone: 'primary' },
-                    { label: 'Source', value: cpuTemp !== null ? 'Live Sensor' : 'No Temp Sensor', tone: 'muted' },
+                    { label: 'TjMax (MSR)', value: profile.cpuTjMaxC != null ? `${profile.cpuTjMaxC}°C` : 'UNAVAILABLE', tone: 'error' },
+                    { label: 'Margin', value: cpuTemp !== null && profile.cpuTjMaxC != null ? `+${(profile.cpuTjMaxC - cpuTemp).toFixed(1)}°C` : 'UNAVAILABLE', tone: 'primary' },
+                    { label: 'Warn Threshold', value: '75°C', tone: 'muted' },
+                    { label: 'Source', value: cpuTemp !== null ? (profile.contract?.cpu_temp?.source || profile.sensorProvider || 'LHM') : 'No Temp Sensor', tone: 'muted' },
                   ],
                 }}
               />
@@ -511,10 +525,12 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                     : undefined
                 }
                 hoverDetail={{
-                  title: 'CPU Power Envelope',
+                  title: 'CPU Package Power (Measured)',
                   rows: [
+                    { label: 'Measured Power', value: cpuPower !== null ? `${cpuPower.toFixed(1)} W` : 'UNAVAILABLE', tone: 'primary' },
+                    { label: 'Source', value: profile.contract?.cpu_package_power?.source || profile.sensorProvider || 'UNAVAILABLE', tone: 'muted' },
                     { label: 'TDP Limit', value: profile.cpuTdp !== null ? `${profile.cpuTdp}W` : 'UNAVAILABLE', tone: 'muted' },
-                    { label: 'Power Share', value: profile.cpuTdp && cpuPower !== null ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'N/A', tone: 'tertiary' },
+                    { label: 'Power Share', value: profile.cpuTdp && cpuPower !== null ? `${Math.round((cpuPower / profile.cpuTdp) * 100)}%` : 'UNAVAILABLE', tone: 'tertiary' },
                   ],
                 }}
               />
@@ -535,9 +551,9 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                 hoverDetail={{
                   title: 'Core Clock Telemetry',
                   rows: [
-                    { label: 'Base / Turbo', value: '2.60 / 3.60 GHz', tone: 'muted' },
-                    { label: 'Uncore Ring', value: '2.80 GHz', tone: 'primary' },
-                    { label: 'Throttle Flag', value: 'NONE', tone: 'primary' },
+                    { label: 'Base / Max Clock', value: profile.cpuBaseMhz != null ? `${(profile.cpuBaseMhz / 1000).toFixed(2)} GHz` : 'UNAVAILABLE', tone: 'muted' },
+                    { label: 'Uncore Ring', value: 'UNSUPPORTED', tone: 'muted' },
+                    { label: 'Throttle Flag', value: 'UNSUPPORTED', tone: 'muted' },
                   ],
                 }}
               />
@@ -583,7 +599,9 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                     label: 'PCIe Link',
                     value:
                       profile.gpuPcieGenCurrent != null && profile.gpuPcieWidthCurrent != null
-                        ? `Gen${profile.gpuPcieGenCurrent} x${profile.gpuPcieWidthCurrent}`
+                        ? profile.gpuPcieGenMax != null && profile.gpuPcieWidthMax != null
+                          ? `Gen${profile.gpuPcieGenCurrent} x${profile.gpuPcieWidthCurrent} (max Gen${profile.gpuPcieGenMax} x${profile.gpuPcieWidthMax})`
+                          : `Gen${profile.gpuPcieGenCurrent} x${profile.gpuPcieWidthCurrent}`
                         : 'UNVERIFIED',
                     tone: 'muted',
                   },

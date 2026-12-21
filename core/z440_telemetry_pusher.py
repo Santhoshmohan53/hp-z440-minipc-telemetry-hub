@@ -605,6 +605,8 @@ class LibreHardwareMonitorReader:
         result: dict = {}
         fan_rpms: list[int] = []
         drive_temps: dict[str, dict] = {}
+        core_temps: dict[str, float] = {}
+        core_tjmax_dists: dict[str, float] = {}
         discovered_sensors: list[str] = []
 
         def _drive_key_from_sid(sid_str: str) -> str | None:
@@ -636,6 +638,15 @@ class LibreHardwareMonitorReader:
                         if sid.startswith("/intelcpu/") and ("core max" in text or "cpu package" in text or text == "package"):
                             result.setdefault("cpu_temp_c", round(num, 1))
                             discovered_sensors.append(sid)
+                        elif sid.startswith("/intelcpu/") and "distance to tjmax" in text:
+                            m_core = re.search(r"core\s*#\s*(\d+)", text)
+                            if m_core:
+                                core_tjmax_dists[m_core.group(1)] = num
+                                discovered_sensors.append(sid)
+                        elif sid.startswith("/intelcpu/") and re.match(r"^cpu core\s*#\s*\d+$", text):
+                            m_core = re.search(r"core\s*#\s*(\d+)", text)
+                            if m_core:
+                                core_temps[m_core.group(1)] = num
                         elif "/gpu-" in sid and "hot spot" in text:
                             result.setdefault("gpu_hot_spot_c", round(num, 1))
                             discovered_sensors.append(sid)
@@ -682,6 +693,13 @@ class LibreHardwareMonitorReader:
 
         if isinstance(tree, dict):
             walk(tree)
+        tjmax_samples = [
+            core_temps[cid] + core_tjmax_dists[cid]
+            for cid in core_tjmax_dists
+            if cid in core_temps and (core_temps[cid] + core_tjmax_dists[cid]) > 0
+        ]
+        if tjmax_samples:
+            result["tjmax_c"] = round(sum(tjmax_samples) / len(tjmax_samples), 1)
         if drive_temps:
             result["drive_temps"] = drive_temps
         if fan_rpms:
@@ -1111,6 +1129,8 @@ class WorkstationSampler:
                         "implemented": "notes_meta" in tables,
                         "document_count": doc_count,
                         "indexed_count": doc_count,
+                        "indexed_unit": "notes",
+                        "indexed_label": "SOURCE NOTES",
                         "vector_count": None,
                         "query_latency_ms": None,
                         "retrieval_results": None,
@@ -1123,6 +1143,8 @@ class WorkstationSampler:
                         "implemented": "notes_fts" in tables and fts_count > 0,
                         "document_count": doc_count,
                         "indexed_count": fts_count,
+                        "indexed_unit": "fts_notes",
+                        "indexed_label": "FTS5 INDEXED NOTES",
                         "vector_count": None,
                         "query_latency_ms": fts_lat_ms,
                         "retrieval_results": fts_results,
@@ -1135,6 +1157,8 @@ class WorkstationSampler:
                         "implemented": "note_embeddings" in tables and vec_count > 0,
                         "document_count": doc_count,
                         "indexed_count": vec_count,
+                        "indexed_unit": "float32_vectors",
+                        "indexed_label": "DENSE NOTE VECTORS",
                         "vector_count": vec_count,
                         "query_latency_ms": None,
                         "retrieval_results": None,
@@ -1147,6 +1171,8 @@ class WorkstationSampler:
                         "implemented": "passage_chunks_1bit" in tables and bit_count > 0,
                         "document_count": doc_count,
                         "indexed_count": bit_count,
+                        "indexed_unit": "1bit_chunks",
+                        "indexed_label": "1-BIT PASSAGE CHUNKS",
                         "vector_count": bit_count,
                         "query_latency_ms": None,
                         "retrieval_results": None,
@@ -1159,6 +1185,8 @@ class WorkstationSampler:
                         "implemented": ("notes_fts" in tables and fts_count > 0 and "passage_chunks_1bit" in tables and bit_count > 0),
                         "document_count": doc_count,
                         "indexed_count": bit_count,
+                        "indexed_unit": "1bit_chunks",
+                        "indexed_label": "1-BIT PASSAGE CHUNKS",
                         "vector_count": bit_count,
                         "query_latency_ms": None,
                         "retrieval_results": None,
@@ -1171,6 +1199,8 @@ class WorkstationSampler:
                         "implemented": ("graph_edges" in tables and edge_count > 0),
                         "document_count": doc_count,
                         "indexed_count": edge_count,
+                        "indexed_unit": "graph_edges",
+                        "indexed_label": "GRAPH EDGES",
                         "vector_count": bit_count,
                         "edge_count": edge_count,
                         "query_latency_ms": None,

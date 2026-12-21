@@ -73,7 +73,7 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
         : 'CPU telemetry unavailable.',
       temp: cpuTemp !== null ? `${cpuTemp}°C` : 'UNSUPPORTED',
       power: profile.cpuPower != null ? `${profile.cpuPower}W` : 'UNSUPPORTED',
-      headroom: cpuTemp !== null ? `+${(84 - cpuTemp).toFixed(0)}°C` : 'UNSUPPORTED',
+      headroom: cpuTemp !== null && profile.cpuTjMaxC != null ? `+${(profile.cpuTjMaxC - cpuTemp).toFixed(0)}°C (TjMax ${profile.cpuTjMaxC}°C)` : 'UNAVAILABLE',
       targetTab: 'cpu-&-gpu',
       statusColor: liveConnected && isVerified ? 'bg-primary-container' : 'bg-on-surface-variant',
     },

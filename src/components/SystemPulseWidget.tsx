@@ -3,6 +3,7 @@ import React, { useId } from 'react';
 interface SystemPulseWidgetProps {
   healthScore: number | null;
   activeCriticalCount: number;
+  activeWarningCount?: number;
   isDemoPlayback: boolean;
   isVerifiedHost: boolean;
   liveConnected?: boolean;
@@ -21,8 +22,8 @@ interface PulseProfile {
   ecgPath: string;
 }
 
-function getPulseProfile(activeCriticalCount: number): PulseProfile {
-  if (activeCriticalCount >= 2) {
+function getPulseProfile(activeCriticalCount: number, activeWarningCount: number): PulseProfile {
+  if (activeCriticalCount >= 1) {
     return {
       stateLabel: 'CRITICAL',
       stroke: '#ff5c6c',
@@ -38,7 +39,7 @@ function getPulseProfile(activeCriticalCount: number): PulseProfile {
     };
   }
 
-  if (activeCriticalCount === 1) {
+  if (activeWarningCount >= 1) {
     return {
       stateLabel: 'ELEVATED',
       stroke: '#ffb74d',
@@ -72,13 +73,14 @@ function getPulseProfile(activeCriticalCount: number): PulseProfile {
 export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
   healthScore,
   activeCriticalCount,
+  activeWarningCount = 0,
   isDemoPlayback,
   isVerifiedHost,
   liveConnected = false,
   onInspectAlerts,
 }) => {
   const gradId = useId().replace(/:/g, '');
-  const pulse = getPulseProfile(activeCriticalCount);
+  const pulse = getPulseProfile(activeCriticalCount, activeWarningCount);
   const isActive = liveConnected && isVerifiedHost;
   const pulseStyle = {
     '--pulse-duration': `${pulse.durationSec}s`,
@@ -225,6 +227,12 @@ export const SystemPulseWidget: React.FC<SystemPulseWidgetProps> = ({
             <span className="text-on-surface-variant">ACTIVE CRITICAL ALERTS</span>
             <span className={`tabular-nums ${activeCriticalCount > 0 ? 'text-error font-bold' : 'text-primary'}`}>
               {activeCriticalCount} CRITICAL
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-on-surface-variant">ACTIVE WARNING ALERTS</span>
+            <span className={`tabular-nums ${activeWarningCount > 0 ? 'text-[#ffd180] font-bold' : 'text-primary'}`}>
+              {activeWarningCount} WARNING
             </span>
           </div>
           <div className="flex items-center justify-between">

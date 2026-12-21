@@ -1176,7 +1176,6 @@ def build_ui_payload() -> dict:
         ws = dict(latest_state["workstation"])
         mini = dict(latest_state["minipc"])
         alerts = list(latest_state["alerts"])
-        health_score = latest_state["health_score"]
         ws_online = latest_state["workstation_online"]
         ws_stale = latest_state["workstation_stale"]
         last_mono = latest_state["last_ws_ingest_mono"]
@@ -1184,6 +1183,14 @@ def build_ui_payload() -> dict:
         clock_skew_sec = latest_state["clock_skew_sec"]
         db_ok = latest_state["db_ok"]
         seq = latest_state["last_ws_seq"]
+
+    health_scores = compute_health_scores(ws, mini, ws_online, ws_stale, db_ok)
+    comp_score = health_scores["monitoringHealth"]["score"] if health_scores["hardwareHealth"]["score"] is None else round(
+        0.5 * health_scores["hardwareHealth"]["score"] + 0.5 * health_scores["monitoringHealth"]["score"]
+    )
+    with state_lock:
+        latest_state["health_score"] = comp_score
+    health_score = comp_score
 
     now_dt = datetime.datetime.now(datetime.timezone.utc)
     now_iso = now_dt.isoformat()
@@ -1195,6 +1202,12 @@ def build_ui_payload() -> dict:
     services = ws.get("services") if isinstance(ws.get("services"), dict) else {}
     srv_vals = list(services.values())
     srv_up = sum(1 for s in srv_vals if isinstance(s, dict) and s.get("online") is True)
+    srv_crit_items = [(k, s) for k, s in services.items() if isinstance(s, dict) and s.get("critical")]
+    srv_opt_items = [(k, s) for k, s in services.items() if isinstance(s, dict) and not s.get("critical")]
+    srv_crit_up = sum(1 for _, s in srv_crit_items if s.get("online") is True)
+    srv_opt_up = sum(1 for _, s in srv_opt_items if s.get("online") is True)
+    offline_critical = sorted(k for k, s in srv_crit_items if not s.get("online"))
+    offline_optional = sorted(k for k, s in srv_opt_items if not s.get("online"))
 
     cpu = ws.get("cpu", {})
     mem = ws.get("memory", {})
@@ -1225,8 +1238,10 @@ def build_ui_payload() -> dict:
             return "STALE" if last_mono is not None else "UNSUPPORTED"
         if val is not None:
             return "STALE" if ws_stale else "LIVE"
-        if not sensor_sources.get("hwinfo_available"):
-            return "NOT_RUNNING" if sensor_sources.get("hwinfo_error") else "UNSUPPORTED"
+        lhm_up = bool(sensor_sources.get("lhm_available"))
+        hwinfo_up = bool(sensor_sources.get("hwinfo_available"))
+        if not lhm_up and not hwinfo_up:
+            return "NOT_RUNNING" if (sensor_sources.get("lhm_error") or sensor_sources.get("hwinfo_error")) else "UNSUPPORTED"
         if supported_key and not sensor_sources.get(supported_key):
             return "UNSUPPORTED"
         return "UNSUPPORTED"
@@ -1249,6 +1264,10 @@ def build_ui_payload() -> dict:
         if val is not None:
             return None
         src = _sensor_src(key)
+        if src == "LHM" and sensor_sources.get("lhm_available"):
+            if key in ("cpu_fan_rpm", "system_fan_rpm"):
+                return "Not exposed by HP Z440 NPCD379H via LHM"
+            return fallback_msg
         err = sensor_sources.get("lhm_error") if src == "LHM" else sensor_sources.get("hwinfo_error")
         return err or fallback_msg
 
@@ -1341,6 +1360,7 @@ def build_ui_payload() -> dict:
         "cpuUtil": cpu.get("usage_pct") if ws_online else None,
         "cpuClock": round(cpu["freq_mhz"] / 1000.0, 2) if (ws_online and isinstance(cpu.get("freq_mhz"), (int, float))) else None,
         "cpuTemp": (sensors.get("cpu_temp_c") if sensors.get("cpu_temp_c") is not None else cpu.get("temp_c")) if ws_online else None,
+        "cpuTjMaxC": sensors.get("tjmax_c") if ws_online else None,
         "cpuPower": sensors.get("package_power_w") if ws_online else None,
         "cpuVcore": sensors.get("vcore_v") if ws_online else None,
         "cpuFanRpm": sensors.get("cpu_fan_rpm") if ws_online else None,
@@ -1431,6 +1451,12 @@ def build_ui_payload() -> dict:
         "dnsProbeMs": ws.get("dns_probe_ms") if ws_online else None,
         "servicesUp": srv_up if (ws_online and srv_vals) else None,
         "servicesTotal": len(srv_vals) if (ws_online and srv_vals) else None,
+        "servicesCriticalUp": srv_crit_up if (ws_online and srv_crit_items) else None,
+        "servicesCriticalTotal": len(srv_crit_items) if (ws_online and srv_crit_items) else None,
+        "servicesOptionalUp": srv_opt_up if (ws_online and srv_opt_items) else None,
+        "servicesOptionalTotal": len(srv_opt_items) if (ws_online and srv_opt_items) else None,
+        "offlineCriticalServices": offline_critical if ws_online else [],
+        "offlineOptionalServices": offline_optional if ws_online else [],
         "services": services if ws_online else {},
         "winServices": (ws.get("win_services") or {}) if ws_online else {},
         "winServicesList": (ws.get("win_services_list") or []) if ws_online else [],
@@ -1487,8 +1513,8 @@ def build_ui_payload() -> dict:
             cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, cpu_age, cpu_qual
         ),
         "z440.cpu_temperature": _metric_envelope(
-            "cpu_temperature", cpu.get("temp_c"), "celsius", "HWiNFO",
-            cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, cpu_temp_age, cpu_temp_qual
+            "cpu_temperature", (sensors.get("cpu_temp_c") if sensors.get("cpu_temp_c") is not None else cpu.get("temp_c")), "celsius", _sensor_src("cpu_temp_c"),
+            _sensor_ts("cpu_temp_c") or cpu.get("source_timestamp") or ws_source_iso, last_ingest_iso, cpu_temp_age, cpu_temp_qual
         ),
         "z440.gpu_utilization": _metric_envelope(
             "gpu_utilization", gpu.get("util_pct"), "percent", "NVML",
@@ -1516,10 +1542,6 @@ def build_ui_payload() -> dict:
         "clockSkewSec": clock_skew_sec,
     }
 
-    health_scores = compute_health_scores(ws, mini, ws_online, ws_stale, db_ok)
-    comp_score = health_scores["monitoringHealth"]["score"] if health_scores["hardwareHealth"]["score"] is None else round(
-        0.5 * health_scores["hardwareHealth"]["score"] + 0.5 * health_scores["monitoringHealth"]["score"]
-    )
     incidents = alert_engine.get_ui_incidents()
 
     return {
@@ -1598,16 +1620,30 @@ def _lag1_autocorr(xs: list[float]) -> float:
     return 0.0 if r is None else max(-0.99, min(0.99, r))
 
 
+def _format_p_value(p: float | None) -> str:
+    if p is None or not math.isfinite(p):
+        return "p=—"
+    if p < 0.001:
+        return "p<0.001"
+    return f"p={p:.3f}"
+
+
 def _pearson_stats(r: float, n: int) -> tuple[float, float, float]:
     """Return (two_tailed_p_value, ci95_low, ci95_high) using Fisher z & normal/t approx."""
     if n <= 3 or abs(r) >= 1.0 - 1e-12:
-        return (0.0 if abs(r) >= 1.0 - 1e-12 else 1.0), r, r
+        return (1e-12 if abs(r) >= 1.0 - 1e-12 else 1.0), r, r
     z = 0.5 * math.log((1.0 + r) / (1.0 - r))
     se = 1.0 / math.sqrt(n - 3)
     ci_low = round(math.tanh(z - 1.96 * se), 3)
     ci_high = round(math.tanh(z + 1.96 * se), 3)
     t_stat = abs(r) * math.sqrt((n - 2) / max(1e-12, 1.0 - r * r))
-    p_val = round(min(1.0, max(0.0, math.erfc(t_stat / math.sqrt(2.0)))), 5)
+    p_raw = min(1.0, max(0.0, math.erfc(t_stat / math.sqrt(2.0))))
+    if p_raw == 0.0:
+        p_val = 1e-15
+    elif p_raw < 1e-4:
+        p_val = float(f"{p_raw:.3e}")
+    else:
+        p_val = round(p_raw, 5)
     return p_val, ci_low, ci_high
 
 
@@ -1717,7 +1753,7 @@ def compute_correlations(window_key: str = "1h", force_refresh: bool = False) ->
                             "evidence_tier": "L2",
                             "summary": (
                                 f"{cols[i][1]} and {cols[j][1]} show {strength.lower()} {direction.lower()} correlation "
-                                f"(r={r_val}, rho={sp_val}, n={n}, n_eff={n_eff}, p={p_val}). Correlation only, not causation."
+                                f"(r={r_val}, rho={sp_val}, n={n}, n_eff={n_eff}, {_format_p_value(p_val)}). Correlation only, not causation."
                             ),
                         }
                     )
@@ -2085,6 +2121,19 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                         silenced += 1
             broadcast_sse(build_ui_payload())
             self._send_json(200, {"ok": True, "silencedCount": silenced})
+            return
+
+        if path_clean == "/api/forecast":
+            self._send_json(
+                501,
+                {
+                    "available": False,
+                    "error": (
+                        "External AI Forecast API is not enabled on the Mini PC collector (:8085). "
+                        "Use GET /api/diagnostics for local read-only evidence analysis."
+                    ),
+                },
+            )
             return
 
         if path_clean != "/api/ingest/workstation":

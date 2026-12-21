@@ -16,6 +16,12 @@ interface CorrelationRcaViewProps {
 
 type CorrMethod = 'pearson' | 'spearman';
 
+function formatPValue(p: number | undefined): string {
+  if (typeof p !== 'number' || !Number.isFinite(p)) return '—';
+  if (p < 0.001) return '< 0.001';
+  return p.toFixed(3);
+}
+
 export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
   liveConnected = false,
   liveCorrelations = [],
@@ -250,7 +256,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] text-on-surface-variant mt-1">
-                        n={pair.n}{pair.n_eff !== undefined ? ` (eff=${pair.n_eff})` : ''} · p={pair.p_value !== undefined ? pair.p_value.toFixed(4) : '—'} · CI95 [{pair.ci_low !== undefined ? pair.ci_low.toFixed(2) : '—'}, {pair.ci_high !== undefined ? pair.ci_high.toFixed(2) : '—'}]
+                        n={pair.n}{pair.n_eff !== undefined ? ` (eff=${pair.n_eff})` : ''} · p {pair.p_value !== undefined && pair.p_value < 0.001 ? '< 0.001' : `= ${formatPValue(pair.p_value)}`} · CI95 [{pair.ci_low !== undefined ? pair.ci_low.toFixed(2) : '—'}, {pair.ci_high !== undefined ? pair.ci_high.toFixed(2) : '—'}]
                       </div>
                     </button>
                   );
@@ -277,7 +283,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                       R² = {(activeVal * activeVal).toFixed(3)}
                     </span>
                     <span className="text-secondary tabular-nums">
-                      p = {activePair.p_value !== undefined ? activePair.p_value.toFixed(4) : '—'} (n={activePair.n}{activePair.n_eff !== undefined ? `, eff=${activePair.n_eff}` : ''})
+                      p {activePair.p_value !== undefined && activePair.p_value < 0.001 ? '< 0.001' : `= ${formatPValue(activePair.p_value)}`} (n={activePair.n}{activePair.n_eff !== undefined ? `, eff=${activePair.n_eff}` : ''})
                     </span>
                     <span className="text-on-surface-variant tabular-nums">
                       95% CI [{activePair.ci_low !== undefined ? activePair.ci_low.toFixed(3) : '—'}, {activePair.ci_high !== undefined ? activePair.ci_high.toFixed(3) : '—'}]
@@ -323,7 +329,7 @@ export const CorrelationRcaView: React.FC<CorrelationRcaViewProps> = ({
                         </span>
                       </div>
                       <div className="font-mono-data text-mono-data text-on-surface-variant">
-                        n={p.n} · p={p.p_value !== undefined ? p.p_value.toFixed(4) : '—'} · CI95 [{p.ci_low !== undefined ? p.ci_low.toFixed(2) : '—'}, {p.ci_high !== undefined ? p.ci_high.toFixed(2) : '—'}]
+                        n={p.n} · p {p.p_value !== undefined && p.p_value < 0.001 ? '< 0.001' : `= ${formatPValue(p.p_value)}`} · CI95 [{p.ci_low !== undefined ? p.ci_low.toFixed(2) : '—'}, {p.ci_high !== undefined ? p.ci_high.toFixed(2) : '—'}]
                       </div>
                     </div>
                   ))

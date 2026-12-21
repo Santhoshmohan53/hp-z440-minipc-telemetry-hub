@@ -173,6 +173,7 @@ export interface MachineProfile {
   logicalProcessors: number | null;
   cpuUtil: number | null;
   cpuTemp: number | null;
+  cpuTjMaxC?: number | null;
   cpuPower: number | null;
   cpuTdp: number | null;
   cpuClock: number | null;
@@ -207,6 +208,12 @@ export interface MachineProfile {
   netTxMbps: number | null;
   servicesUp: number | null;
   servicesTotal: number | null;
+  servicesCriticalUp?: number | null;
+  servicesCriticalTotal?: number | null;
+  servicesOptionalUp?: number | null;
+  servicesOptionalTotal?: number | null;
+  offlineCriticalServices?: string[];
+  offlineOptionalServices?: string[];
   osLabel: string;
   collectorTimestampIso?: string | null;
   cpuBaseMhz?: number | null;
@@ -342,6 +349,8 @@ export interface MachineProfile {
       implemented: boolean;
       document_count: number;
       indexed_count: number;
+      indexed_unit?: string;
+      indexed_label?: string;
       vector_count: number | null;
       edge_count?: number;
       query_latency_ms: number | null;
@@ -358,6 +367,10 @@ export interface MachineProfile {
     discovered_processes?: Array<{ pid: number; name: string; cpu_sec: number; ram_mb: number }>;
   };
   sensorSources?: Record<string, boolean | string | null>;
+  sensorProvider?: string | null;
+  lhmAvailable?: boolean;
+  lhmLastOkIso?: string | null;
+  lhmError?: string | null;
   inferenceState?: string;
   modelPath?: string | null;
   contextSize?: number | null;

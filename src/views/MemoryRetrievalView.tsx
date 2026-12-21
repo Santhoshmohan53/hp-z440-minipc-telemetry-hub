@@ -40,6 +40,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
       implemented: Boolean(available && found?.implemented),
       document_count: found?.document_count ?? null,
       indexed_count: found?.indexed_count ?? null,
+      indexed_label: found?.indexed_label ?? 'INDEXED RECORDS',
       vector_count: found?.vector_count ?? null,
       edge_count: found?.edge_count ?? null,
       query_latency_ms: found?.query_latency_ms ?? null,
@@ -125,7 +126,7 @@ export const MemoryRetrievalView: React.FC<MemoryRetrievalViewProps> = ({
                 <span className="text-on-surface">{l.document_count != null ? l.document_count.toLocaleString() : 'UNSUPPORTED'}</span>
               </div>
               <div>
-                <span className="text-on-surface-variant">INDEXED RECORD COUNT: </span>
+                <span className="text-on-surface-variant">{l.indexed_label}: </span>
                 <span className="text-on-surface">{l.indexed_count != null ? l.indexed_count.toLocaleString() : 'UNSUPPORTED'}</span>
               </div>
               <div>
