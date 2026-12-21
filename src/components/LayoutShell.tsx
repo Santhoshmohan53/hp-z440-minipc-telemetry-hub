@@ -196,13 +196,19 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('alerts-&-incidents')}
+                title={`Active alerts: ${activeCriticalCount} critical, ${activeWarningCount} warning`}
                 className={`px-space-sm py-space-xs rounded-full font-badge-caps text-badge-caps uppercase cursor-pointer transition-opacity hover:opacity-90 whitespace-nowrap ${
                   activeCriticalCount > 0
                     ? 'bg-error-container text-on-error-container'
+                    : activeWarningCount > 0
+                    ? 'bg-[#ffb74d]/20 text-[#ffd180] border border-[#ffb74d]/40'
                     : 'bg-surface-container-high text-secondary'
                 }`}
               >
-                {activeCriticalCount} {activeCriticalCount === 1 ? 'ALERT' : 'ALERTS'}
+                {(() => {
+                  const totalActive = activeCriticalCount + activeWarningCount;
+                  return `${totalActive} ${totalActive === 1 ? 'ALERT' : 'ALERTS'}`;
+                })()}
               </button>
 
               {/* Time Window Selector */}

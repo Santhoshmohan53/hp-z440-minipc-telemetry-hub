@@ -360,12 +360,22 @@ export const HardwareThermalView: React.FC<HardwareThermalViewProps> = ({
             </div>
             {profile.discoveredSensors && profile.discoveredSensors.length > 0 ? (
               <div className="flex flex-col gap-1">
-                {profile.discoveredSensors.slice(0, 16).map((s, idx) => (
-                  <div key={`${s.label}-${idx}`} className="flex items-center justify-between font-mono-data text-[11px] py-0.5 border-b border-outline-variant/10">
-                    <span className="text-on-surface truncate">{s.sensor} · {s.label}</span>
-                    <span className="text-primary shrink-0">{s.value} {s.unit} ({s.source})</span>
-                  </div>
-                ))}
+                {profile.discoveredSensors.slice(0, 16).map((s, idx) => {
+                  if (typeof s === 'string') {
+                    return (
+                      <div key={`${s}-${idx}`} className="flex items-center justify-between font-mono-data text-[11px] py-0.5 border-b border-outline-variant/10">
+                        <span className="text-on-surface truncate">{s}</span>
+                        <span className="text-primary shrink-0">{sensorProv}</span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={`${s.label}-${idx}`} className="flex items-center justify-between font-mono-data text-[11px] py-0.5 border-b border-outline-variant/10">
+                      <span className="text-on-surface truncate">{s.sensor} · {s.label}</span>
+                      <span className="text-primary shrink-0">{s.value} {s.unit} ({s.source})</span>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="font-mono-data text-mono-data text-on-surface-variant py-space-sm">

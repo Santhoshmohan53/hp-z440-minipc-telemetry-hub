@@ -319,15 +319,11 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
               <button
                 type="button"
                 onClick={() => runForecast(horizon)}
-                disabled={loading || !telemetry}
-                title={
-                  telemetry
-                    ? 'Manually run optional Gemini forecast on current telemetry snapshot'
-                    : 'Unavailable: Host telemetry is offline'
-                }
-                className="px-1.5 py-0.5 rounded bg-surface-container-high hover:bg-primary-container hover:text-on-primary-container text-primary font-badge-caps text-[9px] uppercase transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                disabled={true}
+                title="Unavailable: External AI Forecast API is disabled on the Mini PC collector (:8085). Use GET /api/diagnostics for local read-only evidence analysis."
+                className="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-badge-caps text-[9px] uppercase opacity-45 cursor-not-allowed whitespace-nowrap"
               >
-                {loading ? 'Running…' : hasTriggered ? 'Re-run' : 'Run Forecast'}
+                Forecast Unavailable
               </button>
               <button
                 type="button"
@@ -362,19 +358,17 @@ export const AiForecastPanel: React.FC<AiForecastPanelProps> = ({
             {renderTrajectorySvg(compact ? 'h-[38px]' : 'h-[82px]')}
           </div>
 
-          {/* Disabled-by-default / Manual Opt-in Notice */}
+          {/* Backend Disabled / Unavailable Notice */}
           {!hasTriggered && !loading && !error && !forecast && (
             <div className="bg-surface-container-lowest/90 border border-outline-variant/25 rounded-lg px-2 py-1.5 flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2 font-mono-data text-[9.5px]">
                 <span className="text-on-surface-variant uppercase">
-                  {telemetry ? 'DISABLED BY DEFAULT · MANUAL OPT-IN' : 'UNAVAILABLE · UNVERIFIED HOST'}
+                  UNAVAILABLE · BACKEND DISABLED
                 </span>
-                <span className="text-tertiary-container">EXTERNAL API</span>
+                <span className="text-tertiary-container">HTTP 501</span>
               </div>
               <p className="font-mono-data text-[9.5px] text-on-surface-variant leading-snug">
-                {telemetry
-                  ? 'Manual opt-in. Click "Run Forecast" to analyze the current live telemetry snapshot.'
-                  : 'Host telemetry is unavailable; forecast is disabled.'}
+                External AI Forecast API is disabled on the Mini PC collector (:8085). Use GET /api/diagnostics for local read-only evidence analysis.
               </p>
             </div>
           )}

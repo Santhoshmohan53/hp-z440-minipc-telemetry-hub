@@ -200,7 +200,7 @@ def _get_api_metrics() -> dict:
                     "count_2xx": st["count_2xx"],
                     "count_4xx": st["count_4xx"],
                     "count_5xx": st["count_5xx"],
-                    "errors": st["count_4xx"] + st["count_5xx"],
+                    "errors": st["count_5xx"],
                     "rps": round(r_recent / 60.0, 3),
                     "p50_ms": _pct(r_lats, 0.50),
                     "p95_ms": _pct(r_lats, 0.95),
@@ -2016,7 +2016,8 @@ class HubAPIHandler(BaseHTTPRequestHandler):
     def _check_token(self, expected: str) -> bool:
         if not expected:
             if os.environ.get("TELEMETRY_REQUIRE_AUTH", "").strip().lower() in ("1", "true", "yes"):
-                self._send_json(503, {"error": "Server authentication token is required but not configured"})
+                self._drain_request_body()
+                self._send_json(503, {"error": "Server authentication token is required but not configured"}, close=True)
                 return False
             return True
         auth = (self.headers.get("Authorization") or "").strip()
@@ -2024,14 +2025,35 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         if not tok:
             tok = (self.headers.get("X-Telemetry-Token") or self.headers.get("X-Admin-Token") or "").strip()
         if not tok:
-            self._send_json(401, {"error": "Missing authorization token"})
+            self._drain_request_body()
+            self._send_json(401, {"error": "Missing authorization token"}, close=True)
             return False
         if not hmac.compare_digest(tok, expected):
-            self._send_json(403, {"error": "Invalid authorization token"})
+            self._drain_request_body()
+            self._send_json(403, {"error": "Invalid authorization token"}, close=True)
             return False
         return True
 
-    def _send_json(self, code: int, data: dict):
+    def _drain_request_body(self, max_bytes: int = 262144) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.close_connection = True
+            return
+        if length <= 0:
+            return
+        if length > max_bytes:
+            self.close_connection = True
+            return
+        remaining = length
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, 65536))
+            if not chunk:
+                self.close_connection = True
+                break
+            remaining -= len(chunk)
+
+    def _send_json(self, code: int, data: dict, close: bool = False):
         if getattr(self, "_req_t0", None) is not None and not getattr(self, "_req_recorded", False):
             route = getattr(self, "_req_route", self.path.split("?")[0].rstrip("/") or "/")
             _record_api_metric(self.command, route, code, (time.perf_counter() - self._req_t0) * 1000.0)
@@ -2040,6 +2062,9 @@ class HubAPIHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
         origin = self._cors_origin()
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
@@ -2124,6 +2149,7 @@ class HubAPIHandler(BaseHTTPRequestHandler):
             return
 
         if path_clean == "/api/forecast":
+            self._drain_request_body()
             self._send_json(
                 501,
                 {
@@ -2133,10 +2159,12 @@ class HubAPIHandler(BaseHTTPRequestHandler):
                         "Use GET /api/diagnostics for local read-only evidence analysis."
                     ),
                 },
+                close=True,
             )
             return
 
         if path_clean != "/api/ingest/workstation":
+            self._drain_request_body()
             self._send_json(404, {"error": "Not Found"})
             return
         if not self._check_token(INGEST_TOKEN):

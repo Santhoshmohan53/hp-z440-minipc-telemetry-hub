@@ -37,6 +37,7 @@ interface MasterCommandCentreViewProps {
   healthScores?: HealthScoreBreakdown | null;
   apiMetrics?: ApiMetricsSummary | null;
   activeCriticalCount: number;
+  activeWarningCount?: number;
   incidents: IncidentItem[];
   onNavigate: (id: NavSectionId) => void;
 }
@@ -54,6 +55,7 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   healthScores = null,
   apiMetrics = null,
   activeCriticalCount,
+  activeWarningCount = 0,
   incidents,
   onNavigate,
 }) => {
@@ -253,13 +255,18 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
   // Category 08: Collector API Routes (real per-route instrumentation from collector)
   const apiRoutes: Array<{ path: string; rps: number; p95: string; code: string; status: 'ok' | 'warn' }> =
     apiMetrics?.routes && apiMetrics.routes.length > 0
-      ? apiMetrics.routes.slice(0, 4).map((r) => ({
-          path: r.path,
-          rps: r.rps,
-          p95: r.p95_ms !== null ? `${r.p95_ms}ms` : '—',
-          code: r.errors > 0 ? 'ERR' : '200',
-          status: r.errors > 0 ? ('warn' as const) : ('ok' as const),
-        }))
+      ? apiMetrics.routes.slice(0, 4).map((r) => {
+          const c5xx = r.count_5xx ?? 0;
+          const c4xx = r.count_4xx ?? 0;
+          const isAuthProbe = r.path === '/api/ingest/workstation' && c5xx === 0 && c4xx > 0;
+          return {
+            path: r.path,
+            rps: r.rps,
+            p95: r.p95_ms !== null ? `${r.p95_ms}ms` : '—',
+            code: c5xx > 0 ? '5XX' : isAuthProbe ? `200 (${c4xx}×4xx)` : c4xx > 0 ? '4XX' : '200',
+            status: c5xx > 0 ? ('warn' as const) : ('ok' as const),
+          };
+        })
       : [
           { path: '/api/*', rps: 0, p95: 'UNAVAIL', code: '—', status: 'ok' as const },
         ];
@@ -566,7 +573,9 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
                   {isVerified ? 'PER-CORE LOAD MATRIX (C0–C5)' : 'PER-CORE LOAD MATRIX'}
                 </span>
                 <span className="text-primary tabular-nums">
-                  {isVerified ? `${profile.physicalCores}C / ${profile.logicalProcessors}T` : 'UNAVAILABLE'}
+                  {isVerified && profile.physicalCores != null && profile.logicalProcessors != null
+                    ? `${profile.physicalCores}C / ${profile.logicalProcessors}T`
+                    : 'UNAVAILABLE'}
                 </span>
               </div>
               <MiniHeatmap
@@ -1278,16 +1287,16 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
             </div>
             {healthScores ? (
               <div className="grid grid-cols-3 gap-1.5 font-mono-data text-[9px]">
-                <div className="bg-surface-container rounded px-1.5 py-1">
-                  <div className="text-on-surface-variant">HW ({healthScores.hardwareHealth.coveragePct}%)</div>
+                <div className="bg-surface-container rounded px-1.5 py-1" title={`Hardware health score · Sensor coverage: ${healthScores.hardwareHealth.coveragePct}%`}>
+                  <div className="text-on-surface-variant">HW SCORE</div>
                   <div className="text-on-surface font-bold">{healthScores.hardwareHealth.score ?? 'UNAVAIL'}</div>
                 </div>
-                <div className="bg-surface-container rounded px-1.5 py-1">
-                  <div className="text-on-surface-variant">MON ({healthScores.monitoringHealth.coveragePct}%)</div>
+                <div className="bg-surface-container rounded px-1.5 py-1" title={`Monitoring health score · Sensor coverage: ${healthScores.monitoringHealth.coveragePct}%`}>
+                  <div className="text-on-surface-variant">MON SCORE</div>
                   <div className="text-primary font-bold">{healthScores.monitoringHealth.score ?? 'UNAVAIL'}</div>
                 </div>
-                <div className="bg-surface-container rounded px-1.5 py-1">
-                  <div className="text-on-surface-variant">WL ({healthScores.workloadHealth.coveragePct}%)</div>
+                <div className="bg-surface-container rounded px-1.5 py-1" title={`Workload health score · Sensor coverage: ${healthScores.workloadHealth.coveragePct}%`}>
+                  <div className="text-on-surface-variant">WL SCORE</div>
                   <div className="text-secondary font-bold">{healthScores.workloadHealth.score ?? 'UNAVAIL'}</div>
                 </div>
               </div>
@@ -1305,10 +1314,10 @@ export const MasterCommandCentreView: React.FC<MasterCommandCentreViewProps> = (
           code="15"
           title="Correlation RCA & Incident Queue"
           icon="crisis_alert"
-          accent={activeCriticalCount > 0 ? 'error' : 'cyan'}
+          accent={activeCriticalCount > 0 ? 'error' : activeWarningCount > 0 ? 'violet' : 'cyan'}
           colSpanClass="col-span-1 xl:col-span-4"
           onDrillDown={() => onNavigate('alerts-&-incidents')}
-          drillLabel={`Incidents (${activeCriticalCount})`}
+          drillLabel={`Incidents (${activeCriticalCount + activeWarningCount})`}
           headerRight={
             <button
               type="button"

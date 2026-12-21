@@ -327,24 +327,39 @@ export const TopologyThermalHero: React.FC<TopologyThermalHeroProps> = ({
 
         {/* Category 02: Cooling Micro-Strip */}
         <div className="grid grid-cols-2 gap-1.5">
-          <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
-            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CPU FAN</span>
-            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
-              {liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNAVAILABLE'}
-            </span>
-            <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {liveConnected && profile.cpuFanRpm != null ? 'LIVE · HWiNFO' : 'HWiNFO · OFFLINE'}
-            </span>
-          </div>
-          <div className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between">
-            <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CHASSIS FAN</span>
-            <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
-              {liveConnected && profile.sysFanRpm != null ? `${profile.sysFanRpm} RPM` : 'UNAVAILABLE'}
-            </span>
-            <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
-              {liveConnected && profile.sysFanRpm != null ? 'LIVE · HWiNFO' : 'HWiNFO · OFFLINE'}
-            </span>
-          </div>
+          {(() => {
+            const prov = profile.sensorProvider || (profile.lhmAvailable ? 'LHM' : (profile.sensorSources?.hwinfo_available ? 'HWiNFO' : 'NONE'));
+            const fanReason = profile.contract?.cpu_fan_rpm?.reason || (profile.lhmAvailable ? 'Not exposed by HP Z440 NPCD379H via LHM' : 'No active sensor provider');
+            const sysFanReason = profile.contract?.sys_fan_rpm?.reason || (profile.lhmAvailable ? 'Not exposed by HP Z440 NPCD379H via LHM' : 'No active sensor provider');
+            return (
+              <>
+                <div
+                  className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between"
+                  title={profile.cpuFanRpm != null ? `Provider: ${prov}` : fanReason}
+                >
+                  <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CPU FAN</span>
+                  <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+                    {liveConnected && profile.cpuFanRpm != null ? `${profile.cpuFanRpm} RPM` : 'UNAVAILABLE'}
+                  </span>
+                  <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
+                    {liveConnected && profile.cpuFanRpm != null ? `LIVE · ${prov}` : `${prov} · NOT EXPOSED`}
+                  </span>
+                </div>
+                <div
+                  className="bg-surface-container-lowest/90 rounded-lg px-2 py-1.5 border border-outline-variant/15 flex flex-col justify-between"
+                  title={profile.sysFanRpm != null ? `Provider: ${prov}` : sysFanReason}
+                >
+                  <span className="font-kpi-label text-[8.5px] uppercase text-on-surface-variant">CHASSIS FAN</span>
+                  <span className="font-mono-data text-[11px] text-on-surface tabular-nums">
+                    {liveConnected && profile.sysFanRpm != null ? `${profile.sysFanRpm} RPM` : 'UNAVAILABLE'}
+                  </span>
+                  <span className="font-mono-data text-[9px] text-on-surface-variant truncate">
+                    {liveConnected && profile.sysFanRpm != null ? `LIVE · ${prov}` : `${prov} · NOT EXPOSED`}
+                  </span>
+                </div>
+              </>
+            );
+          })()}
         </div>
       </div>
     </section>

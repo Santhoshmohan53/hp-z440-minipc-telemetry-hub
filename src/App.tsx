@@ -504,6 +504,7 @@ export default function App() {
             healthScores={healthScores}
             apiMetrics={apiMetrics}
             activeCriticalCount={activeCriticalCount}
+            activeWarningCount={activeWarningCount}
             incidents={incidents}
             onNavigate={setActiveNav}
           />
